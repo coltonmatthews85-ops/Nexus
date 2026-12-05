@@ -1813,14 +1813,14 @@ class AutoModTestModal(discord.ui.Modal, title='Test AutoMod Rules'):
             if settings.get('all_links', False) and _URL_RE.search(content):
                 hits.append('External link')
             if settings.get('mention_spam', True):
-                count = len(re.findall(r'<@!?\\d+>|<@&\\d+>', content)) + (1 if '@everyone' in content or '@here' in content else 0)
+                count = len(re.findall(r'<@!?\d+>|<@&\d+>', content)) + (1 if '@everyone' in content or '@here' in content else 0)
                 if count > int(settings.get('max_mentions', 5)) or '@everyone' in content or '@here' in content:
                     hits.append('Mention spam')
             letters = [char for char in content if char.isalpha()]
             if settings.get('excessive_caps', True) and len(letters) >= int(settings.get('caps_min_letters', 12)):
                 if sum(char.isupper() for char in letters) / len(letters) * 100 >= int(settings.get('caps_percent', 80)):
                     hits.append('Excessive caps')
-            emoji_count = len(_EMOJI_RE.findall(content)) + len(re.findall(r'<a?:[A-Za-z0-9_]+:\\d+>', content))
+            emoji_count = len(_EMOJI_RE.findall(content)) + len(re.findall(r'<a?:[A-Za-z0-9_]+:\d+>', content))
             if settings.get('emoji_spam', True) and emoji_count > int(settings.get('emoji_limit', 12)):
                 hits.append('Emoji spam')
             flagged = contains_blacklisted_word(interaction.guild.id, content) if settings.get('blacklist_enabled', True) else None
@@ -2270,6 +2270,7 @@ class RolesControlView(discord.ui.View):
             'give': 'Give a role to a member',
             'remove': 'Remove a role from a member',
             'members': 'List everyone with a role',
+            'mass': 'Mass grant role to eligible members',
             'auto_add': 'Add a role to automatic join roles',
             'auto_remove': 'Remove a role from automatic join roles',
             'auto_list': 'View automatic join roles',

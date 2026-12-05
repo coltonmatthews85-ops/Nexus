@@ -305,7 +305,18 @@ async def _management_request(method: str, path: str, *, params=None, payload=No
             headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
             timeout=aiohttp.ClientTimeout(total=60),
         ) as response:
-            data = await response.json(content_type=None)
+            raw_body = await response.text()
+            if not raw_body.strip():
+                data = {}
+            else:
+                try:
+                    data = json.loads(raw_body)
+                except (json.JSONDecodeError, TypeError):
+                    # Internal API errors can be plain text or an HTML proxy page.
+                    # Preserve the HTTP status and return a safe, bounded detail string.
+                    data = {"detail": raw_body.strip()[:500]}
+            if not isinstance(data, (dict, list)):
+                data = {"detail": str(data)[:500]}
             return response.status, data
 
 

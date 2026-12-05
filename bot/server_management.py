@@ -51,6 +51,8 @@ def _cloud_push(raw_json: str):
             if attempt < 2:
                 time.sleep(1.5 * (attempt + 1))
     print(f'Firebase save failed after retries: {last_error}', flush=True)
+    if last_error is not None:
+        raise last_error
 _CONFIG_FILE_LOCK = threading.RLock()
 _CLOUD_SAVE_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix='mahoraga-cloud-save')
 

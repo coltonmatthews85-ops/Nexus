@@ -4342,7 +4342,8 @@ async def api_guild_config(request: web.Request):
             'channel_id': welcome_cfg.get('welcome_channel'),
             'message': welcome_cfg.get('message', 'Welcome {user} to {server}!'),
             'image_enabled': welcome_cfg.get('image_enabled', True),
-            'banner_url': welcome_cfg.get('banner_url')
+            'banner_url': welcome_cfg.get('banner_url'),
+            'pinned_channels': [str(channel_id) for channel_id in welcome_cfg.get('pinned_channels', []) if str(channel_id).isdigit()]
         },
         'logs': {'enabled': bool(cfg.get('logging_enabled', True)), 'channel_id': cfg.get('log_channel')},
         'blacklist_words': list(cfg.get('blacklist_words', [])),
@@ -4832,7 +4833,20 @@ async def api_update_welcome(request: web.Request):
         banner_url = None
     elif not isinstance(banner_url, str) or len(banner_url) > 1000 or urllib.parse.urlparse(banner_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(banner_url).netloc:
         raise web.HTTPBadRequest(text='Custom image must be a valid http or https image URL')
-    current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled, 'banner_url': banner_url})
+    pinned_channels = payload.get('pinned_channels', current.get('pinned_channels', []))
+    if not isinstance(pinned_channels, list) or len(pinned_channels) > 10:
+        raise web.HTTPBadRequest(text='Choose up to 10 helpful text channels')
+    normalized_pins = []
+    for raw_id in pinned_channels:
+        try:
+            pinned_id = int(raw_id)
+        except (TypeError, ValueError):
+            raise web.HTTPBadRequest(text='Invalid helpful channel')
+        if not isinstance(guild.get_channel(pinned_id), discord.TextChannel):
+            raise web.HTTPBadRequest(text='Helpful channels must be text channels in this server')
+        if pinned_id not in normalized_pins:
+            normalized_pins.append(pinned_id)
+    current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled, 'banner_url': banner_url, 'pinned_channels': normalized_pins})
     cfg['welcome'] = current
     cloud_save = save_config(config)
     if cloud_save is not None:

@@ -3335,6 +3335,13 @@ async def api_update_tickets(request: web.Request):
             if not isinstance(value, str) or len(value) > max_len:
                 raise web.HTTPBadRequest(text=f'{key} must be text up to {max_len} characters')
             current[key] = value
+    # Persist the requested enabled/disabled state before attempting Discord panel edits.
+    initial_cloud_save = save_config(config)
+    if initial_cloud_save is not None:
+        try:
+            await asyncio.wrap_future(initial_cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist ticket state: {type(exc).__name__}')
     # Publish, refresh, or disable the configured ticket panel.
     panel_id = current.get('panel_channel_id')
     if panel_id:

@@ -32,6 +32,13 @@
         <div id="guild-status" class="status-line"></div>
       </div>
       <div id="dashboard-content" class="hidden">
+        <section class="module-control panel">
+          <div><div class="eyebrow">MODULE ACCESS</div><h2>SERVER MANAGEMENT</h2>
+            <p class="muted">Turn this module on to publish its slash commands in this server. When off, only <code>/help</code> remains available.</p>
+            <div id="module-status" class="status-line">Loading module status…</div>
+          </div>
+          <label class="switch"><input id="module-server_management" type="checkbox"><span></span> Enabled</label>
+        </section>
         <nav class="tabs" aria-label="Dashboard sections">
           <button class="tab active" data-tab="automod">AutoMod</button>
           <button class="tab" data-tab="tickets">Tickets</button>

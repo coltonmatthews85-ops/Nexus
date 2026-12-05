@@ -388,7 +388,7 @@ async def _download_webhook_avatar(url: str | None) -> bytes | None:
             # Correct camera orientation, flatten animated formats to their first
             # frame, and re-encode as PNG so Discord receives a predictable format.
             source.seek(0)
-            image = source.convert('RGBA')
+            image = ImageOps.exif_transpose(source).convert('RGBA')
             image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
             # Keep the entire source visible in Discord's square avatar canvas.
             # Transparent padding avoids stretching or chopping off wide/tall art.

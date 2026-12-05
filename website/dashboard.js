@@ -241,6 +241,9 @@ function populate(data){
   $("tk-topics").value=(tk.topics||[]).join("\n");
   $("wl-enabled").checked=!!wl.enabled;
   $("wl-channel_id").value=wl.channel_id||"";
+  const welcomeTextChannels=channelOptions((data.channels||[]).filter(channel=>channel.type==="text"));
+  setMultiOptions("wl-pinned_channel_ids",welcomeTextChannels,wl.pinned_channels||[]);
+  renderMultiSelect("wl-pinned_channel_ids");
   $("wl-message").value=wl.message||"Welcome {user} to {server}!";
   $("wl-image_enabled").checked=wl.image_enabled!==false;
   $("wl-banner_url").value=wl.banner_url||"";
@@ -373,7 +376,7 @@ async function save(section){
       topics:value("tk-topics").split("\n").map(x=>x.trim()).filter(Boolean)
     };
   }else if(section==="welcome"){
-    values={enabled:checked("wl-enabled"),channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled"),banner_url:value("wl-banner_url").trim()||null};
+    values={enabled:checked("wl-enabled"),channel_id:value("wl-channel_id")||null,pinned_channels:[...$("wl-pinned_channel_ids").selectedOptions].map(option=>option.value),message:value("wl-message"),image_enabled:checked("wl-image_enabled"),banner_url:value("wl-banner_url").trim()||null};
   }else if(section==="logs"){
     values={enabled:checked("lg-enabled"),channel_id:value("lg-channel_id")||null};
   }else if(section==="community"){
@@ -429,7 +432,7 @@ async function saveModuleToggle(section,id){
   if(status)status.textContent="Saving module state…";
   let values={enabled:requested};
   if(section==="welcome"){
-    values={enabled:requested,channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled"),banner_url:value("wl-banner_url").trim()||null};
+    values={enabled:requested,channel_id:value("wl-channel_id")||null,pinned_channels:[...$("wl-pinned_channel_ids").selectedOptions].map(option=>option.value),message:value("wl-message"),image_enabled:checked("wl-image_enabled"),banner_url:value("wl-banner_url").trim()||null};
   }else if(section==="logs"){
     values={enabled:requested,channel_id:value("lg-channel_id")||null};
   }

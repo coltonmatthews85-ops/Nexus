@@ -29,10 +29,18 @@ jobs:
           expected = {
               "tickets", "roles", "moderation", "automod",
               "events", "voice", "security", "welcome", "logging",
+              "settings", "utility",
           }
           missing = expected - names
           assert not missing, f"Missing grouped commands: {sorted(missing)}"
           assert "restore" not in names, "Legacy restore command is still registered"
+          assert "setup" not in names and "lock" not in names and "afk" not in names, "A utility command is still exposed at the root"
+          assert all(hasattr(command, "commands") for command in management.bot.tree.get_commands()), "All module commands should be grouped"
+          settings = management.bot.tree.get_command("settings")
+          assert {"setup", "lock"} <= {command.name for command in settings.commands}
+          utility = management.bot.tree.get_command("utility")
+          assert "afk" in {command.name for command in utility.commands}
+          assert "ensure_mahoraga_role" not in open("bot/server_management.py", encoding="utf-8").read(), "Stale setup helper reference remains"
           moderation = management.bot.tree.get_command("moderation")
           assert moderation is not None
           moderation_names = {command.name for command in moderation.commands}

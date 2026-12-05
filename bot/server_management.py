@@ -3230,7 +3230,7 @@ async def api_update_automod(request: web.Request):
                 raise web.HTTPBadRequest(text=f'{key} is outside the allowed range')
             current[key] = value
         elif key == 'action':
-            if value not in {'delete', 'delete_warn', 'delete_timeout'}:
+            if value not in {'delete', 'delete_warn', 'warn'}:
                 raise web.HTTPBadRequest(text='Invalid AutoMod action')
             current[key] = value
         elif key == 'log_channel_id':

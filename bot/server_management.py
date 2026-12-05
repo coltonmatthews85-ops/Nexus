@@ -4480,6 +4480,8 @@ _module_command_templates: list = []
 def configure_module_commands(commands_to_register: list) -> None:
     global _module_command_templates
     _module_command_templates = list(commands_to_register)
+    names = [command.name for command in _module_command_templates]
+    print(f'NEXUS module command registry: count={len(names)} commands={",".join(names)}', flush=True)
 
 
 async def _server_management_command_check(interaction: discord.Interaction) -> bool:
@@ -4493,15 +4495,28 @@ async def _server_management_command_check(interaction: discord.Interaction) -> 
 
 async def sync_guild_module_commands(guild: discord.Guild) -> int:
     # Clear old guild commands first. This also removes stale registrations on disable.
+    started = time.monotonic()
+    enabled = bool(gcfg(guild.id).get('enabled_modules', {}).get('server_management', False))
     bot.tree.clear_commands(guild=guild)
-    enabled = gcfg(guild.id).get('enabled_modules', {}).get('server_management', False)
     if enabled:
         for template in _module_command_templates:
             command = copy.deepcopy(template)
             command.add_check(_server_management_command_check)
             bot.tree.add_command(command, guild=guild)
+    local_count = len(bot.tree.get_commands(guild=guild))
+    print(
+        f'NEXUS guild command sync starting: guild={guild.id} enabled={enabled} '
+        f'templates={len(_module_command_templates)} local_commands={local_count}',
+        flush=True,
+    )
     synced = await bot.tree.sync(guild=guild)
-    print(f'NEXUS guild command sync: guild={guild.id} enabled={bool(enabled)} commands={len(synced)}', flush=True)
+    elapsed = round(time.monotonic() - started, 2)
+    names = [command.name for command in synced]
+    print(
+        f'NEXUS guild command sync complete: guild={guild.id} enabled={enabled} '
+        f'published={len(synced)} elapsed_seconds={elapsed} commands={",".join(names)}',
+        flush=True,
+    )
     return len(synced)
 
 
@@ -4599,9 +4614,11 @@ async def api_update_modules(request: web.Request):
     modules = cfg.setdefault('enabled_modules', {})
     previous = bool(modules.get('server_management', False))
     modules['server_management'] = enabled
+    print(f'NEXUS module toggle requested: guild={guild.id} enabled={enabled}', flush=True)
     try:
         count = await sync_guild_module_commands(guild)
     except Exception as exc:
+        print(f'NEXUS module toggle failed: guild={guild.id} enabled={enabled} error={type(exc).__name__}: {exc}', flush=True)
         modules['server_management'] = previous
         try:
             await sync_guild_module_commands(guild)
@@ -4609,6 +4626,7 @@ async def api_update_modules(request: web.Request):
             pass
         raise web.HTTPBadGateway(text=f'Discord command sync failed; the previous module setting was kept: {type(exc).__name__}')
     save_config(config)
+    print(f'NEXUS module toggle saved: guild={guild.id} enabled={enabled} commands_synced={count}', flush=True)
     return web.json_response({'ok': True, 'modules': modules, 'commands_synced': count})
 
 

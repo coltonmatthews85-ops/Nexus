@@ -62,7 +62,7 @@
             <div><div class="eyebrow">MODULE IDENTITY</div><h3>Server Management profile</h3><p class="hint">Set the name and picture used on Server Management messages. This is separate from the NEXUS directory identity.</p></div>
             <div class="identity-fields">
               <label>Display name<input id="sm-display-name" maxlength="80" placeholder="BOB"></label>
-              <label>Profile picture URL<input id="sm-avatar-url" type="url" placeholder="https://example.com/bob.png"><span class="hint">Direct image URL. Give the bot Manage Nicknames and Manage Webhooks so its server nickname and branded channel messages can use this identity. Discord keeps the application avatar on interaction replies; webhook posts can use this picture.</span></label>
+              <label>Profile picture URL<input id="sm-avatar-url" type="url" placeholder="https://example.com/bob.png"><span class="hint">Direct image URL. Give the bot Manage Webhooks so Server Management posts can use this name and picture. Discord slash-command replies still use the NEXUS application identity.</span></label>
               <div class="actions"><button class="primary-button" id="sm-save-identity" type="button">Save module identity</button><span id="sm-identity-status" class="save-status"></span></div>
             </div>
           </div>

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: nexus
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m bot.main
+    envVars:
+      - key: NEXUS_TOKEN
+        sync: false
+      - key: SITE_URL
+        value: https://nexus.onrender.com

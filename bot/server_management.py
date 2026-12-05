@@ -4017,7 +4017,7 @@ async def api_guild_config(request: web.Request):
         'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))},
         'general': {'allowed_bot_roles': list(cfg.get('allowed_bot_roles', [])), 'command_locks': copy.deepcopy(cfg.get('command_locks', {})), 'channel_locks': copy.deepcopy(cfg.get('channel_locks', {}))},
         'roles_settings': {'auto_role_ids': list(cfg.get('auto_role_ids', []))},
- sum(1 for t in cfg.get('active_tickets', {}).values() if t.get('status', 'open') == 'open')
+        'active_tickets': sum(1 for t in cfg.get('active_tickets', {}).values() if t.get('status', 'open') == 'open')
     })
 
 async def api_create_guild_resource(request: web.Request):

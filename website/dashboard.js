@@ -328,11 +328,11 @@ $("sm-save-identity").addEventListener("click",async()=>{
   const button=$("sm-save-identity"),status=$("sm-identity-status");
   button.disabled=true;status.textContent="Saving identity…";
   try{
+    const identityValues={display_name:value("sm-display-name").trim()};
+    const enteredAvatar=value("sm-avatar-url").trim();
+    if(enteredAvatar)identityValues.avatar_url=enteredAvatar;
     const result=await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{
-      method:"PATCH",body:JSON.stringify({section:"identity",values:{
-        display_name:value("sm-display-name").trim(),
-        avatar_url:value("sm-avatar-url").trim()||null
-      }})
+      method:"PATCH",body:JSON.stringify({section:"identity",values:identityValues})
     });
     status.textContent=result.server_management_identity?.avatar_url?.startsWith("data:image/")?"Image imported and saved. New module messages will use it.":"Identity saved. New module messages will use it.";
     currentConfig.server_management_identity=result.server_management_identity;

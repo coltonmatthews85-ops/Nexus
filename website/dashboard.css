@@ -128,3 +128,16 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 .setup-check-go:hover{background:#243553}
 .setup-check-item.complete .setup-check-go{display:none}
 @media(max-width:560px){.setup-checklist{padding:13px}.setup-checklist-heading{flex-direction:column}.setup-check-item{align-items:flex-start}.setup-check-go{padding:6px 8px}}
+
+
+/* Permission readiness: explain bot access without recommending Administrator. */
+.permission-summary{margin-top:14px;padding:18px;border:1px solid var(--line);border-radius:9px;background:#0e1420}
+.permission-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.permission-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:#111827;min-width:0}
+.permission-item .permission-state{width:20px;height:20px;display:grid;place-items:center;flex:none;border-radius:50%;font-size:11px;font-weight:800}
+.permission-item.granted .permission-state{background:#16372f;color:#8ee0bb}
+.permission-item.missing .permission-state{background:#3a2d1c;color:#f0c879}
+.permission-item strong,.permission-item small{display:block}
+.permission-item strong{font-size:10px;color:#e5eaf7}
+.permission-item small{font-size:9px;color:var(--muted);margin-top:3px;line-height:1.35}
+@media(max-width:560px){.permission-summary{padding:13px}.permission-list{grid-template-columns:1fr}}

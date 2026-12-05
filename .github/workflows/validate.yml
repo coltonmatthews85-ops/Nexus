@@ -28,11 +28,18 @@ jobs:
           names = {command.name for command in management.bot.tree.get_commands()}
           expected = {
               "tickets", "roles", "moderation", "automod",
-              "events", "voice", "security", "welcome",
+              "events", "voice", "security", "welcome", "logging",
           }
           missing = expected - names
           assert not missing, f"Missing grouped commands: {sorted(missing)}"
           assert "restore" not in names, "Legacy restore command is still registered"
+          moderation = management.bot.tree.get_command("moderation")
+          assert moderation is not None
+          moderation_names = {command.name for command in moderation.commands}
+          assert {"ban", "unban", "kick", "mute", "unmute", "warn", "warnings", "purge", "slowmode", "jail", "unjail", "report"} <= moderation_names
+          automod = management.bot.tree.get_command("automod")
+          assert automod is not None
+          assert {"panel", "setup", "tune", "exempt", "test", "blacklist"} <= {command.name for command in automod.commands}
           assert "server" not in names, "Legacy backup/server hub command is still registered"
           print("NEXUS command registry validated:", ", ".join(sorted(names)))
           PY

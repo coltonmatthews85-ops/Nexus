@@ -77,3 +77,10 @@ python -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).deco
 ```
 
 If the key is changed, existing remembered sessions become invalid and users must sign in again. NEXUS uses Discord only for identity and server-list access; it is an independent third-party service and is not affiliated with Discord.
+
+
+## Unified NEXUS architecture
+
+NEXUS is the only Discord application installed in a server. SERVER MANAGEMENT runs as an internal module in the NEXUS process and shares the NEXUS Discord client, command tree, token, and per-server configuration store. The module API binds to loopback only; it is not a second public service. The NEXUS dashboard lists servers where the NEXUS bot is installed and the signed-in Discord user is the owner or has Manage Server/Administrator permission.
+
+The old standalone SERVER MANAGEMENT Render service and its Discord token are not used by this unified branch. Do not deploy both bot processes with the same Discord application token. Keep the existing Firebase configuration URL so retained server-management settings can continue to load. This consolidation needs live Discord and Render testing before production use.

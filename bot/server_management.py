@@ -1150,7 +1150,6 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         await interaction.response.send_message(message, ephemeral=True)
         return
 
-@admin_or_owner_check()
 CASINO_MIN_BET = 10
 CASINO_MAX_BET = 100000
 
@@ -2993,7 +2992,7 @@ async def api_update_modules(request: web.Request):
     _module_sync_tasks[guild.id] = task
     return web.json_response({
         'ok': True, 'modules': copy.deepcopy(modules),
-        'sync_pending': True, 'created_resources': created, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
+        'sync_pending': True, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
     })
 
 

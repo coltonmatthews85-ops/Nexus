@@ -1950,7 +1950,29 @@ utility_group = app_commands.Group(name='utility', description='Everyday communi
 async def afk(interaction: discord.Interaction, reason: str='AFK'):
     gcfg(interaction.guild.id)['afk_users'][str(interaction.user.id)] = {'reason': reason[:150], 'since': int(time.time())}
     save_config(config)
-    await interaction.response.send_message(f'💤 {interaction.user.mention} is now AFK: **{reason}**', allowed_mentions=discord.AllowedMentions.none())
+
+    # The public AFK notice belongs to Server Management, so publish it through
+    # the module identity webhook instead of the main NEXUS interaction identity.
+    await interaction.response.defer(ephemeral=True)
+    try:
+        await send_module_message(
+            interaction.channel,
+            content=f'💤 {interaction.user.mention} is now AFK: **{reason[:150]}**',
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+    except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+        print(
+            f'AFK notice delivery failed: guild={interaction.guild.id} '
+            f'channel={interaction.channel_id} error={type(exc).__name__}: {exc}',
+            flush=True,
+        )
+        await interaction.followup.send(
+            'Your AFK status was saved, but Mahoraga could not post the public notice. '
+            'Check the channel permissions and webhook permissions.',
+            ephemeral=True,
+        )
+        return
+    await interaction.followup.send('Your AFK status is set.', ephemeral=True)
 
 @utility_group.command(name='avatar', description='Show a member avatar in full size.')
 async def utility_avatar(interaction: discord.Interaction, member: discord.Member | None=None):

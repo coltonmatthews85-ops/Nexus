@@ -300,32 +300,57 @@ async def _verify_guild_access(session_data: dict, guild_id: str) -> bool:
 _management_api_metrics = {
     "total": 0, "success": 0, "client_errors": 0, "server_errors": 0,
     "rate_limited": 0, "last_status": None, "last_at": None,
+    "active": 0, "waiting": 0, "max_active": 0, "latency_ms": 0,
     "recent": deque(maxlen=20),
 }
+
+_management_request_slots = asyncio.Semaphore(3)
 
 async def _management_request(method: str, path: str, *, params=None, payload=None):
     if not MANAGEMENT_API_URL:
         return 503, {"detail": "NEXUS internal module API is not available."}
-    async with aiohttp.ClientSession() as session:
-        async with session.request(
-            method, f"{MANAGEMENT_API_URL}{path}", params=params, json=payload,
-            headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
-            timeout=aiohttp.ClientTimeout(total=60),
-        ) as response:
-            raw_body = await response.text()
-            if not raw_body.strip():
-                data = {}
-            else:
-                try:
-                    data = json.loads(raw_body)
-                except (json.JSONDecodeError, TypeError):
-                    # Internal API errors can be plain text or an HTML proxy page.
-                    # Preserve the HTTP status and return a safe, bounded detail string.
-                    data = {"detail": raw_body.strip()[:500]}
-            if not isinstance(data, (dict, list)):
-                data = {"detail": str(data)[:500]}
-            status = response.status
-            metrics = _management_api_metrics
+    metrics = _management_api_metrics
+    queued_at = time.monotonic()
+    metrics["waiting"] += 1
+    acquired = False
+    try:
+        async with _management_request_slots:
+            acquired = True
+            metrics["waiting"] = max(0, metrics["waiting"] - 1)
+            metrics["active"] += 1
+            metrics["max_active"] = max(metrics["max_active"], metrics["active"])
+            started = time.monotonic()
+            async with aiohttp.ClientSession() as session:
+                # Retry only idempotent reads. Never replay writes whose outcome
+                # may already have been applied by the module API.
+                attempts = 2 if method.upper() in {"GET", "HEAD"} else 1
+                for attempt in range(attempts):
+                    async with session.request(
+                        method, f"{MANAGEMENT_API_URL}{path}", params=params, json=payload,
+                        headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
+                        timeout=aiohttp.ClientTimeout(total=60),
+                    ) as response:
+                        raw_body = await response.text()
+                        if not raw_body.strip():
+                            data = {}
+                        else:
+                            try:
+                                data = json.loads(raw_body)
+                            except (json.JSONDecodeError, TypeError):
+                                data = {"detail": raw_body.strip()[:500]}
+                        if not isinstance(data, (dict, list)):
+                            data = {"detail": str(data)[:500]}
+                        status = response.status
+                        if attempt + 1 < attempts and status in {429, 502, 503, 504}:
+                            try:
+                                delay = min(3.0, max(0.25, float(response.headers.get("Retry-After", ""))))
+                            except (TypeError, ValueError):
+                                delay = 0.75
+                            await asyncio.sleep(delay)
+                            continue
+                        break
+            elapsed_ms = round((time.monotonic() - started) * 1000)
+            metrics["latency_ms"] = elapsed_ms
             metrics["total"] += 1
             metrics["last_status"] = status
             metrics["last_at"] = int(time.time())
@@ -339,9 +364,34 @@ async def _management_request(method: str, path: str, *, params=None, payload=No
                 metrics["client_errors"] += 1
             metrics["recent"].appendleft({
                 "method": method.upper(), "route": path.split("?", 1)[0],
-                "status": status, "at": int(time.time()),
+                "status": status, "at": int(time.time()), "latency_ms": elapsed_ms,
             })
             return status, data
+    except asyncio.TimeoutError:
+        metrics["server_errors"] += 1
+        metrics["total"] += 1
+        metrics["last_status"] = 504
+        metrics["last_at"] = int(time.time())
+        metrics["recent"].appendleft({
+            "method": method.upper(), "route": path.split("?", 1)[0],
+            "status": 504, "at": int(time.time()), "latency_ms": round((time.monotonic() - queued_at) * 1000),
+        })
+        return 504, {"detail": "The module API request timed out while waiting or processing."}
+    except aiohttp.ClientError as exc:
+        metrics["server_errors"] += 1
+        metrics["total"] += 1
+        metrics["last_status"] = 502
+        metrics["last_at"] = int(time.time())
+        metrics["recent"].appendleft({
+            "method": method.upper(), "route": path.split("?", 1)[0],
+            "status": 502, "at": int(time.time()), "latency_ms": round((time.monotonic() - queued_at) * 1000),
+        })
+        return 502, {"detail": f"Could not reach the module API: {str(exc)[:240]}"}
+    finally:
+        if acquired:
+            metrics["active"] = max(0, metrics["active"] - 1)
+        else:
+            metrics["waiting"] = max(0, metrics["waiting"] - 1)
 
 
 @app.get("/", include_in_schema=False)
@@ -471,6 +521,9 @@ async def dashboard_system_status(request: Request, response: Response, guild_id
         "client_errors": metrics["client_errors"], "server_errors": metrics["server_errors"],
         "rate_limited": metrics["rate_limited"], "last_status": metrics["last_status"],
         "last_at": metrics["last_at"], "recent": list(metrics["recent"]),
+        "active": metrics["active"], "waiting": metrics["waiting"],
+        "max_active": metrics["max_active"], "latency_ms": metrics["latency_ms"],
+        "queue_limit": 3,
     }
 
 

@@ -1346,6 +1346,34 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
 
 roles_group = app_commands.Group(name='roles', description='Manage server roles and self-assignable role panels.', guild_only=True)
 
+@roles_group.command(name='manage', description='Add or remove a role from a member.')
+@app_commands.choices(action=[app_commands.Choice(name='Give role', value='add'), app_commands.Choice(name='Remove role', value='remove')])
+@app_commands.checks.has_permissions(manage_roles=True)
+async def roles_manage(interaction: discord.Interaction, action: app_commands.Choice[str], member: discord.Member, role: discord.Role, reason: str=''):
+    if role.is_default() or role.managed:
+        return await interaction.response.send_message('That role cannot be assigned manually.', ephemeral=True)
+    if role >= interaction.guild.me.top_role:
+        return await interaction.response.send_message('Move the NEXUS role above the selected role first.', ephemeral=True)
+    if interaction.user.id != interaction.guild.owner_id and role >= interaction.user.top_role:
+        return await interaction.response.send_message('You cannot manage a role at or above your highest role.', ephemeral=True)
+    if member.id == interaction.guild.owner_id or (interaction.user.id != interaction.guild.owner_id and member.top_role >= interaction.user.top_role):
+        return await interaction.response.send_message('You cannot manage roles for that member because of role hierarchy.', ephemeral=True)
+    try:
+        if action.value == 'add':
+            if role in member.roles:
+                return await interaction.response.send_message(f'{member.mention} already has {role.mention}.', ephemeral=True)
+            await member.add_roles(role, reason=(reason or f'Role granted by {interaction.user}')[:450])
+            result = f'Added {role.mention} to {member.mention}.'
+        else:
+            if role not in member.roles:
+                return await interaction.response.send_message(f'{member.mention} does not have {role.mention}.', ephemeral=True)
+            await member.remove_roles(role, reason=(reason or f'Role removed by {interaction.user}')[:450])
+            result = f'Removed {role.mention} from {member.mention}.'
+    except discord.Forbidden:
+        return await interaction.response.send_message('I lack permission to manage that role.', ephemeral=True)
+    await interaction.response.send_message('Role update complete: ' + result)
+    await send_mod_log(interaction.guild, 'Member Role Updated', f'**Member:** {member.mention}\n**Role:** {role.mention}\n**Action:** {action.name}\n**By:** {interaction.user.mention}\n**Reason:** {reason or "Not provided"}', discord.Color.blurple())
+
 @roles_group.command(name='mass', description='Give a role to members who are missing one or more required roles.')
 @app_commands.describe(grant_role='Choose the role to give to members who meet the requirements.', exclude_role_1='Do not give the role to members who already have this role.', exclude_role_2='Optional: also skip members who have this second role.', include_bots='Choose whether bot accounts should also receive the role.')
 @admin_or_owner_check()
@@ -3103,6 +3131,30 @@ async def autorole_list(interaction: discord.Interaction):
 roles_group.add_command(autorole_group)
 
 logging_group = app_commands.Group(name='logging', description='Configure NEXUS moderation and server logs.', guild_only=True)
+@logging_group.command(name='status', description='Show the configured server logging destination.')
+@admin_or_owner_check()
+async def logging_status(interaction: discord.Interaction):
+    cfg = gcfg(interaction.guild.id)
+    channel_id = cfg.get('log_channel')
+    channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
+    am_channel_id = cfg.get('automod_settings', {}).get('log_channel_id')
+    am_channel = interaction.guild.get_channel(int(am_channel_id)) if am_channel_id else None
+    await interaction.response.send_message(f"**Server logs:** {channel.mention if channel else 'Not configured'}\n**AutoMod logs:** {am_channel.mention if am_channel else 'Uses server log channel'}", ephemeral=True)
+
+@logging_group.command(name='test', description='Send a test entry to the configured logging channel.')
+@admin_or_owner_check()
+async def logging_test(interaction: discord.Interaction):
+    cfg = gcfg(interaction.guild.id)
+    channel_id = cfg.get('log_channel')
+    channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
+    if not isinstance(channel, discord.TextChannel):
+        return await interaction.response.send_message('Set a logging channel first with the logging setup command.', ephemeral=True)
+    try:
+        await send_module_message(channel, embed=discord.Embed(title='NEXUS logging test', description=f'Log delivery is working. Requested by {interaction.user.mention}.', color=discord.Color.green(), timestamp=datetime.datetime.now(datetime.timezone.utc)))
+    except (discord.Forbidden, discord.HTTPException) as exc:
+        return await interaction.response.send_message(f'Could not send the test log: {exc}', ephemeral=True)
+    await interaction.response.send_message(f'Test entry sent to {channel.mention}.', ephemeral=True)
+
 @logging_group.command(name='setup', description='Choose or create the server moderation log channel.')
 @admin_or_owner_check()
 async def logging_setup(interaction: discord.Interaction, channel: discord.TextChannel | None=None):
@@ -3238,6 +3290,18 @@ async def community_poll(interaction: discord.Interaction, question: str, option
         return
     await interaction.followup.send(f'📊 Poll created in {interaction.channel.mention}.')
 
+
+@community_group.command(name='announce', description='Publish a formatted announcement in a chosen channel.')
+@app_commands.checks.has_permissions(manage_messages=True)
+async def community_announce(interaction: discord.Interaction, channel: discord.TextChannel, title: app_commands.Range[str, 1, 180], message: app_commands.Range[str, 1, 1800], ping_everyone: bool=False):
+    await interaction.response.defer(ephemeral=True)
+    embed = discord.Embed(title=title, description=message, color=discord.Color.blurple(), timestamp=datetime.datetime.now(datetime.timezone.utc))
+    embed.set_footer(text=f'Posted by {interaction.user.display_name}')
+    try:
+        await send_module_message(channel, embed=embed, content='@everyone' if ping_everyone else None, allowed_mentions=discord.AllowedMentions(everyone=ping_everyone, roles=False, users=False))
+    except (discord.Forbidden, discord.HTTPException) as exc:
+        return await interaction.followup.send(f'Could not publish the announcement: {exc}', ephemeral=True)
+    await interaction.followup.send(f'Announcement published in {channel.mention}.', ephemeral=True)
 
 @community_group.command(name='review', description='Approve or decline a member suggestion.')
 @app_commands.checks.has_permissions(manage_messages=True)

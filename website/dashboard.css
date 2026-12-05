@@ -108,3 +108,23 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 .activity-note{margin:12px 0}.activity-note strong{font-size:12px}.activity-note p{font-size:10px;color:var(--muted);line-height:1.6;margin:6px 0 0}
 .activity-table{width:100%;border-collapse:collapse;font-size:10px}.activity-table th,.activity-table td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}.activity-table th{color:var(--muted);font-weight:600}.activity-table td:first-child{max-width:340px;overflow-wrap:anywhere}.activity-good{color:#80d9b1}.activity-warn{color:#e9c77e}.activity-bad{color:#f08d9a}
 @media(max-width:650px){.activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-table{font-size:9px}}
+
+
+/* Guided setup: clear next actions and a compact progress summary. */
+.setup-checklist{margin-top:14px;padding:18px;border:1px solid var(--line);border-radius:9px;background:linear-gradient(145deg,#121a29,#0e1420)}
+.setup-checklist-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px}
+.setup-checklist-heading h3{font-size:17px;margin:5px 0}
+.setup-checklist-heading p{font-size:11px;color:var(--muted);margin:0}
+.setup-progress{flex:none;border:1px solid #354563;border-radius:20px;padding:6px 10px;color:#c8d4ff;font-size:10px;font-weight:800}
+.setup-checklist-items{display:grid;gap:7px}
+.setup-check-item{display:flex;align-items:center;gap:11px;padding:10px 11px;border:1px solid var(--line);border-radius:7px;background:#0d1420;min-width:0}
+.setup-check-mark{width:25px;height:25px;flex:none;display:grid;place-items:center;border-radius:50%;background:#202b40;color:#b6c6ff;font-size:12px}
+.setup-check-item.complete .setup-check-mark{background:#16372f;color:#8ee0bb}
+.setup-check-copy{min-width:0;flex:1}
+.setup-check-copy strong,.setup-check-copy small{display:block}
+.setup-check-copy strong{font-size:11px;color:#e5eaf7}
+.setup-check-copy small{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.4}
+.setup-check-go{border:1px solid #354563;border-radius:6px;background:#172239;color:#cbd6ff;padding:7px 10px;font:700 10px Manrope;cursor:pointer;white-space:nowrap}
+.setup-check-go:hover{background:#243553}
+.setup-check-item.complete .setup-check-go{display:none}
+@media(max-width:560px){.setup-checklist{padding:13px}.setup-checklist-heading{flex-direction:column}.setup-check-item{align-items:flex-start}.setup-check-go{padding:6px 8px}}

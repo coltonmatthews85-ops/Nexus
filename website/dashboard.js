@@ -39,7 +39,7 @@ function registerResourceDropdown(id,type){
     const preserved=chosen.filter(value=>value!==sentinel);
     try{
       const created=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/resources`,{
-        method:"POST",body:JSON.stringify({type})
+        method:"POST",body:JSON.stringify({type,field:id})
       });
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
       currentConfig=refreshed;

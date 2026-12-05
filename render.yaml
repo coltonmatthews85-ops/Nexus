@@ -9,4 +9,4 @@ services:
       - key: NEXUS_TOKEN
         sync: false
       - key: SITE_URL
-        value: https://nexus.onrender.com
+        sync: false

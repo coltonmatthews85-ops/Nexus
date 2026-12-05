@@ -1991,6 +1991,18 @@ async def schedule_event(interaction: discord.Interaction, title: str, in_time: 
     save_config(config)
     await interaction.response.send_message(embed=discord.Embed(title=f'📅 Event Scheduled: {title}', description=f'{description}\n\n**Starts:** <t:{start_ts}:F> (<t:{start_ts}:R>)\n**Channel:** {target_ch.mention}', color=discord.Color.gold()))
 
+@events_group.command(name='cancel', description='Cancel an upcoming scheduled server event.')
+@app_commands.checks.has_permissions(manage_events=True)
+async def cancel_event(interaction: discord.Interaction, title: str):
+    cfg = gcfg(interaction.guild.id)
+    events = cfg.setdefault('scheduled_events', [])
+    match = next((event for event in events if str(event.get('title', '')).casefold() == title.strip().casefold()), None)
+    if not match:
+        return await interaction.response.send_message('I could not find an upcoming event with that exact title. Use events list to check titles.', ephemeral=True)
+    events.remove(match)
+    save_config(config)
+    await interaction.response.send_message(f'🗑️ Cancelled **{discord.utils.escape_markdown(str(match.get("title", title)))}**.', ephemeral=True)
+
 @events_group.command(name='list', description='See the upcoming events scheduled in this server.')
 async def events(interaction: discord.Interaction):
     evs = gcfg(interaction.guild.id).get('scheduled_events', [])

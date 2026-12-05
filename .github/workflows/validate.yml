@@ -33,13 +33,17 @@ jobs:
           expected = {
               "tickets", "roles", "moderation", "automod",
               "events", "voice", "security", "welcome", "logging",
-              "settings", "utility",
+              "settings", "utility", "community",
           }
           missing = expected - names
           assert not missing, f"Missing grouped commands: {sorted(missing)}"
           assert "restore" not in names, "Legacy restore command is still registered"
           assert "setup" not in names and "lock" not in names and "afk" not in names, "A utility command is still exposed at the root"
-          assert all(hasattr(command, "commands") for command in management.bot.tree.get_commands()), "All module commands should be grouped"
+          assert not automod.commands if hasattr(automod, "commands") else not automod.parameters, "AutoMod must be one direct panel command, not a subcommand group"
+          roles = management.bot.tree.get_command("roles")
+          assert roles is not None
+          assert not roles.commands if hasattr(roles, "commands") else not roles.parameters, "Roles must be one direct panel command, not a subcommand group"
+          assert all(hasattr(command, "commands") for command in management.bot.tree.get_commands() if command.name not in {"automod", "roles"}), "Other module commands should remain grouped"
           settings = management.bot.tree.get_command("settings")
           assert {"setup", "lock"} <= {command.name for command in settings.commands}
           utility = management.bot.tree.get_command("utility")
@@ -51,7 +55,7 @@ jobs:
           assert {"ban", "unban", "kick", "mute", "unmute", "warn", "warnings", "purge", "slowmode", "jail", "unjail", "report"} <= moderation_names
           automod = management.bot.tree.get_command("automod")
           assert automod is not None
-          assert {"panel", "setup", "tune", "exempt", "test", "blacklist"} <= {command.name for command in automod.commands}
+          assert automod is not None and not getattr(automod, "parameters", []), "AutoMod root command should open its panel directly"
           assert "server" not in names, "Legacy backup/server hub command is still registered"
           print("NEXUS command registry validated:", ", ".join(sorted(names)))
           PY

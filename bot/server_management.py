@@ -58,7 +58,7 @@ def default_guild_config() -> dict:
     return {
         # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
         'enabled_modules': {'server_management': False},
-        'honeypot_channel': None, 'log_channel': None, 'welcome': None, 'jail': None,
+        'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
         'jailed_users': {}, 'staff_access_roles': {'jail': [], 'punish': []},
         'allowed_bot_roles': [], 'command_locks': {}, 'channel_locks': {},
         'ticket_config': {
@@ -2125,7 +2125,7 @@ async def on_member_join(member: discord.Member):
         print(f'[ROLE RESTORE] Join role handling failed for {member.id} in {member.guild.id}: {type(role_exc).__name__}: {role_exc}', flush=True)
     cfg = gcfg(member.guild.id)
     w_cfg = cfg.get('welcome')
-    if w_cfg and member.guild.get_channel(w_cfg['welcome_channel']):
+    if w_cfg and w_cfg.get('enabled', True) and w_cfg.get('welcome_channel') and member.guild.get_channel(w_cfg['welcome_channel']):
         channel = member.guild.get_channel(w_cfg['welcome_channel'])
         embed, image_file = await build_welcome_payload(member, member.guild, w_cfg)
         if image_file:
@@ -2897,7 +2897,7 @@ async def api_guild_config(request: web.Request):
             'message': welcome_cfg.get('message', 'Welcome {user} to {server}!'),
             'image_enabled': welcome_cfg.get('image_enabled', True)
         },
-        'logs': {'channel_id': cfg.get('log_channel')},
+        'logs': {'enabled': bool(cfg.get('logging_enabled', True)), 'channel_id': cfg.get('log_channel')},
         'blacklist_words': list(cfg.get('blacklist_words', [])),
         'channels': [
             {'id': str(ch.id), 'name': ch.name, 'type': 'text'}
@@ -3196,9 +3196,18 @@ async def api_update_tickets(request: web.Request):
             current[key] = value
     # Publish or refresh the configured ticket panel when the dashboard saves it.
     panel_id = current.get('panel_channel_id')
-    if current.get('enabled', True) and panel_id:
+    if panel_id:
         panel_channel = guild.get_channel(int(panel_id))
         if isinstance(panel_channel, discord.TextChannel):
+            if not current.get('enabled', True):
+                message_id = current.get('panel_message_id')
+                if message_id:
+                    try:
+                        old_message = await panel_channel.fetch_message(int(message_id))
+                        await old_message.edit(content='Ticket support is currently disabled.', embed=None, view=None)
+                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                        pass
+            else:
             panel_message = None
             message_id = current.get('panel_message_id')
             if message_id:
@@ -3214,9 +3223,9 @@ async def api_update_tickets(request: web.Request):
             panel_view = TicketPanelView(current.get('topics', ['General Support']))
             if panel_message:
                 await panel_message.edit(embed=panel_embed, view=panel_view)
-            else:
-                sent = await panel_channel.send(embed=panel_embed, view=panel_view)
-                current['panel_message_id'] = sent.id
+                else:
+                    sent = await panel_channel.send(embed=panel_embed, view=panel_view)
+                    current['panel_message_id'] = sent.id
     save_config(config)
     return web.json_response({'ok': True, 'tickets': current})
 
@@ -3226,23 +3235,26 @@ async def api_update_welcome(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    channel_id = payload.get('channel_id')
+    current = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else {}
+    enabled = payload.get('enabled', current.get('enabled', True))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='enabled must be true or false')
+    channel_id = payload.get('channel_id', current.get('welcome_channel'))
     if channel_id in (None, ''):
-        cfg['welcome'] = None
+        channel_id = None
     else:
         try: channel_id = int(channel_id)
         except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid welcome channel')
         if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
             raise web.HTTPBadRequest(text='Welcome channel must be a text channel in this server')
-        message = payload.get('message', 'Welcome {user} to {server}!')
-        if not isinstance(message, str) or len(message) > 1500:
-            raise web.HTTPBadRequest(text='Welcome message must be up to 1500 characters')
-        current = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else {}
-        image_enabled = payload.get('image_enabled', current.get('image_enabled', True))
-        if not isinstance(image_enabled, bool):
-            raise web.HTTPBadRequest(text='image_enabled must be true or false')
-        current.update({'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled})
-        cfg['welcome'] = current
+    message = payload.get('message', current.get('message', 'Welcome {user} to {server}!'))
+    if not isinstance(message, str) or len(message) > 1500:
+        raise web.HTTPBadRequest(text='Welcome message must be up to 1500 characters')
+    image_enabled = payload.get('image_enabled', current.get('image_enabled', True))
+    if not isinstance(image_enabled, bool):
+        raise web.HTTPBadRequest(text='image_enabled must be true or false')
+    current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled})
+    cfg['welcome'] = current
     save_config(config)
     return web.json_response({'ok': True})
 
@@ -3252,7 +3264,11 @@ async def api_update_logs(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    channel_id = payload.get('channel_id')
+    enabled = payload.get('enabled', cfg.get('logging_enabled', True))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='enabled must be true or false')
+    cfg['logging_enabled'] = enabled
+    channel_id = payload.get('channel_id', cfg.get('log_channel'))
     if channel_id in (None, ''):
         cfg['log_channel'] = None
         cfg['antinuke_log_id'] = None

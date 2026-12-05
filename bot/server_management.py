@@ -4594,6 +4594,27 @@ async def api_update_roles_settings(request: web.Request):
     await _save_dashboard_config()
     return web.json_response({'ok': True, 'roles_settings': {'auto_role_ids': cfg['auto_role_ids']}})
 
+
+async def api_update_general_settings(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    payload = await request.json()
+    if not isinstance(payload, dict) or set(payload) - {'allowed_bot_roles'}:
+        raise web.HTTPBadRequest(text='Choose valid access settings.')
+    raw_roles = payload.get('allowed_bot_roles', [])
+    if not isinstance(raw_roles, list) or len(raw_roles) > 50:
+        raise web.HTTPBadRequest(text='Choose up to 50 allowed roles.')
+    clean = []
+    for raw in raw_roles:
+        try: role_id = int(raw)
+        except (TypeError, ValueError): raise web.HTTPBadRequest(text='An allowed role selection is invalid.')
+        role = guild.get_role(role_id)
+        if not role or role.is_default() or role.managed:
+            raise web.HTTPBadRequest(text='Every allowed role must belong to this server.')
+        clean.append(role_id)
+    cfg['allowed_bot_roles'] = list(dict.fromkeys(clean))
+    await _save_dashboard_config()
+    return web.json_response({'ok': True, 'general': {'allowed_bot_roles': cfg['allowed_bot_roles']}})
+
 async def start_internal_api():
     app = web.Application(client_max_size=1024 * 1024)
     app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
@@ -4610,6 +4631,7 @@ async def start_internal_api():
     app.router.add_put('/api/guilds/{guild_id}/voice', api_update_voice)
     app.router.add_put('/api/guilds/{guild_id}/security', api_update_security)
     app.router.add_put('/api/guilds/{guild_id}/roles_settings', api_update_roles_settings)
+    app.router.add_put('/api/guilds/{guild_id}/general', api_update_general_settings)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.environ.get('SERVER_MANAGEMENT_INTERNAL_PORT', 10001))

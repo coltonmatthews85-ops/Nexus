@@ -962,7 +962,22 @@ class TicketTopicSelect(discord.ui.Select):
         save_config(config)
         ping_txt = f'{interaction.user.mention}' + (f' {staff_role.mention}' if staff_role else '')
         embed = discord.Embed(title=f'🎫 Ticket #{num:04d} — {chosen_topic}', description=f'Welcome {interaction.user.mention}! Please describe your issue below and a staff member will assist you shortly.', color=discord.Color.blurple())
-        await send_module_message(ticket_ch, content=ping_txt, embed=embed, view=TicketControlView())
+        try:
+            await send_module_message(ticket_ch, content=ping_txt, embed=embed, view=TicketControlView())
+        except Exception as exc:
+            cfg.get('active_tickets', {}).pop(str(ticket_ch.id), None)
+            if ticket_ch.id in cfg.get('bot_created_channels', []):
+                cfg['bot_created_channels'].remove(ticket_ch.id)
+            save_config(config)
+            try:
+                await ticket_ch.delete(reason='Ticket setup message could not be delivered')
+            except (discord.Forbidden, discord.HTTPException):
+                pass
+            await interaction.followup.send(
+                f'I created the ticket channel but could not post its controls ({type(exc).__name__}). I cleaned up the channel where permissions allowed. Check Manage Webhooks and the configured profile-picture URL.',
+                ephemeral=True
+            )
+            return
         await interaction.followup.send(f'✅ Ticket created: {ticket_ch.mention}', ephemeral=True)
 
 class TicketPanelPageButton(discord.ui.Button):

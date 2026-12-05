@@ -1890,6 +1890,34 @@ async def afk(interaction: discord.Interaction, reason: str='AFK'):
     save_config(config)
     await interaction.response.send_message(f'💤 {interaction.user.mention} is now AFK: **{reason}**', allowed_mentions=discord.AllowedMentions.none())
 
+@utility_group.command(name='serverinfo', description='Show useful information about this server.')
+async def utility_serverinfo(interaction: discord.Interaction):
+    guild = interaction.guild
+    embed = discord.Embed(title=f'🏠 {guild.name}', color=discord.Color.blurple())
+    if guild.icon:
+        embed.set_thumbnail(url=guild.icon.url)
+    embed.add_field(name='Owner', value=f'<@{guild.owner_id}>', inline=True)
+    embed.add_field(name='Members', value=str(guild.member_count or 'Unknown'), inline=True)
+    embed.add_field(name='Created', value=f'<t:{int(guild.created_at.timestamp())}:D>', inline=True)
+    embed.add_field(name='Channels', value=str(len(guild.channels)), inline=True)
+    embed.add_field(name='Roles', value=str(max(0, len(guild.roles)-1)), inline=True)
+    embed.add_field(name='Boosts', value=f'{guild.premium_subscription_count or 0} · Level {guild.premium_tier}', inline=True)
+    embed.set_footer(text=f'Server ID: {guild.id}')
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@utility_group.command(name='userinfo', description='Show useful information about a server member.')
+async def utility_userinfo(interaction: discord.Interaction, member: discord.Member | None=None):
+    target = member or interaction.user
+    embed = discord.Embed(title=f'👤 {target}', color=target.color if target.color.value else discord.Color.blurple())
+    embed.set_thumbnail(url=target.display_avatar.url)
+    embed.add_field(name='Joined', value=f'<t:{int(target.joined_at.timestamp())}:R>' if target.joined_at else 'Unknown', inline=True)
+    embed.add_field(name='Account created', value=f'<t:{int(target.created_at.timestamp())}:D>', inline=True)
+    embed.add_field(name='Top role', value=target.top_role.mention, inline=True)
+    role_names = [role.mention for role in reversed(target.roles) if not role.is_default()]
+    embed.add_field(name=f'Roles ({len(role_names)})', value=' '.join(role_names)[:1024] or 'None', inline=False)
+    embed.set_footer(text=f'User ID: {target.id}')
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
 events_group = app_commands.Group(name='events', description='Create and review scheduled server events.', guild_only=True)
 
 @events_group.command(name='schedule', description='Create an event with a start time and an automatic reminder.')

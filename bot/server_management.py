@@ -22,7 +22,7 @@ from discord.ext import commands, tasks
 import urllib.request
 import urllib.parse
 if not hasattr(discord.ui, 'DynamicItem'):
-    raise RuntimeError('Mahoraga requires discord.py >= 2.4. Update requirements.txt and redeploy.')
+    raise RuntimeError('NEXUS requires discord.py >= 2.4. Update requirements.txt and redeploy.')
 DISCORD_TOKEN = os.environ.get('NEXUS_TOKEN', '').strip()
 FIREBASE_URL = os.environ.get('FIREBASE_URL', '').strip().rstrip('/')
 BOT_OWNER_IDS = {int(x) for x in os.getenv('BOT_OWNER_IDS', '').split(',') if x.strip().isdigit()}
@@ -217,8 +217,6 @@ def track_created_role(guild_id: int, role_id: int):
     lst = gcfg(guild_id).setdefault('bot_created_roles', [])
     if role_id not in lst:
         lst.append(role_id)
-_channel_webhook_locks: dict[int, asyncio.Lock] = {}
-_channel_webhook_cache: dict[int, int] = {}
 _automod_message_times: dict[tuple[int, int], list[tuple[float, str]]] = {}
 _module_sync_status: dict[int, dict] = {}
 _module_sync_tasks: dict[int, asyncio.Task] = {}
@@ -271,7 +269,7 @@ async def global_bot_access_check(interaction: discord.Interaction) -> bool:
     allowed_in_channel = channel_locks.get(str(lock_channel_id))
     if allowed_in_channel and (not any((r.id in allowed_in_channel for r in interaction.user.roles))):
         roles_txt = ', '.join((f'<@&{rid}>' for rid in allowed_in_channel))
-        await interaction.response.send_message(f'🔒 **Channel Bot Lock:** Only {roles_txt} can use Mahoraga commands in this channel.', ephemeral=True)
+        await interaction.response.send_message(f'🔒 **Channel Bot Lock:** Only {roles_txt} can use NEXUS commands in this channel.', ephemeral=True)
         return False
     command = interaction.command
     if command:
@@ -295,7 +293,7 @@ async def global_bot_access_check(interaction: discord.Interaction) -> bool:
             return False
     allowed_roles: list[int] = cfg.get('allowed_bot_roles', [])
     if allowed_roles and (not any((r.id in allowed_roles for r in interaction.user.roles))):
-        await interaction.response.send_message('🔒 **Access Restricted:** Only the roles listed in `/lock` → server-wide bot roles may use **Mahoraga** in this server.', ephemeral=True)
+        await interaction.response.send_message('🔒 **Access Restricted:** Only the roles listed in `/lock` → server-wide bot roles may use **NEXUS** in this server.', ephemeral=True)
         return False
     if is_admin(interaction.user):
         return True
@@ -943,17 +941,17 @@ class DynamicRoleButton(discord.ui.DynamicItem[discord.ui.Button], template='mah
                 await interaction.user.add_roles(role, reason='Self-Role toggle')
                 await interaction.response.send_message(f'➕ Added {role.mention}.', ephemeral=True)
         except discord.Forbidden:
-            await interaction.response.send_message('⚠️ Drag **Mahoraga** higher in **Server Settings → Roles** to assign this role!', ephemeral=True)
+            await interaction.response.send_message('⚠️ Drag **NEXUS** higher in **Server Settings → Roles** to assign this role!', ephemeral=True)
 
 async def _health_check(request):
-    return web.Response(text='Mahoraga Bot is running!')
+    return web.Response(text='NEXUS Bot is running!')
 
 @bot.event
 async def setup_hook():
     """Prepare persistent UI and schedulers without letting one optional feature
     prevent the Discord client from logging in and serving every other command.
     """
-    print(f"Mahoraga startup: discord.py={getattr(discord, '__version__', 'unknown')} python={__import__('sys').version.split()[0]} registered_commands={len(bot.tree.get_commands())}", flush=True)
+    print(f"NEXUS startup: discord.py={getattr(discord, '__version__', 'unknown')} python={__import__('sys').version.split()[0]} registered_commands={len(bot.tree.get_commands())}", flush=True)
     all_topics = []
     for g_data in config.get('guilds', {}).values():
         if not isinstance(g_data, dict):
@@ -987,15 +985,15 @@ async def setup_hook():
             print(f'Scheduler startup failed ({scheduler.coro.__name__}): {type(exc).__name__}: {exc}', flush=True)
     # NEXUS main.py owns slash-command synchronization. Module commands are not globally synced here.
 
-async def ensure_mahoraga_role(guild: discord.Guild) -> str:
+async def ensure_nexus_role(guild: discord.Guild) -> str:
     white = discord.Color.from_rgb(255, 255, 255)
-    m_role = discord.utils.get(guild.roles, name='Mahoraga')
+    m_role = discord.utils.get(guild.roles, name='NEXUS')
     if not m_role:
         try:
-            m_role = await guild.create_role(name='Mahoraga', color=white, hoist=True, reason='Mahoraga Bot Identity Role')
+            m_role = await guild.create_role(name='NEXUS', color=white, hoist=True, reason='NEXUS Bot Identity Role')
             track_created_role(guild.id, m_role.id)
         except discord.Forbidden:
-            return '⚠️ Missing `Manage Roles` permission to create the white **Mahoraga** role.'
+            return '⚠️ Missing `Manage Roles` permission to create the white **NEXUS** role.'
     else:
         try:
             await m_role.edit(color=white, hoist=True)
@@ -1003,13 +1001,13 @@ async def ensure_mahoraga_role(guild: discord.Guild) -> str:
             pass
     if m_role not in guild.me.roles:
         try:
-            await guild.me.add_roles(m_role, reason='Assigning Mahoraga role')
+            await guild.me.add_roles(m_role, reason='Assigning NEXUS role')
         except discord.Forbidden:
             pass
     bot_top = guild.me.top_role.position
     higher_roles = [r.name for r in guild.roles if not r.is_default() and (not r.managed) and (r.position > bot_top)]
     if higher_roles:
-        return f"🤍 White (`#FFFFFF`) role {m_role.mention} ready!\n⚠️ **Drag to Top:** Open **Server Settings → Roles** and drag **Mahoraga** **above** `{', '.join(higher_roles[:5])}`!"
+        return f"🤍 White (`#FFFFFF`) role {m_role.mention} ready!\n⚠️ **Drag to Top:** Open **Server Settings → Roles** and drag **NEXUS** **above** `{', '.join(higher_roles[:5])}`!"
     return f'🤍 White (`#FFFFFF`) role {m_role.mention} is active and at the top!'
 
 @bot.tree.command(name='setup', description='Set up or reconnect the bot features in your server.')
@@ -1052,10 +1050,10 @@ async def _command_name_autocomplete(interaction: discord.Interaction, current: 
     ]
 
 
-@bot.tree.command(name='lock', description='Manage all Mahoraga command, channel, and role access locks.')
+@bot.tree.command(name='lock', description='Manage all NEXUS command, channel, and role access locks.')
 @app_commands.choices(action=[app_commands.Choice(name='Lock Command to Role', value='command_add'), app_commands.Choice(name='Remove Role from Command Lock', value='command_remove'), app_commands.Choice(name='Unlock Command', value='command_clear'), app_commands.Choice(name='List Command Locks', value='command_list'), app_commands.Choice(name='Allow Role to Use Bot Server-Wide', value='bot_add'), app_commands.Choice(name='Remove Server-Wide Bot Role', value='bot_remove'), app_commands.Choice(name='Clear Server-Wide Bot Lock', value='bot_clear'), app_commands.Choice(name='List Server-Wide Bot Roles', value='bot_list'), app_commands.Choice(name='Lock Channel to Roles', value='channel_set'), app_commands.Choice(name='Remove Role from Channel Lock', value='channel_remove'), app_commands.Choice(name='Unlock Channel', value='channel_clear'), app_commands.Choice(name='List Channel Locks', value='channel_list')])
 @app_commands.autocomplete(command=_command_name_autocomplete)
-@app_commands.describe(action='Choose which access rule to manage.', command='Slash command to lock (for command actions).', channel='Channel where only selected roles may use Mahoraga (for channel actions).', role='Role to allow for the selected lock.')
+@app_commands.describe(action='Choose which access rule to manage.', command='Slash command to lock (for command actions).', channel='Channel where only selected roles may use NEXUS (for channel actions).', role='Role to allow for the selected lock.')
 async def lock_command(interaction: discord.Interaction, action: app_commands.Choice[str], command: str | None=None, channel: discord.abc.GuildChannel | None=None, role: discord.Role | None=None):
     if not is_server_owner_or_creator(interaction):
         await interaction.response.send_message('🔒 Only the **Server Owner** or **Bot Creator** can manage `/lock`!', ephemeral=True)
@@ -1116,7 +1114,7 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         if mode == 'bot_add':
             if role.id not in bot_roles:
                 bot_roles.append(role.id)
-            message = f'🔒 {role.mention} can now use Mahoraga server-wide.'
+            message = f'🔒 {role.mention} can now use NEXUS server-wide.'
         else:
             if role.id in bot_roles:
                 bot_roles.remove(role.id)
@@ -1132,22 +1130,22 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         if mode == 'channel_clear':
             channel_locks.pop(cid, None)
             save_config(config)
-            await interaction.response.send_message(f'🔓 Mahoraga channel lock removed from {channel.mention}.', ephemeral=True)
+            await interaction.response.send_message(f'🔓 NEXUS channel lock removed from {channel.mention}.', ephemeral=True)
             return
         if not role:
-            await interaction.response.send_message('Select a role allowed to use Mahoraga in this channel.', ephemeral=True)
+            await interaction.response.send_message('Select a role allowed to use NEXUS in this channel.', ephemeral=True)
             return
         ids = channel_locks.setdefault(cid, [])
         if mode == 'channel_set':
             if role.id not in ids:
                 ids.append(role.id)
-            message = f"🔒 Only {', '.join((f'<@&{rid}>' for rid in ids))} can use Mahoraga commands in {channel.mention}."
+            message = f"🔒 Only {', '.join((f'<@&{rid}>' for rid in ids))} can use NEXUS commands in {channel.mention}."
         else:
             if role.id in ids:
                 ids.remove(role.id)
             if not ids:
                 channel_locks.pop(cid, None)
-            message = f'Removed {role.mention} from the Mahoraga access lock in {channel.mention}.'
+            message = f'Removed {role.mention} from the NEXUS access lock in {channel.mention}.'
         save_config(config)
         await interaction.response.send_message(message, ephemeral=True)
         return
@@ -1402,7 +1400,7 @@ async def automod_setup_cmd(interaction: discord.Interaction, enabled: bool | No
     if log_channel is not None:
         settings['log_channel_id'] = log_channel.id
     save_config(config)
-    lines = [f"**Protection:** {('🟢 Enabled' if settings.get('enabled', True) else '⚪ Disabled')}", f"**Response:** `{settings.get('action', 'delete_warn')}`", f"**Escalation:** `{settings.get('warning_threshold', 5)}` strikes → `{settings.get('timeout_minutes', 5)}m` timeout", f"""**Log channel:** {(f"<#{settings.get('log_channel_id')}>" if settings.get('log_channel_id') else 'Use the server mod-log channel')}""", '', '**Active rules**', *[f"{('🟢' if settings.get(k, False) else '⚪')} {label}" for k, label in [('invite_links', 'Discord invites'), ('all_links', 'External links'), ('spam', 'Flooding and repeated messages'), ('mention_spam', 'Mention spam'), ('excessive_caps', 'Excessive caps'), ('emoji_spam', 'Emoji spam'), ('blacklist_enabled', 'Blacklisted words')]], '', 'Use `/automod` to toggle individual rules and `/blacklist` to manage blocked words.']
+    lines = [f"**Protection:** {('🟢 Enabled' if settings.get('enabled', True) else '⚪ Disabled')}", f"**Response:** `{settings.get('action', 'delete_warn')}`", f"**Escalation:** `{settings.get('warning_threshold', 5)}` strikes → `{settings.get('timeout_minutes', 5)}m` timeout", f"""**Log channel:** {(f"<#{settings.get('log_channel_id')}>" if settings.get('log_channel_id') else 'Use the server mod-log channel')}""", '', '**Active rules**', *[f"{('🟢' if settings.get(k, False) else '⚪')} {label}" for k, label in [('invite_links', 'Discord invites'), ('all_links', 'External links'), ('spam', 'Flooding and repeated messages'), ('mention_spam', 'Mention spam'), ('excessive_caps', 'Excessive caps'), ('emoji_spam', 'Emoji spam'), ('blacklist_enabled', 'Blacklisted words')]], '', 'Use `/automod panel` to toggle individual rules and `/automod blacklist` to manage blocked words.']
     await interaction.response.send_message('🛡️ **AutoMod Setup Saved**\n' + '\n'.join(lines), ephemeral=True)
 automod_tune_group = app_commands.Group(name='tune', description='Adjust AutoMod thresholds.', guild_only=True)
 
@@ -1809,7 +1807,7 @@ async def punish_nuker(guild: discord.Guild, offender: discord.Member, reason: s
             await offender.remove_roles(*removable, reason=f'ANTI-NUKE: {reason}')
         action = 'Stripped all roles immediately.'
     except discord.Forbidden:
-        action = 'Could not strip roles (drag Mahoraga higher!).'
+        action = 'Could not strip roles (drag NEXUS higher!).'
     await send_mod_log(guild, '🚨 ANTI-NUKE TRIGGERED', f'**Offender:** {offender.mention}\n**Trigger:** {reason}\n**Action:** {action}', discord.Color.dark_red(), content='@here')
 
 def record_threat(guild_id: int, category: str, uid: int, limit: int) -> bool:
@@ -1881,7 +1879,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
     j_cfg = cfg['jail']
     jailed_role = (guild.get_role(j_cfg['role_id']) if j_cfg.get('role_id') else None) or discord.utils.get(guild.roles, name='Jailed')
     if not jailed_role:
-        jailed_role = await guild.create_role(name='Jailed', color=discord.Color.dark_grey(), reason='Mahoraga jail role')
+        jailed_role = await guild.create_role(name='Jailed', color=discord.Color.dark_grey(), reason='NEXUS jail role')
         track_created_role(guild.id, jailed_role.id)
     jail_channel = (guild.get_channel(j_cfg['jail_channel_id']) if j_cfg.get('jail_channel_id') else None) or discord.utils.get(guild.text_channels, name='jail-cell')
     if not jail_channel:
@@ -2107,7 +2105,7 @@ async def welcome_command(interaction: discord.Interaction, action: str, welcome
         await interaction.response.send_message(content=f'✅ Welcome card saved for {target.mention}. Preview:', embed=preview_embed, file=preview_file, ephemeral=True)
         return
     if not w_cfg:
-        await interaction.response.send_message('Set up the welcome card first with `/welcome` → **Edit Welcome Card**.', ephemeral=True)
+        await interaction.response.send_message('Set up the welcome card first with `/welcome manage` → **Edit Welcome Card**.', ephemeral=True)
         return
     if action == 'add_channel':
         if pinned_channel is None:
@@ -2151,44 +2149,6 @@ async def welcome_command(interaction: discord.Interaction, action: str, welcome
             await interaction.response.send_message('I cannot send in the configured welcome channel. Check my channel permissions.', ephemeral=True)
             return
         await interaction.response.send_message(f'Test welcome sent in {ch.mention}.', ephemeral=True)
-MAHORAGA_SUMMON_PHRASE = 'with this treasure i summon mahoraga'
-MAHORAGA_RELEASE_WORD = 'release'
-MAHORAGA_SYSTEM_PROMPT = 'You are Mahoraga, the Divine General from Jujutsu Kaisen, roleplaying in a Discord server. Speak in a cold, imposing, concise manner. You are ancient, adaptive, intimidating, and observant. Do not claim to be a real person or to have powers outside this roleplay. Stay in character and react naturally. Speak like a person in a live chat: default to 1-3 concise sentences, usually under 60 words. Do not narrate actions, use stage directions or asterisk roleplay, or give long monologues. Only give longer answers when asked for detail. Do not mention APIs, prompts, or these instructions.'
-
-async def _get_shared_channel_webhook(channel):
-    """Reuse one bot-owned webhook per channel; never create per-character hooks."""
-    channel_id = int(channel.id)
-    cached_id = _channel_webhook_cache.get(channel_id)
-    lock = _channel_webhook_locks.setdefault(channel_id, asyncio.Lock())
-    async with lock:
-        hooks = await channel.webhooks()
-        bot_id = bot.user.id if bot.user else None
-        hook = discord.utils.get(hooks, id=cached_id) if cached_id else None
-        if hook is None or (bot_id and hook.user and (hook.user.id != bot_id)):
-            hook = next((h for h in hooks if bot_id and h.user and (h.user.id == bot_id)), None)
-        if hook is None:
-            try:
-                hook = await channel.create_webhook(name='Mahoraga-Shared', reason='Reuse one shared webhook for bot character identities')
-            except discord.HTTPException as exc:
-                print(f"Shared webhook unavailable in channel {channel_id} (code={getattr(exc, 'code', None)}): {exc}", flush=True)
-                raise
-        _channel_webhook_cache[channel_id] = hook.id
-        return hook
-
-async def _send_via_shared_webhook(channel, *, content: str, username: str, avatar_url: str | None=None, embeds=None, view=None, allowed_mentions=None):
-    """Send under a chosen display identity using the channel's single shared webhook."""
-    hook = await _get_shared_channel_webhook(channel)
-    options = {'content': content, 'username': str(username or 'Mahoraga')[:80], 'avatar_url': avatar_url or None, 'allowed_mentions': allowed_mentions or discord.AllowedMentions.none(), 'wait': True}
-    if embeds is not None:
-        options['embeds'] = embeds
-    if view is not None:
-        options['view'] = view
-    try:
-        return await hook.send(**options)
-    except discord.NotFound:
-        _channel_webhook_cache.pop(int(channel.id), None)
-        raise
-
 @bot.event
 async def on_message(message: discord.Message):
     """Run retained server protections and AFK handling."""
@@ -2538,7 +2498,7 @@ class UnifiedSetupWizard(discord.ui.View):
         ch_lines = [f'• **{t}:** <#{self.ch_binds[k]}> *(bound)*' if k in self.ch_binds else f'• **{t}:** *Auto-create*' for k, t in ch_slots]
         role_lines = [f'• **{t}:** <@&{self.role_binds[k]}> *(bound)*' if k in self.role_binds else f'• **{t}:** *Auto-create*' for k, t in role_slots]
         desc = f'{active_note}**📺 Channels:**\n' + ('\n'.join(ch_lines) or '*None*') + '\n\n**🎭 Roles:**\n' + ('\n'.join(role_lines) or '*None*')
-        return discord.Embed(title='⚙️ Mahoraga Server Setup & Rebind Wizard', description=desc[:4000], color=discord.Color.blurple())
+        return discord.Embed(title='⚙️ NEXUS Server Setup & Rebind Wizard', description=desc[:4000], color=discord.Color.blurple())
 
     @discord.ui.button(label='✅ Finish & Apply Setup', style=discord.ButtonStyle.success, row=4)
     async def finish_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2555,7 +2515,7 @@ class UnifiedSetupWizard(discord.ui.View):
             ex = discord.utils.get(guild.roles, name=default_name)
             if ex:
                 return ex
-            nr = await guild.create_role(name=default_name, color=color, mentionable=mentionable, reason='Mahoraga /setup')
+            nr = await guild.create_role(name=default_name, color=color, mentionable=mentionable, reason='NEXUS /setup')
             track_created_role(guild.id, nr.id)
             return nr
 
@@ -2565,7 +2525,7 @@ class UnifiedSetupWizard(discord.ui.View):
             ex = discord.utils.get(guild.text_channels, name=default_name)
             if ex:
                 return ex
-            nc = await guild.create_text_channel(default_name, category=cat, overwrites=ow or {}, reason='Mahoraga /setup')
+            nc = await guild.create_text_channel(default_name, category=cat, overwrites=ow or {}, reason='NEXUS /setup')
             track_created_channel(guild.id, nc.id)
             return nc
         mods = self.selected_modules
@@ -3154,7 +3114,7 @@ async def start_internal_api():
 
 async def _main():
     if not DISCORD_TOKEN:
-        raise RuntimeError('Set DISCORD_TOKEN in the bot host environment before starting Mahoraga.')
+        raise RuntimeError('Set DISCORD_TOKEN in the bot host environment before starting NEXUS.')
     await start_keep_alive()
     while True:
         try:

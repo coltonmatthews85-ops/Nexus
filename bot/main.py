@@ -111,10 +111,11 @@ def _same_origin(request: Request) -> bool:
     return origin.rstrip("/") == str(request.base_url).rstrip("/")
 
 
-async def _discord_api(path: str, access_token: str):
+async def _discord_api(path: str, access_token: str, params: dict | None = None):
     async with aiohttp.ClientSession() as session:
         async with session.get(
             f"https://discord.com/api/v10{path}",
+            params=params,
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=aiohttp.ClientTimeout(total=15),
         ) as response:
@@ -123,49 +124,70 @@ async def _discord_api(path: str, access_token: str):
 
 
 async def _managed_guilds(session_data: dict) -> list[dict]:
-    status, guilds = await _discord_api("/users/@me/guilds", session_data["access_token"])
-    if status != 200 or not isinstance(guilds, list):
-        raise RuntimeError("Discord could not return your server list. Please sign in again.")
-    result = []
+    # Discord returns at most 200 guilds per request. Follow the snowflake
+    # cursor so users with larger server lists do not silently lose entries.
+    guilds = []
+    before = None
+    while True:
+        params = {"limit": 200}
+        if before:
+            params["before"] = before
+        status, page = await _discord_api(
+            "/users/@me/guilds", session_data["access_token"], params=params
+        )
+        if status != 200 or not isinstance(page, list):
+            raise RuntimeError("Discord could not return your complete server list. Please sign in again.")
+        if not page:
+            break
+        guilds.extend(page)
+        next_before = str(page[-1].get("id", ""))
+        if len(page) < 200 or not next_before or next_before == before:
+            break
+        before = next_before
+
+    manageable = []
     for guild in guilds:
         try:
             permissions = int(guild.get("permissions", "0"))
         except (TypeError, ValueError):
             permissions = 0
-        if not (guild.get("owner") or permissions & (8 | 32)):
-            continue
-        guild_id = str(guild.get("id", ""))
-        installed = False
-        if MANAGEMENT_API_URL and MANAGEMENT_API_SECRET and guild_id:
+        if guild.get("owner") or permissions & (8 | 32):
+            guild_id = str(guild.get("id", ""))
+            if guild_id:
+                manageable.append(guild)
+
+    if not MANAGEMENT_API_URL or not MANAGEMENT_API_SECRET:
+        log.error("SERVER MANAGEMENT API URL/secret are not configured on NEXUS.")
+        return []
+
+    semaphore = asyncio.Semaphore(10)
+
+    async def bot_is_installed(guild_id: str) -> bool:
+        async with semaphore:
             try:
                 async with aiohttp.ClientSession() as client_session:
                     async with client_session.get(
                         f"{MANAGEMENT_API_URL}/api/guilds/{guild_id}/config",
-                        params={"user_id": str(session_data["user"]["id"])},
                         headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
                         timeout=aiohttp.ClientTimeout(total=8),
                     ) as response:
-                        installed = response.status == 200
+                        return response.status == 200
             except Exception:
-                log.exception("Could not check bot installation in guild %s", guild_id)
-        invite_url = None
-        if not installed and MANAGEMENT_CLIENT_ID:
-            permissions_value = 1099511627776 + 268435456 + 16 + 128 + 8192 + 2048 + 16384 + 32768 + 65536 + 1024 + 2 + 4 + 2147483648 + 16777216 + 1048576 + 2097152
-            invite_url = "https://discord.com/oauth2/authorize?" + urlencode({
-                "client_id": MANAGEMENT_CLIENT_ID,
-                "scope": "bot applications.commands",
-                "permissions": str(permissions_value),
-                "guild_id": guild_id,
-                "disable_guild_select": "true",
-            })
-        result.append({
-            "id": guild_id,
+                log.exception("Could not check SERVER MANAGEMENT installation in guild %s", guild_id)
+                return False
+
+    checks = await asyncio.gather(*[
+        bot_is_installed(str(guild["id"])) for guild in manageable
+    ])
+    return [
+        {
+            "id": str(guild["id"]),
             "name": guild.get("name", "Unknown server"),
             "icon": guild.get("icon"),
-            "installed": installed,
-            "invite_url": invite_url,
-        })
-    return result
+        }
+        for guild, installed in zip(manageable, checks)
+        if installed
+    ]
 
 
 async def _verify_guild_access(session_data: dict, guild_id: str) -> bool:

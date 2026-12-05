@@ -187,7 +187,7 @@ $("module-server_management").addEventListener("change",async()=>{
   $("module-status").textContent="Updating Discord commands…";
   try{
     await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
-      method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested}})
+      method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested,auto_create_resources:requested&&checked("auto-create-resources")}})
     });
     setModuleUi(requested);
     $("module-status").textContent=requested

@@ -263,6 +263,8 @@ async function save(section){
     values={enabled:checked("wl-enabled"),channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled"),banner_url:value("wl-banner_url").trim()||null};
   }else if(section==="logs"){
     values={enabled:checked("lg-enabled"),channel_id:value("lg-channel_id")||null};
+  }else if(section==="community"){
+    values={suggestion_channel_id:value("cm-suggestion_channel_id")||null};
   }
   try{
     const result=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{

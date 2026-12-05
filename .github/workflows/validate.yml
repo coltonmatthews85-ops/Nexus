@@ -36,25 +36,20 @@ jobs:
               "settings", "utility", "community",
           }
           missing = expected - names
-          assert not missing, f"Missing grouped commands: {sorted(missing)}"
+          assert not missing, f"Missing module commands: {sorted(missing)}"
           assert "restore" not in names, "Legacy restore command is still registered"
           assert "setup" not in names and "lock" not in names and "afk" not in names, "A utility command is still exposed at the root"
-          automod = management.bot.tree.get_command("automod")
-          assert automod is not None and not hasattr(automod, "commands"), "AutoMod must be one direct panel command, not a subcommand group"
-          roles = management.bot.tree.get_command("roles")
-          assert roles is not None
-          assert not hasattr(roles, "commands"), "Roles must be one direct panel command, not a subcommand group"
-          assert all(hasattr(command, "commands") for command in management.bot.tree.get_commands() if command.name not in {"automod", "roles"}), "Other module commands should remain grouped"
-          settings = management.bot.tree.get_command("settings")
-          assert {"setup", "lock"} <= {command.name for command in settings.commands}
-          utility = management.bot.tree.get_command("utility")
-          assert "afk" in {command.name for command in utility.commands}
+          panel_names = {"tickets", "roles", "moderation", "automod", "events", "welcome", "logging", "utility", "community"}
+          for name in panel_names:
+              command = management.bot.tree.get_command(name)
+              assert command is not None and not hasattr(command, "commands"), f"/{name} must be one direct panel command"
+          assert all(not hasattr(command, "commands") for command in management.bot.tree.get_commands()), "A grouped slash command is still exposed"
+          assert {"setup", "lock"} <= {command.name for command in management.settings_group.commands}
+          assert "afk" in {command.name for command in management.utility_group.commands}
           assert "ensure_mahoraga_role" not in open("bot/server_management.py", encoding="utf-8").read(), "Stale setup helper reference remains"
-          moderation = management.bot.tree.get_command("moderation")
-          assert moderation is not None
-          moderation_names = {command.name for command in moderation.commands}
+          moderation_names = {command.name for command in management.moderation_group.commands}
           assert {"ban", "unban", "kick", "mute", "unmute", "warn", "warnings", "purge", "slowmode", "jail", "unjail", "report"} <= moderation_names
-          assert not automod.parameters, "AutoMod root command should not require slash-command options"
+          assert not management.bot.tree.get_command("automod").parameters, "AutoMod root command should not require slash-command options"
           assert "server" not in names, "Legacy backup/server hub command is still registered"
           print("NEXUS command registry validated:", ", ".join(sorted(names)))
           PY

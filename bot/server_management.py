@@ -23,6 +23,7 @@ import urllib.parse
 if not hasattr(discord.ui, 'DynamicItem'):
     raise RuntimeError('NEXUS requires discord.py >= 2.4. Update requirements.txt and redeploy.')
 FIREBASE_URL = os.environ.get('FIREBASE_URL', '').strip().rstrip('/')
+FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '').strip()
 BOT_OWNER_IDS = {int(x) for x in os.getenv('BOT_OWNER_IDS', '').split(',') if x.strip().isdigit()}
 CONFIG_FILE = 'bot_config.json'
 PROTECTED_MEMBER_IDS = {int(x) for x in os.getenv('PROTECTED_MEMBER_IDS', '').split(',') if x.strip().isdigit()}
@@ -33,26 +34,94 @@ intents.voice_states = True
 intents.moderation = True
 bot = commands.Bot(command_prefix='&', intents=intents, help_command=None, activity=discord.Activity(type=discord.ActivityType.watching, name='Server Management | /help'))
 
+_CONFIG_FILE_LOCK = threading.RLock()
+_CLOUD_SAVE_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nexus-cloud-save')
+_FIREBASE_CREDENTIALS = None
+_FIREBASE_AUTH_LOCK = threading.RLock()
+_FIREBASE_SCOPES = [
+    'https://www.googleapis.com/auth/userinfo.email',
+    'https://www.googleapis.com/auth/firebase.database',
+]
+
+def _firebase_authorization_header() -> str:
+    """Return a refreshed OAuth2 bearer token for the server-side Firebase connection."""
+    global _FIREBASE_CREDENTIALS
+    if not FIREBASE_SERVICE_ACCOUNT_JSON:
+        raise RuntimeError(
+            'FIREBASE_SERVICE_ACCOUNT_JSON is missing. Add the Firebase service-account '
+            'JSON as a secret in the NEXUS Render environment.'
+        )
+    with _FIREBASE_AUTH_LOCK:
+        if _FIREBASE_CREDENTIALS is None:
+            try:
+                from google.oauth2 import service_account
+                info = json.loads(FIREBASE_SERVICE_ACCOUNT_JSON)
+                _FIREBASE_CREDENTIALS = service_account.Credentials.from_service_account_info(
+                    info, scopes=_FIREBASE_SCOPES
+                )
+            except Exception as exc:
+                raise RuntimeError('FIREBASE_SERVICE_ACCOUNT_JSON is invalid or incomplete.') from exc
+        if not _FIREBASE_CREDENTIALS.valid:
+            from google.auth.transport.requests import Request
+            _FIREBASE_CREDENTIALS.refresh(Request())
+        if not _FIREBASE_CREDENTIALS.token:
+            raise RuntimeError('Firebase did not issue an OAuth access token.')
+        return f'Bearer {_FIREBASE_CREDENTIALS.token}'
+
+def _firebase_endpoint() -> str:
+    if not FIREBASE_URL:
+        raise RuntimeError('FIREBASE_URL is not configured.')
+    if not FIREBASE_URL.startswith('https://'):
+        raise RuntimeError('FIREBASE_URL must use HTTPS.')
+    return f'{FIREBASE_URL}/mahoraga.json'
+
 def _cloud_push(raw_json: str):
-    """Write one immutable snapshot to Firebase, retrying transient failures."""
+    """Write one immutable snapshot to Firebase using server-only OAuth credentials."""
     if not FIREBASE_URL:
         return
     last_error = None
     for attempt in range(3):
         try:
-            req = urllib.request.Request(f'{FIREBASE_URL}/mahoraga.json', data=raw_json.encode('utf-8'), method='PUT', headers={'Content-Type': 'application/json'})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                print(f'Firebase saved successfully! Status: {resp.status}', flush=True)
+            headers = {
+                'Content-Type': 'application/json',
+                'Authorization': _firebase_authorization_header(),
+            }
+            req = urllib.request.Request(
+                _firebase_endpoint(), data=raw_json.encode('utf-8'),
+                method='PUT', headers=headers
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                print(f'Firebase cloud save confirmed. HTTP {resp.status}.', flush=True)
                 return
         except Exception as exc:
             last_error = exc
             if attempt < 2:
                 time.sleep(1.5 * (attempt + 1))
-    print(f'Firebase save failed after retries: {last_error}', flush=True)
+    print(f'Firebase cloud save failed after retries: {last_error}', flush=True)
     if last_error is not None:
         raise last_error
-_CONFIG_FILE_LOCK = threading.RLock()
-_CLOUD_SAVE_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix='mahoraga-cloud-save')
+
+def _cloud_load() -> dict | None:
+    """Load the cloud snapshot. A configured-but-broken cloud connection is fatal."""
+    if not FIREBASE_URL:
+        return None
+    headers = {'Authorization': _firebase_authorization_header()}
+    req = urllib.request.Request(_firebase_endpoint(), headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            payload = json.loads(resp.read().decode('utf-8'))
+            if payload is None:
+                print('Firebase database is empty; checking for a one-time local migration.', flush=True)
+                return None
+            if not isinstance(payload, dict):
+                raise RuntimeError('Firebase config data is not a JSON object; refusing to overwrite it.')
+            print('Firebase cloud config loaded successfully.', flush=True)
+            return payload
+    except Exception as exc:
+        raise RuntimeError(
+            'NEXUS could not read its configured Firebase database. Startup stopped to protect '
+            'saved settings. Check FIREBASE_URL, FIREBASE_SERVICE_ACCOUNT_JSON, and Firebase access.'
+        ) from exc
 
 def default_guild_config() -> dict:
     return {
@@ -143,7 +212,10 @@ def _cloud_load() -> dict | None:
 
 def load_config() -> dict:
     data = _cloud_load()
-    if not isinstance(data, dict) or len(data) == 0:
+    # Only use the local file when Firebase is not configured or the database is
+    # genuinely empty. Authentication/network failures raise above rather than
+    # silently loading stale data and later overwriting the cloud snapshot.
+    if data is None:
         if os.path.exists(CONFIG_FILE):
             with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                 data = json.load(f)

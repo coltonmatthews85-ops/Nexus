@@ -1151,15 +1151,6 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         return
 
 @admin_or_owner_check()
-async def modlog_setup(interaction: discord.Interaction, channel: discord.TextChannel | None=None):
-    await interaction.response.defer(ephemeral=True)
-    cfg = gcfg(interaction.guild.id)
-    if channel is None:
-        channel = await interaction.guild.create_text_channel('mod-logs', overwrites={interaction.guild.default_role: discord.PermissionOverwrite(view_channel=False), interaction.guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True, attach_files=True)}, reason='Master Mod Logs setup')
-        track_created_channel(interaction.guild.id, channel.id)
-    cfg['log_channel'] = channel.id
-    save_config(config)
-    await interaction.followup.send(f'📋 **Master Log Channel Active:** {channel.mention}!', ephemeral=True)
 CASINO_MIN_BET = 10
 CASINO_MAX_BET = 100000
 

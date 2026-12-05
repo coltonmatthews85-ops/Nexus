@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEBSITE = ROOT / "website"
 TOKEN = os.getenv("NEXUS_TOKEN")
 PORT = int(os.getenv("PORT", "10000"))
-SITE_URL = os.getenv("SITE_URL", "https://nexus-ddby.onrender.com/").strip()
+SITE_URL = os.getenv("SITE_URL", "https://nexus.onrender.com/").strip()
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
@@ -40,8 +40,8 @@ def directory_embed() -> discord.Embed:
         inline=False,
     )
     embed.add_field(
-        name="RAGA",
-        value="Server management and moderation tools. **Coming soon.**",
+        name="SERVER MANAGEMENT",
+        value="Tools for configuring, organizing, and managing Discord communities. **Coming soon.**",
         inline=False,
     )
     embed.add_field(

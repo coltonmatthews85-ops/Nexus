@@ -3644,16 +3644,19 @@ async def community_review(
 # Interactive command hubs: keep the Discord command list short while retaining
 # the existing command callbacks and their permission checks.
 class _GroupActionModal(discord.ui.Modal):
-    def __init__(self, command, author_id: int):
+    def __init__(self, command, author_id: int, preset_values: dict | None = None):
         self.command = command
         self.author_id = author_id
+        self.preset_values = dict(preset_values or {})
         self.inputs = {}
         super().__init__(title=(command.name.replace('_', ' ').title() + ' • NEXUS')[:45], timeout=300)
         for parameter in command.parameters:
+            if parameter.name in self.preset_values:
+                continue
             if len(self.inputs) >= 5:
                 break
-            label = (parameter.name.replace('_', ' ').title())[:45]
-            description = (parameter.description or f'Enter {parameter.name}.')[:100]
+            label = parameter.name.replace('_', ' ').title()[:45]
+            description = (parameter.description or f'Enter {parameter.name.replace("_", " ")}.')[:100]
             required = bool(parameter.required)
             max_length = 4000 if parameter.type == discord.AppCommandOptionType.string else 100
             field = discord.ui.TextInput(
@@ -3668,11 +3671,12 @@ class _GroupActionModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction):
         if interaction.user.id != self.author_id:
             return await send_module_interaction(interaction, 'This panel belongs to another user. Run the command again to open your own.', ephemeral=True)
-        if len(self.inputs) != len(self.command.parameters):
-            return await send_module_interaction(interaction, 'This action has too many inputs for the quick panel. Use the website dashboard for its full setup.', ephemeral=True)
-        values = {}
+        text_parameters = [p for p in self.command.parameters if p.name not in self.preset_values]
+        if len(self.inputs) != len(text_parameters):
+            return await send_module_interaction(interaction, 'This action has too many text inputs for the quick panel. Use the matching slash command directly.', ephemeral=True)
+        values = dict(self.preset_values)
         try:
-            for parameter in self.command.parameters:
+            for parameter in text_parameters:
                 raw = str(self.inputs[parameter.name].value).strip()
                 if not raw:
                     if parameter.required:
@@ -3681,10 +3685,10 @@ class _GroupActionModal(discord.ui.Modal):
                 kind = parameter.type
                 if kind == discord.AppCommandOptionType.string:
                     if parameter.choices:
-                        choice = next((c for c in parameter.choices if raw.casefold() in {str(c.name).casefold(), str(c.value).casefold()}), None)
+                        choice = next((choice for choice in parameter.choices if raw.casefold() in {str(choice.name).casefold(), str(choice.value).casefold()}), None)
                         if choice is None:
-                            allowed = ', '.join(c.name for c in parameter.choices)
-                            raise ValueError(f'{parameter.name}: choose one of {allowed}.')
+                            allowed = ', '.join(choice.name for choice in parameter.choices)
+                            raise ValueError(f'{parameter.name.replace("_", " ").title()}: choose one of {allowed}.')
                         values[parameter.name] = choice
                     else:
                         values[parameter.name] = raw
@@ -3692,38 +3696,16 @@ class _GroupActionModal(discord.ui.Modal):
                     try:
                         values[parameter.name] = int(raw)
                     except ValueError:
-                        raise ValueError(f'{parameter.name.replace('_', ' ').title()} must be a whole number.')
+                        raise ValueError(f'{parameter.name.replace("_", " ").title()} must be a whole number.')
                 elif kind == discord.AppCommandOptionType.number:
                     try:
                         values[parameter.name] = float(raw)
                     except ValueError:
-                        raise ValueError(f'{parameter.name.replace('_', ' ').title()} must be a number.')
+                        raise ValueError(f'{parameter.name.replace("_", " ").title()} must be a number.')
                 elif kind == discord.AppCommandOptionType.boolean:
                     if raw.casefold() not in {'true', 'false', 'yes', 'no', '1', '0'}:
-                        raise ValueError(f'{parameter.name} must be true or false.')
+                        raise ValueError(f'{parameter.name.replace("_", " ").title()} must be true or false.')
                     values[parameter.name] = raw.casefold() in {'true', 'yes', '1'}
-                elif kind in {discord.AppCommandOptionType.user, discord.AppCommandOptionType.role, discord.AppCommandOptionType.channel}:
-                    digits = re.sub(r'\D', '', raw)
-                    if not digits:
-                        raise ValueError(f'{parameter.name.replace('_', ' ').title()} must be a valid Discord mention or ID.')
-                    ident = int(digits)
-                    if kind == discord.AppCommandOptionType.user:
-                        member = interaction.guild.get_member(ident) if interaction.guild else None
-                        if member is None and interaction.guild:
-                            member = await interaction.guild.fetch_member(ident)
-                        if member is None:
-                            raise ValueError(f'Could not find member ID {ident}.')
-                        values[parameter.name] = member
-                    elif kind == discord.AppCommandOptionType.role:
-                        role = interaction.guild.get_role(ident) if interaction.guild else None
-                        if role is None:
-                            raise ValueError(f'Could not find role ID {ident}.')
-                        values[parameter.name] = role
-                    else:
-                        channel = interaction.guild.get_channel(ident) if interaction.guild else None
-                        if channel is None:
-                            raise ValueError(f'Could not find channel ID {ident}.')
-                        values[parameter.name] = channel
                 else:
                     values[parameter.name] = raw
         except (ValueError, TypeError, discord.NotFound, discord.HTTPException) as exc:
@@ -3745,10 +3727,105 @@ class _GroupActionModal(discord.ui.Modal):
                 await send_module_interaction(interaction, followup=True, content=f'This action could not run: {exc}', ephemeral=True)
         except Exception as exc:
             print(f'NEXUS panel action failed ({self.command.name}): {type(exc).__name__}: {exc}', flush=True)
+            message = f'This action failed ({type(exc).__name__}). Check the Render logs for details.'
             if not interaction.response.is_done():
-                await send_module_interaction(interaction, 'Something went wrong while running that action. Check the bot logs for details.', ephemeral=True)
+                await send_module_interaction(interaction, message, ephemeral=True)
             else:
-                await send_module_interaction(interaction, followup=True, content='Something went wrong while running that action. Check the bot logs for details.', ephemeral=True)
+                await send_module_interaction(interaction, followup=True, content=message, ephemeral=True)
+
+
+class _GroupEntitySelectView(discord.ui.View):
+    def __init__(self, command, author_id: int):
+        super().__init__(timeout=300)
+        self.command = command
+        self.author_id = author_id
+        self.selected_values = {}
+        self.entity_parameters = [
+            parameter for parameter in command.parameters
+            if parameter.type in {
+                discord.AppCommandOptionType.user,
+                discord.AppCommandOptionType.role,
+                discord.AppCommandOptionType.channel,
+            }
+        ]
+        for parameter in self.entity_parameters:
+            if len(self.children) >= 4:
+                break
+            placeholder = f'Select {parameter.name.replace("_", " ")}'[:150]
+            minimum = 1 if parameter.required else 0
+            if parameter.type == discord.AppCommandOptionType.role:
+                control = discord.ui.RoleSelect(placeholder=placeholder, min_values=minimum, max_values=1)
+            elif parameter.type == discord.AppCommandOptionType.channel:
+                control = discord.ui.ChannelSelect(placeholder=placeholder, min_values=minimum, max_values=1)
+            else:
+                control = discord.ui.UserSelect(placeholder=placeholder, min_values=minimum, max_values=1)
+            control.callback = self._make_select_callback(parameter.name)
+            self.add_item(control)
+        self.add_item(_GroupEntityContinueButton(self))
+
+    def _make_select_callback(self, name):
+        async def callback(interaction: discord.Interaction):
+            control = interaction.data
+            selected = next((item for item in self.children if getattr(item, 'custom_id', None) == control.get('custom_id')), None)
+            values = getattr(selected, 'values', []) if selected else []
+            if values:
+                self.selected_values[name] = values[0]
+            else:
+                self.selected_values.pop(name, None)
+            await interaction.response.defer(ephemeral=True)
+        return callback
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.author_id:
+            await send_module_interaction(interaction, 'This action panel belongs to another user.', ephemeral=True)
+            return False
+        return True
+
+
+class _GroupEntityContinueButton(discord.ui.Button):
+    def __init__(self, parent: _GroupEntitySelectView):
+        super().__init__(label='Continue', style=discord.ButtonStyle.primary)
+        self.parent_view = parent
+
+    async def callback(self, interaction: discord.Interaction):
+        missing = [
+            parameter.name.replace('_', ' ').title()
+            for parameter in self.parent_view.entity_parameters
+            if parameter.required and parameter.name not in self.parent_view.selected_values
+        ]
+        if missing:
+            return await send_module_interaction(
+                interaction,
+                'Choose: ' + ', '.join(missing) + '.',
+                ephemeral=True
+            )
+        if len(self.parent_view.entity_parameters) != len(self.parent_view.children) - 1:
+            return await send_module_interaction(interaction, 'This action has too many channel, role, or member selectors for the quick panel. Use its slash command directly.', ephemeral=True)
+        await interaction.response.send_modal(
+            _GroupActionModal(
+                self.parent_view.command,
+                self.parent_view.author_id,
+                self.parent_view.selected_values
+            )
+        )
+
+
+def _begin_group_action(interaction: discord.Interaction, command, author_id: int):
+    entity_parameters = [
+        parameter for parameter in command.parameters
+        if parameter.type in {
+            discord.AppCommandOptionType.user,
+            discord.AppCommandOptionType.role,
+            discord.AppCommandOptionType.channel,
+        }
+    ]
+    if entity_parameters:
+        return interaction.response.send_message(
+            'Choose the channel, role, or member below, then select **Continue** for the remaining details.',
+            view=_GroupEntitySelectView(command, author_id),
+            ephemeral=True
+        )
+    return interaction.response.send_modal(_GroupActionModal(command, author_id))
 
 
 class _GroupActionSelect(discord.ui.Select):
@@ -3786,7 +3863,7 @@ class _GroupActionSelect(discord.ui.Select):
                 else:
                     await send_module_interaction(interaction, followup=True, content='That action failed. Check the bot logs for details.', ephemeral=True)
             return
-        await interaction.response.send_modal(_GroupActionModal(command, interaction.user.id))
+        await _begin_group_action(interaction, command, interaction.user.id)
 
 
 class _GroupPanelView(discord.ui.View):

@@ -3213,359 +3213,359 @@ async def api_update_modules(request: web.Request):
         'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None
     }
     # Do not acknowledge the master toggle until its latest snapshot has reached Firebase.
-cloud_save = save_config(config)
-if cloud_save is not None:
-    try:
-        await asyncio.wrap_future(cloud_save)
-    except Exception as exc:
-        modules['server_management'] = previous
-        save_config(config)
-        raise web.HTTPBadGateway(text=f'Could not persist SERVER MANAGEMENT settings: {type(exc).__name__}')
-print(f'NEXUS module toggle queued: guild={guild.id} enabled={enabled}', flush=True)
-task = asyncio.create_task(_finish_module_toggle(guild, enabled, previous))
-_module_sync_tasks[guild.id] = task
-return web.json_response({
-    'ok': True, 'modules': copy.deepcopy(modules),
-    'sync_pending': True, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
-})
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            modules['server_management'] = previous
+            save_config(config)
+            raise web.HTTPBadGateway(text=f'Could not persist SERVER MANAGEMENT settings: {type(exc).__name__}')
+    print(f'NEXUS module toggle queued: guild={guild.id} enabled={enabled}', flush=True)
+    task = asyncio.create_task(_finish_module_toggle(guild, enabled, previous))
+    _module_sync_tasks[guild.id] = task
+    return web.json_response({
+        'ok': True, 'modules': copy.deepcopy(modules),
+        'sync_pending': True, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
+    })
 
 
 async def api_update_identity(request: web.Request):
-guild, cfg = await _api_guild(request)
-try:
-    payload = await request.json()
-except Exception:
-    raise web.HTTPBadRequest(text='Expected JSON')
-if not isinstance(payload, dict) or set(payload) - {'display_name', 'avatar_url'}:
-    raise web.HTTPBadRequest(text='Expected display_name and/or avatar_url')
-current = cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})
-name = payload.get('display_name', current.get('display_name', 'Server Management'))
-avatar_url = payload.get('avatar_url', current.get('avatar_url'))
-if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
-    raise web.HTTPBadRequest(text='Display name must be 1–80 characters')
-if avatar_url in ('', None):
-    avatar_url = None
-elif not isinstance(avatar_url, str) or len(avatar_url) > 1000 or urllib.parse.urlparse(avatar_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(avatar_url).netloc:
-    raise web.HTTPBadRequest(text='Profile picture must be a valid http or https image URL')
-cfg['server_management_identity'] = {'display_name': name.strip(), 'avatar_url': avatar_url}
-cloud_save = save_config(config)
-if cloud_save is not None:
+    guild, cfg = await _api_guild(request)
     try:
-        await asyncio.wrap_future(cloud_save)
-    except Exception as exc:
-        raise web.HTTPBadGateway(text=f'Could not persist module identity: {type(exc).__name__}')
-return web.json_response({'ok': True, 'server_management_identity': cfg['server_management_identity']})
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    if not isinstance(payload, dict) or set(payload) - {'display_name', 'avatar_url'}:
+        raise web.HTTPBadRequest(text='Expected display_name and/or avatar_url')
+    current = cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})
+    name = payload.get('display_name', current.get('display_name', 'Server Management'))
+    avatar_url = payload.get('avatar_url', current.get('avatar_url'))
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Display name must be 1–80 characters')
+    if avatar_url in ('', None):
+        avatar_url = None
+    elif not isinstance(avatar_url, str) or len(avatar_url) > 1000 or urllib.parse.urlparse(avatar_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(avatar_url).netloc:
+        raise web.HTTPBadRequest(text='Profile picture must be a valid http or https image URL')
+    cfg['server_management_identity'] = {'display_name': name.strip(), 'avatar_url': avatar_url}
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist module identity: {type(exc).__name__}')
+    return web.json_response({'ok': True, 'server_management_identity': cfg['server_management_identity']})
 
 
 async def api_update_automod(request: web.Request):
-guild, cfg = await _api_guild(request)
-try:
-    payload = await request.json()
-except Exception:
-    raise web.HTTPBadRequest(text='Expected JSON')
-if not isinstance(payload, dict):
-    raise web.HTTPBadRequest(text='Expected an object')
-current = cfg.setdefault('automod_settings', copy.deepcopy(default_guild_config()['automod_settings']))
-bool_fields = {'enabled', 'invite_links', 'all_links', 'spam', 'mention_spam', 'excessive_caps',
-               'emoji_spam', 'blacklist_enabled', 'notify_user', 'log_actions'}
-int_ranges = {
-    'max_mentions': (1, 25), 'caps_percent': (50, 100), 'caps_min_letters': (3, 100),
-    'warning_threshold': (2, 20), 'timeout_minutes': (1, 10080),
-    'spam_message_limit': (3, 30), 'spam_window_seconds': (2, 60),
-    'repeat_limit': (2, 10), 'repeat_window_seconds': (3, 120), 'emoji_limit': (3, 50)
-}
-allowed = bool_fields | set(int_ranges) | {'action', 'log_channel_id', 'exempt_role_ids', 'exempt_channel_ids', 'exempt_user_ids', 'blacklist_words'}
-unknown = set(payload) - allowed
-if unknown:
-    raise web.HTTPBadRequest(text=f'Unsupported settings: {", ".join(sorted(unknown))}')
-for key, value in payload.items():
-    if key in bool_fields:
-        if not isinstance(value, bool):
-            raise web.HTTPBadRequest(text=f'{key} must be true or false')
-        current[key] = value
-    elif key in int_ranges:
-        if isinstance(value, bool) or not isinstance(value, int) or not int_ranges[key][0] <= value <= int_ranges[key][1]:
-            raise web.HTTPBadRequest(text=f'{key} is outside the allowed range')
-        current[key] = value
-    elif key == 'action':
-        if value not in {'delete', 'delete_warn', 'warn'}:
-            raise web.HTTPBadRequest(text='Invalid AutoMod action')
-        current[key] = value
-    elif key == 'log_channel_id':
-        if value in (None, ''):
-            current[key] = None
-        else:
-            try: channel_id = int(value)
-            except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid log channel')
-            channel = guild.get_channel(channel_id)
-            if not isinstance(channel, discord.TextChannel):
-                raise web.HTTPBadRequest(text='Log channel must be a text channel in this server')
-            current[key] = channel_id
-    elif key == 'blacklist_words':
-        if not isinstance(value, list) or len(value) > 200 or any(not isinstance(x, str) or len(x.strip()) > 80 for x in value):
-            raise web.HTTPBadRequest(text='Blacklist must contain up to 200 phrases, each no longer than 80 characters')
-        cfg['blacklist_words'] = list(dict.fromkeys(x.strip() for x in value if x.strip()))
-    elif key in {'exempt_role_ids', 'exempt_channel_ids', 'exempt_user_ids'}:
-        if not isinstance(value, list) or len(value) > 100:
-            raise web.HTTPBadRequest(text=f'{key} must be a list with at most 100 entries')
-        clean = []
-        for raw in value:
-            try: item_id = int(raw)
-            except (TypeError, ValueError): raise web.HTTPBadRequest(text=f'Invalid ID in {key}')
-            if key == 'exempt_role_ids' and not guild.get_role(item_id):
-                raise web.HTTPBadRequest(text='An exempt role does not belong to this server')
-            if key == 'exempt_channel_ids' and not guild.get_channel(item_id):
-                raise web.HTTPBadRequest(text='An exempt channel does not belong to this server')
-            if key == 'exempt_user_ids' and not guild.get_member(item_id):
-                raise web.HTTPBadRequest(text='An exempt member is not in this server')
-            clean.append(item_id)
-        current[key] = clean
-cloud_save = save_config(config)
-if cloud_save is not None:
+    guild, cfg = await _api_guild(request)
     try:
-        await asyncio.wrap_future(cloud_save)
-    except Exception as exc:
-        raise web.HTTPBadGateway(text=f'Could not persist AutoMod settings: {type(exc).__name__}')
-return web.json_response({'ok': True, 'automod': current})
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    if not isinstance(payload, dict):
+        raise web.HTTPBadRequest(text='Expected an object')
+    current = cfg.setdefault('automod_settings', copy.deepcopy(default_guild_config()['automod_settings']))
+    bool_fields = {'enabled', 'invite_links', 'all_links', 'spam', 'mention_spam', 'excessive_caps',
+                   'emoji_spam', 'blacklist_enabled', 'notify_user', 'log_actions'}
+    int_ranges = {
+        'max_mentions': (1, 25), 'caps_percent': (50, 100), 'caps_min_letters': (3, 100),
+        'warning_threshold': (2, 20), 'timeout_minutes': (1, 10080),
+        'spam_message_limit': (3, 30), 'spam_window_seconds': (2, 60),
+        'repeat_limit': (2, 10), 'repeat_window_seconds': (3, 120), 'emoji_limit': (3, 50)
+    }
+    allowed = bool_fields | set(int_ranges) | {'action', 'log_channel_id', 'exempt_role_ids', 'exempt_channel_ids', 'exempt_user_ids', 'blacklist_words'}
+    unknown = set(payload) - allowed
+    if unknown:
+        raise web.HTTPBadRequest(text=f'Unsupported settings: {", ".join(sorted(unknown))}')
+    for key, value in payload.items():
+        if key in bool_fields:
+            if not isinstance(value, bool):
+                raise web.HTTPBadRequest(text=f'{key} must be true or false')
+            current[key] = value
+        elif key in int_ranges:
+            if isinstance(value, bool) or not isinstance(value, int) or not int_ranges[key][0] <= value <= int_ranges[key][1]:
+                raise web.HTTPBadRequest(text=f'{key} is outside the allowed range')
+            current[key] = value
+        elif key == 'action':
+            if value not in {'delete', 'delete_warn', 'warn'}:
+                raise web.HTTPBadRequest(text='Invalid AutoMod action')
+            current[key] = value
+        elif key == 'log_channel_id':
+            if value in (None, ''):
+                current[key] = None
+            else:
+                try: channel_id = int(value)
+                except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid log channel')
+                channel = guild.get_channel(channel_id)
+                if not isinstance(channel, discord.TextChannel):
+                    raise web.HTTPBadRequest(text='Log channel must be a text channel in this server')
+                current[key] = channel_id
+        elif key == 'blacklist_words':
+            if not isinstance(value, list) or len(value) > 200 or any(not isinstance(x, str) or len(x.strip()) > 80 for x in value):
+                raise web.HTTPBadRequest(text='Blacklist must contain up to 200 phrases, each no longer than 80 characters')
+            cfg['blacklist_words'] = list(dict.fromkeys(x.strip() for x in value if x.strip()))
+        elif key in {'exempt_role_ids', 'exempt_channel_ids', 'exempt_user_ids'}:
+            if not isinstance(value, list) or len(value) > 100:
+                raise web.HTTPBadRequest(text=f'{key} must be a list with at most 100 entries')
+            clean = []
+            for raw in value:
+                try: item_id = int(raw)
+                except (TypeError, ValueError): raise web.HTTPBadRequest(text=f'Invalid ID in {key}')
+                if key == 'exempt_role_ids' and not guild.get_role(item_id):
+                    raise web.HTTPBadRequest(text='An exempt role does not belong to this server')
+                if key == 'exempt_channel_ids' and not guild.get_channel(item_id):
+                    raise web.HTTPBadRequest(text='An exempt channel does not belong to this server')
+                if key == 'exempt_user_ids' and not guild.get_member(item_id):
+                    raise web.HTTPBadRequest(text='An exempt member is not in this server')
+                clean.append(item_id)
+            current[key] = clean
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist AutoMod settings: {type(exc).__name__}')
+    return web.json_response({'ok': True, 'automod': current})
 
 async def api_update_tickets(request: web.Request):
-guild, cfg = await _api_guild(request)
-try:
-    payload = await request.json()
-except Exception:
-    raise web.HTTPBadRequest(text='Expected JSON')
-if not isinstance(payload, dict):
-    raise web.HTTPBadRequest(text='Expected an object')
-current = cfg.setdefault('ticket_config', copy.deepcopy(default_guild_config()['ticket_config']))
-allowed = {'enabled', 'panel_channel_id', 'category_id', 'staff_role_id', 'transcript_channel_id',
-           'log_channel_id', 'max_active_per_user', 'max_open_per_user', 'topics', 'title', 'description'}
-unknown = set(payload) - allowed
-if unknown:
-    raise web.HTTPBadRequest(text=f'Unsupported ticket settings: {", ".join(sorted(unknown))}')
-for key, value in payload.items():
-    if key == 'enabled':
-        if not isinstance(value, bool):
-            raise web.HTTPBadRequest(text='enabled must be true or false')
-        current[key] = value
-    elif key in {'category_id', 'panel_channel_id', 'transcript_channel_id', 'log_channel_id'}:
-        if value in (None, ''):
-            current[key] = None
-        else:
-            try: item_id = int(value)
-            except (TypeError, ValueError): raise web.HTTPBadRequest(text=f'Invalid {key}')
-            resolved = guild.get_channel(item_id)
-            if key == 'category_id' and not isinstance(resolved, discord.CategoryChannel):
-                raise web.HTTPBadRequest(text='Ticket category must be a category in this server')
-            if key in {'panel_channel_id', 'transcript_channel_id', 'log_channel_id'} and not isinstance(resolved, discord.TextChannel):
-                raise web.HTTPBadRequest(text=f'{key} must be a text channel in this server')
-            current[key] = item_id
-    elif key == 'staff_role_id':
-        if value in (None, ''):
-            current[key] = None
-            continue
-        if value == '__create_staff_role__':
-            existing = discord.utils.get(guild.roles, name='Staff')
-            if existing:
-                staff_role = existing
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    if not isinstance(payload, dict):
+        raise web.HTTPBadRequest(text='Expected an object')
+    current = cfg.setdefault('ticket_config', copy.deepcopy(default_guild_config()['ticket_config']))
+    allowed = {'enabled', 'panel_channel_id', 'category_id', 'staff_role_id', 'transcript_channel_id',
+               'log_channel_id', 'max_active_per_user', 'max_open_per_user', 'topics', 'title', 'description'}
+    unknown = set(payload) - allowed
+    if unknown:
+        raise web.HTTPBadRequest(text=f'Unsupported ticket settings: {", ".join(sorted(unknown))}')
+    for key, value in payload.items():
+        if key == 'enabled':
+            if not isinstance(value, bool):
+                raise web.HTTPBadRequest(text='enabled must be true or false')
+            current[key] = value
+        elif key in {'category_id', 'panel_channel_id', 'transcript_channel_id', 'log_channel_id'}:
+            if value in (None, ''):
+                current[key] = None
             else:
-                try:
-                    staff_role = await guild.create_role(
-                        name='Staff',
-                        colour=discord.Colour.dark_grey(),
-                        reason='NEXUS dashboard: create generic staff role'
-                    )
-                except (discord.Forbidden, discord.HTTPException) as exc:
-                    raise web.HTTPForbidden(text=f'Could not create the Staff role. Check Manage Roles and role hierarchy: {type(exc).__name__}')
-                track_created_role(guild.id, staff_role.id)
-            current[key] = staff_role.id
-            continue
-        try: item_id = int(value)
-        except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid staff role')
-        if not guild.get_role(item_id):
-            raise web.HTTPBadRequest(text='Staff role must belong to this server')
-        current[key] = item_id
-    elif key in {'max_active_per_user', 'max_open_per_user'}:
-        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10:
-            raise web.HTTPBadRequest(text='Ticket limit must be between 1 and 10')
-        current['max_active_per_user'] = value
-    elif key == 'topics':
-        if not isinstance(value, list) or not 1 <= len(value) <= 25 or any(not isinstance(x, str) or not x.strip() or len(x) > 80 for x in value):
-            raise web.HTTPBadRequest(text='Ticket types must be 1–25 names, each 1–80 characters')
-        current[key] = [x.strip() for x in value]
-    elif key in {'title', 'description'}:
-        max_len = 100 if key == 'title' else 1000
-        if not isinstance(value, str) or len(value) > max_len:
-            raise web.HTTPBadRequest(text=f'{key} must be text up to {max_len} characters')
-        current[key] = value
-# Persist the requested enabled/disabled state before attempting Discord panel edits.
-initial_cloud_save = save_config(config)
-if initial_cloud_save is not None:
-    try:
-        await asyncio.wrap_future(initial_cloud_save)
-    except Exception as exc:
-        raise web.HTTPBadGateway(text=f'Could not persist ticket state: {type(exc).__name__}')
-# Refreshing the Discord panel is a side effect, not the settings save itself.
-# Persist the requested settings first; a missing Manage Webhooks permission must
-# not make the dashboard report that the settings were lost.
-panel_warning = None
-panel_id = current.get('panel_channel_id')
-if panel_id:
-    retry_after = int(current.get('_panel_retry_after', 0) or 0)
-    if retry_after > int(time.time()):
-        wait_minutes = max(1, (retry_after - int(time.time()) + 59) // 60)
-        panel_warning = (
-            'Ticket settings were saved. Discord rate limiting is still active; '
-            f'NEXUS will not retry the panel refresh for about {wait_minutes} more minutes. '
-            'Your existing panel was left in place.'
-        )
-    else:
-        panel_channel = guild.get_channel(int(panel_id))
-        if not isinstance(panel_channel, discord.TextChannel):
-            panel_warning = 'Ticket settings were saved, but the selected panel channel is no longer available.'
-        else:
-            message_id = current.get('panel_message_id')
-            panel_message = None
-            if message_id:
-                try:
-                    panel_message = await panel_channel.fetch_message(int(message_id))
-                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                    panel_message = None
-            try:
-                if not current.get('enabled', True):
-                    sent = await send_module_message(panel_channel, content='Ticket support is currently disabled.')
+                try: item_id = int(value)
+                except (TypeError, ValueError): raise web.HTTPBadRequest(text=f'Invalid {key}')
+                resolved = guild.get_channel(item_id)
+                if key == 'category_id' and not isinstance(resolved, discord.CategoryChannel):
+                    raise web.HTTPBadRequest(text='Ticket category must be a category in this server')
+                if key in {'panel_channel_id', 'transcript_channel_id', 'log_channel_id'} and not isinstance(resolved, discord.TextChannel):
+                    raise web.HTTPBadRequest(text=f'{key} must be a text channel in this server')
+                current[key] = item_id
+        elif key == 'staff_role_id':
+            if value in (None, ''):
+                current[key] = None
+                continue
+            if value == '__create_staff_role__':
+                existing = discord.utils.get(guild.roles, name='Staff')
+                if existing:
+                    staff_role = existing
                 else:
-                    panel_embed = discord.Embed(
-                        title=current.get('title', '🎫 Support Tickets'),
-                        description=current.get('description', 'Choose a support category to open a private ticket.'),
-                        color=discord.Color.blurple()
-                    )
-                    panel_view = TicketPanelView(current.get('topics', ['General Support']))
-                    sent = await send_module_message(panel_channel, embed=panel_embed, view=panel_view)
-                # Replace the previous panel only after the new message was posted.
-                if panel_message:
                     try:
-                        await panel_message.delete()
+                        staff_role = await guild.create_role(
+                            name='Staff',
+                            colour=discord.Colour.dark_grey(),
+                            reason='NEXUS dashboard: create generic staff role'
+                        )
+                    except (discord.Forbidden, discord.HTTPException) as exc:
+                        raise web.HTTPForbidden(text=f'Could not create the Staff role. Check Manage Roles and role hierarchy: {type(exc).__name__}')
+                    track_created_role(guild.id, staff_role.id)
+                current[key] = staff_role.id
+                continue
+            try: item_id = int(value)
+            except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid staff role')
+            if not guild.get_role(item_id):
+                raise web.HTTPBadRequest(text='Staff role must belong to this server')
+            current[key] = item_id
+        elif key in {'max_active_per_user', 'max_open_per_user'}:
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10:
+                raise web.HTTPBadRequest(text='Ticket limit must be between 1 and 10')
+            current['max_active_per_user'] = value
+        elif key == 'topics':
+            if not isinstance(value, list) or not 1 <= len(value) <= 25 or any(not isinstance(x, str) or not x.strip() or len(x) > 80 for x in value):
+                raise web.HTTPBadRequest(text='Ticket types must be 1–25 names, each 1–80 characters')
+            current[key] = [x.strip() for x in value]
+        elif key in {'title', 'description'}:
+            max_len = 100 if key == 'title' else 1000
+            if not isinstance(value, str) or len(value) > max_len:
+                raise web.HTTPBadRequest(text=f'{key} must be text up to {max_len} characters')
+            current[key] = value
+    # Persist the requested enabled/disabled state before attempting Discord panel edits.
+    initial_cloud_save = save_config(config)
+    if initial_cloud_save is not None:
+        try:
+            await asyncio.wrap_future(initial_cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist ticket state: {type(exc).__name__}')
+    # Refreshing the Discord panel is a side effect, not the settings save itself.
+    # Persist the requested settings first; a missing Manage Webhooks permission must
+    # not make the dashboard report that the settings were lost.
+    panel_warning = None
+    panel_id = current.get('panel_channel_id')
+    if panel_id:
+        retry_after = int(current.get('_panel_retry_after', 0) or 0)
+        if retry_after > int(time.time()):
+            wait_minutes = max(1, (retry_after - int(time.time()) + 59) // 60)
+            panel_warning = (
+                'Ticket settings were saved. Discord rate limiting is still active; '
+                f'NEXUS will not retry the panel refresh for about {wait_minutes} more minutes. '
+                'Your existing panel was left in place.'
+            )
+        else:
+            panel_channel = guild.get_channel(int(panel_id))
+            if not isinstance(panel_channel, discord.TextChannel):
+                panel_warning = 'Ticket settings were saved, but the selected panel channel is no longer available.'
+            else:
+                message_id = current.get('panel_message_id')
+                panel_message = None
+                if message_id:
+                    try:
+                        panel_message = await panel_channel.fetch_message(int(message_id))
                     except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                        pass
-                current['panel_message_id'] = sent.id
-                current.pop('_panel_retry_after', None)
-                current.pop('_panel_rate_limit_count', None)
-            except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
-                if isinstance(exc, discord.HTTPException) and getattr(exc, 'status', None) == 429:
-                    retry_count = min(6, int(current.get('_panel_rate_limit_count', 0)) + 1)
-                    cooldown_seconds = min(3600, 900 * (2 ** (retry_count - 1)))
-                    current['_panel_rate_limit_count'] = retry_count
-                    current['_panel_retry_after'] = int(time.time() + cooldown_seconds)
-                    panel_warning = (
-                        'Ticket settings were saved. Discord is temporarily rate-limiting NEXUS, '
-                        f'so panel refresh is paused for about {max(1, cooldown_seconds // 60)} minutes. '
-                        'Your existing panel was left in place. Do not keep retrying.'
+                        panel_message = None
+                try:
+                    if not current.get('enabled', True):
+                        sent = await send_module_message(panel_channel, content='Ticket support is currently disabled.')
+                    else:
+                        panel_embed = discord.Embed(
+                            title=current.get('title', '🎫 Support Tickets'),
+                            description=current.get('description', 'Choose a support category to open a private ticket.'),
+                            color=discord.Color.blurple()
+                        )
+                        panel_view = TicketPanelView(current.get('topics', ['General Support']))
+                        sent = await send_module_message(panel_channel, embed=panel_embed, view=panel_view)
+                    # Replace the previous panel only after the new message was posted.
+                    if panel_message:
+                        try:
+                            await panel_message.delete()
+                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                            pass
+                    current['panel_message_id'] = sent.id
+                    current.pop('_panel_retry_after', None)
+                    current.pop('_panel_rate_limit_count', None)
+                except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+                    if isinstance(exc, discord.HTTPException) and getattr(exc, 'status', None) == 429:
+                        retry_count = min(6, int(current.get('_panel_rate_limit_count', 0)) + 1)
+                        cooldown_seconds = min(3600, 900 * (2 ** (retry_count - 1)))
+                        current['_panel_rate_limit_count'] = retry_count
+                        current['_panel_retry_after'] = int(time.time() + cooldown_seconds)
+                        panel_warning = (
+                            'Ticket settings were saved. Discord is temporarily rate-limiting NEXUS, '
+                            f'so panel refresh is paused for about {max(1, cooldown_seconds // 60)} minutes. '
+                            'Your existing panel was left in place. Do not keep retrying.'
+                        )
+                    else:
+                        panel_warning = (
+                            'Ticket settings were saved, but NEXUS could not refresh the panel. '
+                            f'Check the panel channel settings and permissions ({type(exc).__name__}). '
+                            'Your existing panel was left in place.'
+                        )
+                    print(
+                        f'Ticket panel refresh failed: guild={guild.id} channel={panel_channel.id} '
+                        f'error={type(exc).__name__}: {exc}',
+                        flush=True,
                     )
-                else:
-                    panel_warning = (
-                        'Ticket settings were saved, but NEXUS could not refresh the panel. '
-                        f'Check the panel channel settings and permissions ({type(exc).__name__}). '
-                        'Your existing panel was left in place.'
-                    )
-                print(
-                    f'Ticket panel refresh failed: guild={guild.id} channel={panel_channel.id} '
-                    f'error={type(exc).__name__}: {exc}',
-                    flush=True,
-                )
-cloud_save = save_config(config)
-if cloud_save is not None:
-    try:
-        await asyncio.wrap_future(cloud_save)
-    except Exception as exc:
-        raise web.HTTPBadGateway(text=f'Could not persist ticket settings: {type(exc).__name__}')
-result = {'ok': True, 'tickets': current}
-if panel_warning:
-    result['warning'] = panel_warning
-return web.json_response(result)
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist ticket settings: {type(exc).__name__}')
+    result = {'ok': True, 'tickets': current}
+    if panel_warning:
+        result['warning'] = panel_warning
+    return web.json_response(result)
 
 async def api_update_welcome(request: web.Request):
-guild, cfg = await _api_guild(request)
-try:
-    payload = await request.json()
-except Exception:
-    raise web.HTTPBadRequest(text='Expected JSON')
-current = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else {}
-enabled = payload.get('enabled', current.get('enabled', True))
-if not isinstance(enabled, bool):
-    raise web.HTTPBadRequest(text='enabled must be true or false')
-channel_id = payload.get('channel_id', current.get('welcome_channel'))
-if channel_id in (None, ''):
-    channel_id = None
-else:
-    try: channel_id = int(channel_id)
-    except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid welcome channel')
-    if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
-        raise web.HTTPBadRequest(text='Welcome channel must be a text channel in this server')
-message = payload.get('message', current.get('message', 'Welcome {user} to {server}!'))
-if not isinstance(message, str) or len(message) > 1500:
-    raise web.HTTPBadRequest(text='Welcome message must be up to 1500 characters')
-image_enabled = payload.get('image_enabled', current.get('image_enabled', True))
-if not isinstance(image_enabled, bool):
-    raise web.HTTPBadRequest(text='image_enabled must be true or false')
-banner_url = payload.get('banner_url', current.get('banner_url'))
-if banner_url in ('', None):
-    banner_url = None
-elif not isinstance(banner_url, str) or len(banner_url) > 1000 or urllib.parse.urlparse(banner_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(banner_url).netloc:
-    raise web.HTTPBadRequest(text='Custom image must be a valid http or https image URL')
-current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled, 'banner_url': banner_url})
-cfg['welcome'] = current
-cloud_save = save_config(config)
-if cloud_save is not None:
+    guild, cfg = await _api_guild(request)
     try:
-        await asyncio.wrap_future(cloud_save)
-    except Exception as exc:
-        raise web.HTTPBadGateway(text=f'Could not persist welcome settings: {type(exc).__name__}')
-return web.json_response({'ok': True})
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    current = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else {}
+    enabled = payload.get('enabled', current.get('enabled', True))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='enabled must be true or false')
+    channel_id = payload.get('channel_id', current.get('welcome_channel'))
+    if channel_id in (None, ''):
+        channel_id = None
+    else:
+        try: channel_id = int(channel_id)
+        except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid welcome channel')
+        if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
+            raise web.HTTPBadRequest(text='Welcome channel must be a text channel in this server')
+    message = payload.get('message', current.get('message', 'Welcome {user} to {server}!'))
+    if not isinstance(message, str) or len(message) > 1500:
+        raise web.HTTPBadRequest(text='Welcome message must be up to 1500 characters')
+    image_enabled = payload.get('image_enabled', current.get('image_enabled', True))
+    if not isinstance(image_enabled, bool):
+        raise web.HTTPBadRequest(text='image_enabled must be true or false')
+    banner_url = payload.get('banner_url', current.get('banner_url'))
+    if banner_url in ('', None):
+        banner_url = None
+    elif not isinstance(banner_url, str) or len(banner_url) > 1000 or urllib.parse.urlparse(banner_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(banner_url).netloc:
+        raise web.HTTPBadRequest(text='Custom image must be a valid http or https image URL')
+    current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled, 'banner_url': banner_url})
+    cfg['welcome'] = current
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist welcome settings: {type(exc).__name__}')
+    return web.json_response({'ok': True})
 
 async def api_update_logs(request: web.Request):
-guild, cfg = await _api_guild(request)
-try:
-    payload = await request.json()
-except Exception:
-    raise web.HTTPBadRequest(text='Expected JSON')
-enabled = payload.get('enabled', cfg.get('logging_enabled', True))
-if not isinstance(enabled, bool):
-    raise web.HTTPBadRequest(text='enabled must be true or false')
-cfg['logging_enabled'] = enabled
-channel_id = payload.get('channel_id', cfg.get('log_channel'))
-if channel_id in (None, ''):
-    cfg['log_channel'] = None
-    cfg['antinuke_log_id'] = None
-else:
-    try: channel_id = int(channel_id)
-    except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid log channel')
-    if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
-        raise web.HTTPBadRequest(text='Log channel must be a text channel in this server')
-    cfg['log_channel'] = channel_id
-    cfg['antinuke_log_id'] = channel_id
-cloud_save = save_config(config)
-if cloud_save is not None:
+    guild, cfg = await _api_guild(request)
     try:
-        await asyncio.wrap_future(cloud_save)
-    except Exception as exc:
-        raise web.HTTPBadGateway(text=f'Could not persist logging settings: {type(exc).__name__}')
-return web.json_response({'ok': True})
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    enabled = payload.get('enabled', cfg.get('logging_enabled', True))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='enabled must be true or false')
+    cfg['logging_enabled'] = enabled
+    channel_id = payload.get('channel_id', cfg.get('log_channel'))
+    if channel_id in (None, ''):
+        cfg['log_channel'] = None
+        cfg['antinuke_log_id'] = None
+    else:
+        try: channel_id = int(channel_id)
+        except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid log channel')
+        if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
+            raise web.HTTPBadRequest(text='Log channel must be a text channel in this server')
+        cfg['log_channel'] = channel_id
+        cfg['antinuke_log_id'] = channel_id
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist logging settings: {type(exc).__name__}')
+    return web.json_response({'ok': True})
 
 async def start_internal_api():
-app = web.Application(client_max_size=1024 * 1024)
-app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
-app.router.add_get('/api/guilds/{guild_id}/config', api_guild_config)
-app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)
-app.router.add_post('/api/guilds/{guild_id}/resources', api_create_guild_resource)
-app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
-app.router.add_put('/api/guilds/{guild_id}/identity', api_update_identity)
-app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
-app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)
-app.router.add_put('/api/guilds/{guild_id}/welcome', api_update_welcome)
-app.router.add_put('/api/guilds/{guild_id}/logs', api_update_logs)
-runner = web.AppRunner(app)
-await runner.setup()
-port = int(os.environ.get('SERVER_MANAGEMENT_INTERNAL_PORT', 10001))
-site = web.TCPSite(runner, '127.0.0.1', port)
-await site.start()
-print(f'NEXUS Server Management module API listening on 127.0.0.1:{port}', flush=True)
+    app = web.Application(client_max_size=1024 * 1024)
+    app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
+    app.router.add_get('/api/guilds/{guild_id}/config', api_guild_config)
+    app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)
+    app.router.add_post('/api/guilds/{guild_id}/resources', api_create_guild_resource)
+    app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
+    app.router.add_put('/api/guilds/{guild_id}/identity', api_update_identity)
+    app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
+    app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)
+    app.router.add_put('/api/guilds/{guild_id}/welcome', api_update_welcome)
+    app.router.add_put('/api/guilds/{guild_id}/logs', api_update_logs)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.environ.get('SERVER_MANAGEMENT_INTERNAL_PORT', 10001))
+    site = web.TCPSite(runner, '127.0.0.1', port)
+    await site.start()
+    print(f'NEXUS Server Management module API listening on 127.0.0.1:{port}', flush=True)

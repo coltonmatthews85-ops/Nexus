@@ -18,3 +18,7 @@ services:
         sync: false
       - key: NEXUS_SESSION_ENCRYPTION_KEY
         sync: false
+      - key: FIREBASE_URL
+        sync: false
+      - key: BOT_OWNER_IDS
+        sync: false

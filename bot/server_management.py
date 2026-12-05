@@ -1491,16 +1491,31 @@ async def moderation_unmute(interaction: discord.Interaction, member: discord.Me
 
 @moderation_group.command(name='purge', description='Bulk-delete recent messages in this channel.')
 @app_commands.checks.has_permissions(manage_messages=True)
-async def moderation_purge(interaction: discord.Interaction, amount: app_commands.Range[int, 1, 100]):
+async def moderation_purge(interaction: discord.Interaction, amount: app_commands.Range[int, 1, 100], member: discord.Member | None=None, contains: str | None=None):
     if not isinstance(interaction.channel, discord.TextChannel):
         return await interaction.response.send_message('Use this in a regular text channel.', ephemeral=True)
+    if contains and len(contains) > 100:
+        return await interaction.response.send_message('The text filter must be 100 characters or fewer.', ephemeral=True)
     await interaction.response.defer(ephemeral=True)
+    needle = contains.casefold() if contains else None
+    def matches(message):
+        if member and message.author.id != member.id:
+            return False
+        if needle and needle not in (message.content or '').casefold():
+            return False
+        return True
     try:
-        deleted = await interaction.channel.purge(limit=int(amount), bulk=True, reason=f'Purge by {interaction.user}')
+        deleted = await interaction.channel.purge(limit=int(amount), check=matches, bulk=True, reason=f'Purge by {interaction.user}')
     except discord.Forbidden:
         return await interaction.followup.send('I need Manage Messages permission in this channel.', ephemeral=True)
-    await interaction.followup.send(f'🧹 Deleted **{len(deleted)}** recent messages.', ephemeral=True)
-    await send_mod_log(interaction.guild, 'Messages Purged', f'**Moderator:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}\n**Deleted:** {len(deleted)}')
+    filters = []
+    if member:
+        filters.append(f'Member: {member.mention}')
+    if contains:
+        filters.append(f'Text contains: {discord.utils.escape_markdown(contains)}')
+    filter_summary = ', '.join(filters) if filters else 'None'
+    await interaction.followup.send(f'🧹 Deleted **{len(deleted)}** recent message(s).' + (('\n' + '\n'.join(filters)) if filters else ''), ephemeral=True)
+    await send_mod_log(interaction.guild, 'Messages Purged', f'**Moderator:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}\n**Deleted:** {len(deleted)}\n**Filters:** {filter_summary}')
 
 @moderation_group.command(name='slowmode', description='Set or clear a channel slowmode.')
 @app_commands.checks.has_permissions(manage_channels=True)
@@ -1950,6 +1965,13 @@ async def afk(interaction: discord.Interaction, reason: str='AFK'):
     gcfg(interaction.guild.id)['afk_users'][str(interaction.user.id)] = {'reason': reason[:150], 'since': int(time.time())}
     save_config(config)
     await interaction.response.send_message(f'💤 {interaction.user.mention} is now AFK: **{reason}**', allowed_mentions=discord.AllowedMentions.none())
+
+@utility_group.command(name='avatar', description='Show a member avatar in full size.')
+async def utility_avatar(interaction: discord.Interaction, member: discord.Member | None=None):
+    target = member or interaction.user
+    embed = discord.Embed(title=f'Avatar · {discord.utils.escape_markdown(target.display_name)}', color=discord.Color.blurple())
+    embed.set_image(url=target.display_avatar.with_size(1024).url)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @utility_group.command(name='serverinfo', description='Show useful information about this server.')
 async def utility_serverinfo(interaction: discord.Interaction):
@@ -3294,6 +3316,8 @@ async def community_poll(interaction: discord.Interaction, question: str, option
 @community_group.command(name='announce', description='Publish a formatted announcement in a chosen channel.')
 @app_commands.checks.has_permissions(manage_messages=True)
 async def community_announce(interaction: discord.Interaction, channel: discord.TextChannel, title: app_commands.Range[str, 1, 180], message: app_commands.Range[str, 1, 1800], ping_everyone: bool=False):
+    if ping_everyone and not interaction.user.guild_permissions.mention_everyone:
+        return await interaction.response.send_message('You need the Mention Everyone permission to enable this ping.', ephemeral=True)
     await interaction.response.defer(ephemeral=True)
     embed = discord.Embed(title=title, description=message, color=discord.Color.blurple(), timestamp=datetime.datetime.now(datetime.timezone.utc))
     embed.set_footer(text=f'Posted by {interaction.user.display_name}')

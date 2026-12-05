@@ -791,7 +791,7 @@ class TicketControlView(discord.ui.View):
                 await send_module_message(log_channel, embed=embed, file=transcript_file)
                 transcript_logged = True
             except (discord.Forbidden, discord.HTTPException) as exc:
-                await send_module_interaction(interaction, followup=True, 
+                await send_module_interaction(interaction, followup=True, content=
                     f'Ticket is closed, but the transcript could not be logged ({type(exc).__name__}). The channel was kept so the transcript is not lost.',
                     ephemeral=True
                 )

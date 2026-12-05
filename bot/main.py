@@ -1,26 +1,38 @@
 import asyncio
 import logging
 import os
+import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlencode
 
+import aiohttp
 import discord
 from discord import app_commands
-from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 import uvicorn
 
 ROOT = Path(__file__).resolve().parent.parent
 WEBSITE = ROOT / "website"
 TOKEN = os.getenv("NEXUS_TOKEN")
 PORT = int(os.getenv("PORT", "10000"))
-SITE_URL = os.getenv("SITE_URL", "https://nexus.onrender.com/").strip()
+SITE_URL = os.getenv("SITE_URL", "https://nexus-ddby.onrender.com").strip().rstrip("/")
+OAUTH_CLIENT_ID = os.getenv("DISCORD_OAUTH_CLIENT_ID", "").strip()
+OAUTH_CLIENT_SECRET = os.getenv("DISCORD_OAUTH_CLIENT_SECRET", "").strip()
+OAUTH_REDIRECT_URI = os.getenv("DISCORD_OAUTH_REDIRECT_URI", f"{SITE_URL}/auth/discord/callback").strip()
+MANAGEMENT_API_URL = os.getenv("SERVER_MANAGEMENT_API_URL", "").strip().rstrip("/")
+MANAGEMENT_API_SECRET = os.getenv("SERVER_MANAGEMENT_API_SECRET", "").strip()
+MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", OAUTH_CLIENT_ID).strip()
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
+oauth_sessions: dict[str, dict] = {}
+oauth_states: dict[str, float] = {}
 
 intents = discord.Intents.none()
-intents.guilds = True  # Non-privileged intent; needed for normal guild command context.
+intents.guilds = True
 client = discord.Client(intents=intents)
 tree = app_commands.CommandTree(client)
 
@@ -28,39 +40,15 @@ tree = app_commands.CommandTree(client)
 def directory_embed() -> discord.Embed:
     embed = discord.Embed(
         title="NEXUS | Bot Directory",
-        description=(
-            "Your starting point for the NEXUS ecosystem. "
-            "Choose a service below to learn what it does."
-        ),
+        description="Your starting point for the NEXUS ecosystem. Choose a service below to learn what it does.",
         color=discord.Color.from_rgb(105, 125, 255),
     )
-    embed.add_field(
-        name="NEXUS",
-        value="The public directory. Use `/help` to receive this guide.",
-        inline=False,
-    )
-    embed.add_field(
-        name="SERVER MANAGEMENT",
-        value="Tools for configuring, organizing, and managing Discord communities. **Coming soon.**",
-        inline=False,
-    )
-    embed.add_field(
-        name="ECHO",
-        value="Custom server responses and automation. **Coming soon.**",
-        inline=False,
-    )
-    embed.add_field(
-        name="GAME",
-        value="Community games, Raids, and DOMINION. **Coming soon.**",
-        inline=False,
-    )
-    embed.add_field(
-        name="ARCHIVE",
-        value="A home for books, notes, and saved knowledge. **Coming soon.**",
-        inline=False,
-    )
-    if SITE_URL:
-        embed.add_field(name="Website", value=f"[Visit NEXUS]({SITE_URL})", inline=False)
+    embed.add_field(name="NEXUS", value="The public directory. Use `/help` to receive this guide.", inline=False)
+    embed.add_field(name="SERVER MANAGEMENT", value="Tools for configuring, organizing, and managing Discord communities.", inline=False)
+    embed.add_field(name="ECHO", value="Custom server responses and automation. Coming soon.", inline=False)
+    embed.add_field(name="GAME", value="Community games and DOMINION. Coming soon.", inline=False)
+    embed.add_field(name="ARCHIVE", value="A home for books, pages, notes, and saved knowledge. Coming soon.", inline=False)
+    embed.add_field(name="Website", value=f"[Visit NEXUS]({SITE_URL}/)", inline=False)
     embed.set_footer(text="NEXUS • One directory. A connected ecosystem.")
     return embed
 
@@ -71,15 +59,11 @@ async def help_command(interaction: discord.Interaction) -> None:
         await interaction.user.send(embed=directory_embed())
     except (discord.Forbidden, discord.HTTPException):
         await interaction.response.send_message(
-            "I couldn't DM you. Please allow direct messages from server members, "
-            "then run `/help` again."
-            + (f" Website: {SITE_URL}" if SITE_URL else ""),
-            ephemeral=True,
+            "I couldn't DM you. Please allow direct messages from server members, then run `/help` again. "
+            f"Website: {SITE_URL}/", ephemeral=True
         )
     else:
-        await interaction.response.send_message(
-            "I've sent you the NEXUS directory in a DM!", ephemeral=True
-        )
+        await interaction.response.send_message("I've sent you the NEXUS directory in a DM!", ephemeral=True)
 
 
 @client.event
@@ -110,14 +94,247 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="NEXUS", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
+def _session(request: Request) -> dict | None:
+    session_id = request.cookies.get("nexus_session", "")
+    session = oauth_sessions.get(session_id)
+    if not session or session.get("expires_at", 0) < time.time():
+        if session_id:
+            oauth_sessions.pop(session_id, None)
+        return None
+    return session
+
+
+def _same_origin(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    if not origin:
+        return False
+    return origin.rstrip("/") == str(request.base_url).rstrip("/")
+
+
+async def _discord_api(path: str, access_token: str):
+    async with aiohttp.ClientSession() as session:
+        async with session.get(
+            f"https://discord.com/api/v10{path}",
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=aiohttp.ClientTimeout(total=15),
+        ) as response:
+            payload = await response.json(content_type=None)
+            return response.status, payload
+
+
+async def _managed_guilds(session_data: dict) -> list[dict]:
+    status, guilds = await _discord_api("/users/@me/guilds", session_data["access_token"])
+    if status != 200 or not isinstance(guilds, list):
+        raise RuntimeError("Discord could not return your server list. Please sign in again.")
+    result = []
+    for guild in guilds:
+        try:
+            permissions = int(guild.get("permissions", "0"))
+        except (TypeError, ValueError):
+            permissions = 0
+        if not (guild.get("owner") or permissions & (8 | 32)):
+            continue
+        guild_id = str(guild.get("id", ""))
+        installed = False
+        if MANAGEMENT_API_URL and MANAGEMENT_API_SECRET and guild_id:
+            try:
+                async with aiohttp.ClientSession() as client_session:
+                    async with client_session.get(
+                        f"{MANAGEMENT_API_URL}/api/guilds/{guild_id}/config",
+                        params={"user_id": str(session_data["user"]["id"])},
+                        headers={"Authorization": f"Bearer {MANAGEMENT_API_SECRET}"},
+                        timeout=aiohttp.ClientTimeout(total=8),
+                    ) as response:
+                        installed = response.status in (200, 403)
+            except Exception:
+                log.exception("Could not check bot installation in guild %s", guild_id)
+        invite_url = None
+        if not installed and MANAGEMENT_CLIENT_ID:
+            permissions_value = 1099511627776 + 268435456 + 16 + 128 + 8192 + 2048 + 16384 + 32768 + 65536 + 1024 + 2 + 4 + 2147483648
+            invite_url = "https://discord.com/oauth2/authorize?" + urlencode({
+                "client_id": MANAGEMENT_CLIENT_ID,
+                "scope": "bot applications.commands",
+                "permissions": str(permissions_value),
+                "guild_id": guild_id,
+                "disable_guild_select": "true",
+            })
+        result.append({
+            "id": guild_id,
+            "name": guild.get("name", "Unknown server"),
+            "icon": guild.get("icon"),
+            "installed": installed,
+            "invite_url": invite_url,
+        })
+    return result
+
+
+async def _verify_guild_access(session_data: dict, guild_id: str) -> bool:
+    guilds = await _managed_guilds(session_data)
+    return any(g["id"] == str(guild_id) for g in guilds)
+
+
+async def _management_request(method: str, path: str, *, params=None, payload=None):
+    if not MANAGEMENT_API_URL or not MANAGEMENT_API_SECRET:
+        return 503, {"detail": "SERVER MANAGEMENT API is not configured yet."}
+    async with aiohttp.ClientSession() as session:
+        async with session.request(
+            method, f"{MANAGEMENT_API_URL}{path}", params=params, json=payload,
+            headers={"Authorization": f"Bearer {MANAGEMENT_API_SECRET}"},
+            timeout=aiohttp.ClientTimeout(total=20),
+        ) as response:
+            data = await response.json(content_type=None)
+            return response.status, data
+
+
 @app.get("/", include_in_schema=False)
 async def homepage():
     return FileResponse(WEBSITE / "index.html")
 
 
+@app.get("/server-management", include_in_schema=False)
+async def server_management_page():
+    return FileResponse(WEBSITE / "server-management.html")
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "nexus"}
+
+
+@app.get("/auth/discord/login", include_in_schema=False)
+async def discord_login():
+    if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET:
+        return JSONResponse({"detail": "Discord sign-in is not configured yet. Add the OAuth client ID and secret to the NEXUS service environment."}, status_code=503)
+    state = secrets.token_urlsafe(32)
+    oauth_states[state] = time.time() + 600
+    url = "https://discord.com/oauth2/authorize?" + urlencode({
+        "client_id": OAUTH_CLIENT_ID,
+        "redirect_uri": OAUTH_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "identify guilds",
+        "state": state,
+        "prompt": "consent",
+    })
+    response = RedirectResponse(url, status_code=302)
+    response.set_cookie("nexus_oauth_state", state, httponly=True, secure=True, samesite="lax", max_age=600)
+    return response
+
+
+@app.get("/auth/discord/callback", name="discord_callback", include_in_schema=False)
+async def discord_callback(request: Request):
+    code = request.query_params.get("code")
+    state = request.query_params.get("state")
+    saved_state = request.cookies.get("nexus_oauth_state")
+    expiry = oauth_states.pop(state or "", 0)
+    if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state) or expiry < time.time():
+        return JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please try again."}, status_code=400)
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                "https://discord.com/api/v10/oauth2/token",
+                data={
+                    "client_id": OAUTH_CLIENT_ID,
+                    "client_secret": OAUTH_CLIENT_SECRET,
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": OAUTH_REDIRECT_URI,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as response:
+                token_data = await response.json(content_type=None)
+            if response.status != 200:
+                log.error("Discord OAuth token exchange failed: %s", token_data)
+                return JSONResponse({"detail": "Discord sign-in could not be completed."}, status_code=502)
+            access_token = token_data["access_token"]
+            async with session.get(
+                "https://discord.com/api/v10/users/@me",
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as response:
+                user = await response.json(content_type=None)
+            if response.status != 200:
+                return JSONResponse({"detail": "Could not read your Discord profile."}, status_code=502)
+        session_id = secrets.token_urlsafe(32)
+        oauth_sessions[session_id] = {
+            "access_token": access_token,
+            "user": user,
+            "expires_at": time.time() + min(int(token_data.get("expires_in", 3600)), 3600),
+        }
+        response = RedirectResponse("/server-management", status_code=303)
+        response.delete_cookie("nexus_oauth_state")
+        response.set_cookie("nexus_session", session_id, httponly=True, secure=True, samesite="lax", max_age=3600)
+        return response
+    except Exception:
+        log.exception("Discord OAuth callback failed")
+        return JSONResponse({"detail": "Discord sign-in failed. Please try again."}, status_code=502)
+
+
+@app.post("/auth/discord/logout", include_in_schema=False)
+async def discord_logout(request: Request):
+    session_id = request.cookies.get("nexus_session", "")
+    oauth_sessions.pop(session_id, None)
+    response = JSONResponse({"ok": True})
+    response.delete_cookie("nexus_session")
+    return response
+
+
+@app.get("/api/dashboard/me", include_in_schema=False)
+async def dashboard_me(request: Request):
+    session_data = _session(request)
+    if not session_data:
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    user = session_data["user"]
+    avatar = user.get("avatar")
+    avatar_url = f"https://cdn.discordapp.com/avatars/{user['id']}/{avatar}.png?size=96" if avatar else f"https://cdn.discordapp.com/embed/avatars/{int(user.get('discriminator', '0')) % 5}.png"
+    return {"user": {"id": user["id"], "username": user.get("username"), "global_name": user.get("global_name"), "avatar_url": avatar_url}}
+
+
+@app.get("/api/dashboard/guilds", include_in_schema=False)
+async def dashboard_guilds(request: Request):
+    session_data = _session(request)
+    if not session_data:
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    try:
+        return {"guilds": await _managed_guilds(session_data)}
+    except Exception as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=502)
+
+
+@app.get("/api/dashboard/guilds/{guild_id}/config", include_in_schema=False)
+async def dashboard_guild_config(request: Request, guild_id: str):
+    session_data = _session(request)
+    if not session_data:
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    try:
+        if not await _verify_guild_access(session_data, guild_id):
+            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
+        status, payload = await _management_request(
+            "GET", f"/api/guilds/{guild_id}/config", params={"user_id": session_data["user"]["id"]},
+        )
+        return JSONResponse(payload, status_code=status)
+    except Exception:
+        log.exception("Dashboard config read failed")
+        return JSONResponse({"detail": "Could not load this server's settings."}, status_code=502)
+
+
+@app.patch("/api/dashboard/guilds/{guild_id}/config", include_in_schema=False)
+async def dashboard_update_guild_config(request: Request, guild_id: str):
+    session_data = _session(request)
+    if not session_data:
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    if not _same_origin(request):
+        return JSONResponse({"detail": "Request origin could not be verified."}, status_code=403)
+    try:
+        if not await _verify_guild_access(session_data, guild_id):
+            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
+        body = await request.json()
+        body["user_id"] = session_data["user"]["id"]
+        status, payload = await _management_request("PATCH", f"/api/guilds/{guild_id}/config", payload=body)
+        return JSONResponse(payload, status_code=status)
+    except Exception:
+        log.exception("Dashboard config update failed")
+        return JSONResponse({"detail": "Could not save these settings."}, status_code=502)
 
 
 @app.get("/{asset_path:path}", include_in_schema=False)

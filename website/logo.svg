@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#111827"/><rect x="1" y="1" width="62" height="62" rx="14" fill="none" stroke="#8295ff" stroke-opacity=".8"/><path d="M17 47V17h7l16 19V17h7v30h-7L24 28v19z" fill="#dbe0ff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+<title id="title">NEXUS network monogram</title>
+<g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="square" stroke-linejoin="miter">
+<path class="frame" d="M66 65H96L254 225V65H218V255H188L66 135V255H128V135"/>
+<path class="links" stroke-width="4.5" d="M66 135L160 123L218 65M96 65L160 123L218 176L254 205M66 255L128 135L218 176L254 225M128 135L188 255M160 123L218 176"/>
+</g>
+<g fill="#fff">
+<circle cx="66" cy="135" r="10"/><circle cx="160" cy="123" r="10"/><circle cx="218" cy="176" r="10"/><circle cx="254" cy="225" r="10"/><circle cx="128" cy="135" r="10"/><circle cx="188" cy="255" r="10"/><circle cx="66" cy="255" r="10"/><circle cx="254" cy="65" r="10"/>
+</g></svg>

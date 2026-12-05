@@ -3801,6 +3801,25 @@ class _GroupEntityContinueButton(discord.ui.Button):
             )
         if len(self.parent_view.entity_parameters) != len(self.parent_view.children) - 1:
             return await send_module_interaction(interaction, 'This action has too many channel, role, or member selectors for the quick panel. Use its slash command directly.', ephemeral=True)
+        remaining = [p for p in self.parent_view.command.parameters if p.name not in self.parent_view.selected_values]
+        if not remaining:
+            for check in self.parent_view.command.checks:
+                try:
+                    passed = await discord.utils.maybe_coroutine(check, interaction)
+                except Exception:
+                    passed = False
+                if not passed:
+                    return await send_module_interaction(interaction, 'You do not have permission to use this action.', ephemeral=True)
+            try:
+                await self.parent_view.command.callback(interaction, **self.parent_view.selected_values)
+            except Exception as exc:
+                print(f'NEXUS panel action failed ({self.parent_view.command.name}): {type(exc).__name__}: {exc}', flush=True)
+                message = f'This action failed ({type(exc).__name__}). Check the Render logs for details.'
+                if not interaction.response.is_done():
+                    await send_module_interaction(interaction, message, ephemeral=True)
+                else:
+                    await send_module_interaction(interaction, followup=True, content=message, ephemeral=True)
+            return
         await interaction.response.send_modal(
             _GroupActionModal(
                 self.parent_view.command,
@@ -3810,7 +3829,7 @@ class _GroupEntityContinueButton(discord.ui.Button):
         )
 
 
-def _begin_group_action(interaction: discord.Interaction, command, author_id: int):
+async def _begin_group_action(interaction: discord.Interaction, command, author_id: int):
     entity_parameters = [
         parameter for parameter in command.parameters
         if parameter.type in {
@@ -3820,12 +3839,12 @@ def _begin_group_action(interaction: discord.Interaction, command, author_id: in
         }
     ]
     if entity_parameters:
-        return interaction.response.send_message(
+        return await interaction.response.send_message(
             'Choose the channel, role, or member below, then select **Continue** for the remaining details.',
             view=_GroupEntitySelectView(command, author_id),
             ephemeral=True
         )
-    return interaction.response.send_modal(_GroupActionModal(command, author_id))
+    return await interaction.response.send_modal(_GroupActionModal(command, author_id))
 
 
 class _GroupActionSelect(discord.ui.Select):

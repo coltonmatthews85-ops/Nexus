@@ -24,7 +24,7 @@ OAUTH_CLIENT_SECRET = os.getenv("DISCORD_OAUTH_CLIENT_SECRET", "").strip()
 OAUTH_REDIRECT_URI = os.getenv("DISCORD_OAUTH_REDIRECT_URI", f"{SITE_URL}/auth/discord/callback").strip()
 MANAGEMENT_API_URL = os.getenv("SERVER_MANAGEMENT_API_URL", "").strip().rstrip("/")
 MANAGEMENT_API_SECRET = os.getenv("SERVER_MANAGEMENT_API_SECRET", "").strip()
-MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", OAUTH_CLIENT_ID).strip()
+MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", "").strip()
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
@@ -142,10 +142,10 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
                     async with client_session.get(
                         f"{MANAGEMENT_API_URL}/api/guilds/{guild_id}/config",
                         params={"user_id": str(session_data["user"]["id"])},
-                        headers={"Authorization": f"Bearer {MANAGEMENT_API_SECRET}"},
+                        headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
                         timeout=aiohttp.ClientTimeout(total=8),
                     ) as response:
-                        installed = response.status in (200, 403)
+                        installed = response.status == 200
             except Exception:
                 log.exception("Could not check bot installation in guild %s", guild_id)
         invite_url = None
@@ -179,7 +179,7 @@ async def _management_request(method: str, path: str, *, params=None, payload=No
     async with aiohttp.ClientSession() as session:
         async with session.request(
             method, f"{MANAGEMENT_API_URL}{path}", params=params, json=payload,
-            headers={"Authorization": f"Bearer {MANAGEMENT_API_SECRET}"},
+            headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
             timeout=aiohttp.ClientTimeout(total=20),
         ) as response:
             data = await response.json(content_type=None)
@@ -272,6 +272,8 @@ async def discord_callback(request: Request):
 
 @app.post("/auth/discord/logout", include_in_schema=False)
 async def discord_logout(request: Request):
+    if not _same_origin(request):
+        return JSONResponse({"detail": "Request origin could not be verified."}, status_code=403)
     session_id = request.cookies.get("nexus_session", "")
     oauth_sessions.pop(session_id, None)
     response = JSONResponse({"ok": True})
@@ -329,8 +331,15 @@ async def dashboard_update_guild_config(request: Request, guild_id: str):
         if not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         body = await request.json()
-        body["user_id"] = session_data["user"]["id"]
-        status, payload = await _management_request("PATCH", f"/api/guilds/{guild_id}/config", payload=body)
+        if not isinstance(body, dict) or body.get("section") not in {"automod", "tickets", "welcome", "logs"}:
+            return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
+        values = body.get("values")
+        if not isinstance(values, dict):
+            return JSONResponse({"detail": "Settings payload must be an object."}, status_code=400)
+        section = body["section"]
+        status, payload = await _management_request(
+            "PUT", f"/api/guilds/{guild_id}/{section}", payload=values
+        )
         return JSONResponse(payload, status_code=status)
     except Exception:
         log.exception("Dashboard config update failed")

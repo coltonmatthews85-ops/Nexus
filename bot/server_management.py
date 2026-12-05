@@ -195,21 +195,6 @@ def save_config(data: dict):
             return _CLOUD_SAVE_EXECUTOR.submit(_cloud_push, raw)
     return None
 
-def _cloud_load() -> dict | None:
-    if not FIREBASE_URL:
-        return None
-    try:
-        req = urllib.request.Request(f'{FIREBASE_URL}/mahoraga.json')
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            payload = json.loads(resp.read().decode('utf-8'))
-            if isinstance(payload, dict):
-                print('Firebase cloud config loaded successfully!', flush=True)
-                return payload
-            return None
-    except Exception as e:
-        print(f'Firebase load error: {e}', flush=True)
-        return None
-
 def load_config() -> dict:
     data = _cloud_load()
     # Only use the local file when Firebase is not configured or the database is

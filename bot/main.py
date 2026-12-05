@@ -91,9 +91,12 @@ async def on_ready() -> None:
     try:
         synced = await tree.sync()
         log.info("Synced %s global command(s) (NEXUS /help only).", len(synced))
+    except Exception:
+        log.exception("Could not sync the global NEXUS /help command.")
+    try:
         await management.sync_all_guild_module_commands()
     except Exception:
-        log.exception("Could not sync NEXUS commands.")
+        log.exception("Could not sync per-server module commands.")
     log.info("NEXUS logged in as %s", client.user)
 
 

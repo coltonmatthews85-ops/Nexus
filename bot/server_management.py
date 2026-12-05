@@ -2079,7 +2079,13 @@ async def utility_userinfo(interaction: discord.Interaction, member: discord.Mem
 
 events_group = app_commands.Group(name='events', description='Create and review scheduled server events.', guild_only=True)
 
-@events_group.command(name='schedule', description='Create an event with a start time and an automatic reminder.')
+@events_group.command(name='schedule', description='Schedule a server event and post its details.')
+@app_commands.describe(
+    title='Short name members will see for this event.',
+    in_time='How long from now? Examples: 30m, 2h, or 1d.',
+    description='Optional details shown with the event.',
+    channel='Where the event announcement should be posted. Defaults to this channel.'
+)
 async def schedule_event(interaction: discord.Interaction, title: str, in_time: str, description: str='Join us!', channel: discord.TextChannel | None=None):
     delta = parse_duration(in_time)
     if not delta:

@@ -296,7 +296,7 @@ async def discord_login():
         "response_type": "code",
         "scope": "identify guilds",
         "state": state,
-        "prompt": "none",
+        "prompt": "consent",
     })
     response = RedirectResponse(url, status_code=302)
     response.set_cookie("nexus_oauth_state", state, httponly=True, secure=True, samesite="lax", max_age=600)
@@ -327,8 +327,16 @@ async def discord_callback(request: Request):
             ) as response:
                 token_data = await response.json(content_type=None)
             if response.status != 200:
-                log.error("Discord OAuth token exchange failed: %s", token_data)
-                return JSONResponse({"detail": "Discord sign-in could not be completed."}, status_code=502)
+                oauth_error = str(token_data.get("error", "unknown_error"))[:80]
+                oauth_description = str(token_data.get("error_description", ""))[:240]
+                log.error("Discord OAuth token exchange rejected: status=%s error=%s description=%s", response.status, oauth_error, oauth_description)
+                if oauth_error in {"invalid_client", "unauthorized_client"}:
+                    detail = "Discord rejected the NEXUS OAuth client credentials. Check the Client ID and Client Secret in Render."
+                elif oauth_error in {"invalid_grant", "invalid_request"}:
+                    detail = "Discord rejected the sign-in code. Check that the redirect URI exactly matches the Discord Developer Portal and start a fresh sign-in."
+                else:
+                    detail = "Discord rejected the OAuth token exchange. Check the NEXUS Render logs for the safe OAuth error code."
+                return JSONResponse({"detail": detail}, status_code=502)
             access_token = token_data["access_token"]
             async with session.get(
                 "https://discord.com/api/v10/users/@me",

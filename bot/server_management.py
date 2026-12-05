@@ -4642,7 +4642,8 @@ async def api_guild_config(request: web.Request):
         },
         'welcome': {
             'channel_id': welcome_cfg.get('welcome_channel'),
-            'message': welcome_cfg.get('message', 'Welcome {user} to {server}!')
+            'message': welcome_cfg.get('message', 'Welcome {user} to {server}!'),
+            'image_enabled': welcome_cfg.get('image_enabled', True)
         },
         'logs': {'channel_id': cfg.get('log_channel')},
         'blacklist_words': list(cfg.get('blacklist_words', [])),
@@ -4904,7 +4905,12 @@ async def api_update_welcome(request: web.Request):
         message = payload.get('message', 'Welcome {user} to {server}!')
         if not isinstance(message, str) or len(message) > 1500:
             raise web.HTTPBadRequest(text='Welcome message must be up to 1500 characters')
-        cfg['welcome'] = {'welcome_channel': channel_id, 'message': message}
+        current = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else {}
+        image_enabled = payload.get('image_enabled', current.get('image_enabled', True))
+        if not isinstance(image_enabled, bool):
+            raise web.HTTPBadRequest(text='image_enabled must be true or false')
+        current.update({'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled})
+        cfg['welcome'] = current
     save_config(config)
     return web.json_response({'ok': True})
 

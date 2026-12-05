@@ -673,7 +673,10 @@ class TicketControlView(discord.ui.View):
             await interaction.response.send_message('This is not an open ticket.', ephemeral=True)
             return
         if info.get('claimed_by') and info['claimed_by'] != interaction.user.id:
-            await interaction.response.send_message(f"This ticket is already claimed by <@{info['claimed_by']}>.", ephemeral=True)
+            await interaction.response.send_message(
+                f"This ticket is already claimed by <@{info['claimed_by']}>.",
+                ephemeral=True
+            )
             return
         info['claimed_by'] = interaction.user.id
         save_config(config)
@@ -3391,19 +3394,6 @@ community_group = app_commands.Group(
 )
 
 
-@community_group.command(name='setup', description='Choose where member suggestions are posted.')
-@app_commands.checks.has_permissions(manage_guild=True)
-async def community_setup(interaction: discord.Interaction, suggestion_channel: discord.TextChannel):
-    cfg = gcfg(interaction.guild.id)
-    community = cfg.setdefault('community_config', {})
-    community['suggestion_channel_id'] = suggestion_channel.id
-    save_config(config)
-    await interaction.response.send_message(
-        f'✅ Member suggestions will be posted in {suggestion_channel.mention}.',
-        ephemeral=True
-    )
-
-
 @community_group.command(name='suggest', description='Submit an idea for the server.')
 async def community_suggest(interaction: discord.Interaction, idea: str):
     idea = idea.strip()
@@ -3418,7 +3408,7 @@ async def community_suggest(interaction: discord.Interaction, idea: str):
     channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
     if not isinstance(channel, discord.TextChannel):
         await interaction.response.send_message(
-            'Suggestions are not configured yet. Ask a server administrator to run /community setup.',
+            'Suggestions are not configured yet. Ask a server administrator to choose a suggestion channel in the NEXUS dashboard.',
             ephemeral=True
         )
         return

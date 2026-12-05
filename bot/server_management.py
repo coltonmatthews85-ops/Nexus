@@ -1508,6 +1508,39 @@ async def moderation_history(interaction: discord.Interaction, member: discord.M
     embed.add_field(name=f'Staff notes ({len(notes_list)})', value=note_text[:1024], inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
+@moderation_group.command(name='nickname', description='Change or clear a member nickname.')
+@app_commands.checks.has_permissions(manage_nicknames=True)
+async def moderation_nickname(interaction: discord.Interaction, member: discord.Member, nickname: str | None=None):
+    if member.id == interaction.guild.owner_id or (member.top_role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id):
+        return await interaction.response.send_message('You cannot change that member nickname because of role hierarchy.', ephemeral=True)
+    if member.top_role >= interaction.guild.me.top_role:
+        return await interaction.response.send_message('Move the NEXUS role above that member first.', ephemeral=True)
+    old_name = member.nick or member.name
+    await member.edit(nick=nickname, reason=f'Nickname updated by {interaction.user}')
+    new_name = nickname or member.name
+    await interaction.response.send_message(f'✏️ Updated {member.mention} nickname: **{discord.utils.escape_markdown(old_name)}** → **{discord.utils.escape_markdown(new_name)}**')
+    await send_mod_log(interaction.guild, 'Nickname Updated', f'**Member:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**New nickname:** {new_name}', discord.Color.blurple())
+
+@moderation_group.command(name='lock', description='Prevent @everyone from sending messages in a channel.')
+@app_commands.checks.has_permissions(manage_channels=True)
+async def moderation_lock(interaction: discord.Interaction, channel: discord.TextChannel | None=None, reason: str='Channel locked by staff'):
+    target = channel or interaction.channel
+    overwrite = target.overwrites_for(interaction.guild.default_role)
+    overwrite.send_messages = False
+    await target.set_permissions(interaction.guild.default_role, overwrite=overwrite, reason=f'{interaction.user}: {reason}')
+    await interaction.response.send_message(f'🔒 Locked {target.mention} for @everyone. Staff permissions are unchanged.')
+    await send_mod_log(interaction.guild, 'Channel Locked', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.orange())
+
+@moderation_group.command(name='unlock', description='Allow @everyone to send messages in a channel.')
+@app_commands.checks.has_permissions(manage_channels=True)
+async def moderation_unlock(interaction: discord.Interaction, channel: discord.TextChannel | None=None, reason: str='Channel unlocked by staff'):
+    target = channel or interaction.channel
+    overwrite = target.overwrites_for(interaction.guild.default_role)
+    overwrite.send_messages = None
+    await target.set_permissions(interaction.guild.default_role, overwrite=overwrite, reason=f'{interaction.user}: {reason}')
+    await interaction.response.send_message(f'🔓 Removed the @everyone send-message lock from {target.mention}. Other role and member overrides remain.')
+    await send_mod_log(interaction.guild, 'Channel Unlocked', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
+
 @moderation_group.command(name='clear_warnings', description='Clear a member warning history.')
 @app_commands.checks.has_permissions(moderate_members=True)
 async def moderation_clear_warnings(interaction: discord.Interaction, member: discord.Member):
@@ -1903,6 +1936,32 @@ async def utility_serverinfo(interaction: discord.Interaction):
     embed.add_field(name='Roles', value=str(max(0, len(guild.roles)-1)), inline=True)
     embed.add_field(name='Boosts', value=f'{guild.premium_subscription_count or 0} · Level {guild.premium_tier}', inline=True)
     embed.set_footer(text=f'Server ID: {guild.id}')
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@utility_group.command(name='roleinfo', description='Show details about a server role.')
+async def utility_roleinfo(interaction: discord.Interaction, role: discord.Role):
+    embed = discord.Embed(title=f'🏷️ {role.name}', color=role.color if role.color.value else discord.Color.blurple())
+    embed.add_field(name='Members', value=str(len(role.members)), inline=True)
+    embed.add_field(name='Position', value=str(role.position), inline=True)
+    embed.add_field(name='Mentionable', value='Yes' if role.mentionable else 'No', inline=True)
+    embed.add_field(name='Hoisted', value='Yes' if role.hoist else 'No', inline=True)
+    embed.add_field(name='Created', value=f'<t:{int(role.created_at.timestamp())}:D>', inline=True)
+    embed.add_field(name='Permissions', value=', '.join(name.replace('_', ' ').title() for name, enabled in role.permissions if enabled)[:1024] or 'No special permissions', inline=False)
+    embed.set_footer(text=f'Role ID: {role.id}')
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@utility_group.command(name='channelinfo', description='Show details about a server channel.')
+async def utility_channelinfo(interaction: discord.Interaction, channel: discord.TextChannel | discord.VoiceChannel | None=None):
+    target = channel or interaction.channel
+    embed = discord.Embed(title=f'#{target.name}', color=discord.Color.blurple())
+    embed.add_field(name='Type', value=str(target.type).replace('_', ' ').title(), inline=True)
+    embed.add_field(name='Category', value=target.category.name if target.category else 'None', inline=True)
+    embed.add_field(name='Created', value=f'<t:{int(target.created_at.timestamp())}:D>', inline=True)
+    embed.add_field(name='NSFW', value='Yes' if getattr(target, 'nsfw', False) else 'No', inline=True)
+    if isinstance(target, discord.TextChannel):
+        embed.add_field(name='Slowmode', value=f'{target.slowmode_delay}s', inline=True)
+        embed.add_field(name='Topic', value=target.topic or 'None', inline=False)
+    embed.set_footer(text=f'Channel ID: {target.id}')
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @utility_group.command(name='userinfo', description='Show useful information about a server member.')

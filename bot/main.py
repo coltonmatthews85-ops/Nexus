@@ -44,16 +44,14 @@ tree = client.tree
 def directory_embed() -> discord.Embed:
     embed = discord.Embed(
         title="NEXUS | Bot Directory",
-        description="Your starting point for the NEXUS ecosystem. Choose a service below to learn what it does.",
+        description="Your control center for running a Discord community with NEXUS.",
         color=discord.Color.from_rgb(105, 125, 255),
     )
     embed.add_field(name="NEXUS", value="The public directory. Use `/help` to receive this guide.", inline=False)
     embed.add_field(name="SERVER MANAGEMENT", value="Tools for configuring, organizing, and managing Discord communities.", inline=False)
-    embed.add_field(name="ECHO", value="Custom server responses and automation. Coming soon.", inline=False)
-    embed.add_field(name="GAME", value="Community games and DOMINION. Coming soon.", inline=False)
-    embed.add_field(name="ARCHIVE", value="A home for books, pages, notes, and saved knowledge. Coming soon.", inline=False)
+    embed.add_field(name="SERVER TOOLS", value="Moderation, AutoMod, tickets, roles, welcome images, logging, security, and everyday server utilities.", inline=False)
     embed.add_field(name="Website", value=f"[Visit NEXUS]({SITE_URL}/)", inline=False)
-    embed.set_footer(text="NEXUS • One directory. A connected ecosystem.")
+    embed.set_footer(text="NEXUS • One bot for your server.")
     return embed
 
 

@@ -280,7 +280,7 @@ async def global_bot_access_check(interaction: discord.Interaction) -> bool:
         qualified_name = str(getattr(command, 'qualified_name', command.name)).strip().lower()
         path = [part for part in qualified_name.split() if part]
         locks = cfg.get('command_locks', {})
-        lock_key = next((key for key in ('/'.join(path), path[0]) if locks.get(key)), None)
+        lock_key = next((key for key in ('/'.join(path), ' '.join(path), path[0]) if locks.get(key)), None)
         locked_roles = locks.get(lock_key, []) if lock_key else []
         if locked_roles and (not any((r.id in locked_roles for r in interaction.user.roles))):
             roles_txt = ', '.join((f'<@&{rid}>' for rid in locked_roles))

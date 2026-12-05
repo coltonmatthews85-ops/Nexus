@@ -2369,7 +2369,7 @@ class RolesControlView(discord.ui.View):
 
 @app_commands.command(name='roles', description='Open the complete role management control panel.')
 @app_commands.guild_only()
-@admin_or_owner_check()
+@app_commands.checks.has_permissions(manage_roles=True)
 async def roles_control_panel(interaction: discord.Interaction):
     view = RolesControlView(interaction.user.id, interaction.guild)
     await interaction.response.send_message(embed=view.make_embed(), view=view, ephemeral=True)

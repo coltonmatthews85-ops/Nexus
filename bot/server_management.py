@@ -1087,31 +1087,6 @@ async def setup_hook():
             print(f'Scheduler startup failed ({scheduler.coro.__name__}): {type(exc).__name__}: {exc}', flush=True)
     # NEXUS main.py owns slash-command synchronization. Module commands are not globally synced here.
 
-async def ensure_nexus_role(guild: discord.Guild) -> str:
-    white = discord.Color.from_rgb(255, 255, 255)
-    m_role = discord.utils.get(guild.roles, name='NEXUS')
-    if not m_role:
-        try:
-            m_role = await guild.create_role(name='NEXUS', color=white, hoist=True, reason='NEXUS Bot Identity Role')
-            track_created_role(guild.id, m_role.id)
-        except discord.Forbidden:
-            return '⚠️ Missing `Manage Roles` permission to create the white **NEXUS** role.'
-    else:
-        try:
-            await m_role.edit(color=white, hoist=True)
-        except discord.Forbidden:
-            pass
-    if m_role not in guild.me.roles:
-        try:
-            await guild.me.add_roles(m_role, reason='Assigning NEXUS role')
-        except discord.Forbidden:
-            pass
-    bot_top = guild.me.top_role.position
-    higher_roles = [r.name for r in guild.roles if not r.is_default() and (not r.managed) and (r.position > bot_top)]
-    if higher_roles:
-        return f"🤍 White (`#FFFFFF`) role {m_role.mention} ready!\n⚠️ **Drag to Top:** Open **Server Settings → Roles** and drag **NEXUS** **above** `{', '.join(higher_roles[:5])}`!"
-    return f'🤍 White (`#FFFFFF`) role {m_role.mention} is active and at the top!'
-
 @bot.tree.command(name='setup', description='Set up or reconnect the bot features in your server.')
 @admin_or_owner_check()
 async def master_setup(interaction: discord.Interaction, ping_role: discord.Role | None=None):
@@ -2702,7 +2677,6 @@ class UnifiedSetupWizard(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         guild = interaction.guild
         cfg = gcfg(guild.id)
-        await ensure_nexus_role(guild)
 
         async def _get_or_make_role(skey: str, default_name: str, color: discord.Color=discord.Color.default(), mentionable: bool=False) -> discord.Role:
             if skey in self.role_binds and guild.get_role(self.role_binds[skey]):

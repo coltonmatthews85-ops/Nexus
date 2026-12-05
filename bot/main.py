@@ -150,7 +150,7 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
                 log.exception("Could not check bot installation in guild %s", guild_id)
         invite_url = None
         if not installed and MANAGEMENT_CLIENT_ID:
-            permissions_value = 1099511627776 + 268435456 + 16 + 128 + 8192 + 2048 + 16384 + 32768 + 65536 + 1024 + 2 + 4 + 2147483648
+            permissions_value = 1099511627776 + 268435456 + 16 + 128 + 8192 + 2048 + 16384 + 32768 + 65536 + 1024 + 2 + 4 + 2147483648 + 16777216 + 1048576 + 2097152
             invite_url = "https://discord.com/oauth2/authorize?" + urlencode({
                 "client_id": MANAGEMENT_CLIENT_ID,
                 "scope": "bot applications.commands",

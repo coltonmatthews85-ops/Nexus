@@ -2742,6 +2742,19 @@ class UnifiedSetupWizard(discord.ui.View):
 
 
 @bot.listen('on_ready')
+async def _restore_bot_application_nickname():
+    # Undo the old module-identity feature's guild nickname edit.
+    for guild in list(bot.guilds):
+        member = guild.me
+        identity = gcfg(guild.id).get('server_management_identity', {})
+        configured_name = str(identity.get('display_name') or '').strip()
+        if member and member.nick and configured_name and member.nick == configured_name:
+            try:
+                await member.edit(nick=None, reason='SERVER MANAGEMENT identity now uses webhooks only')
+            except (discord.Forbidden, discord.HTTPException) as exc:
+                print(f'[MODULE IDENTITY] Could not restore application nickname in {guild.id}: {type(exc).__name__}: {exc}', flush=True)
+
+@bot.listen('on_ready')
 async def _mahoraga_command_health_check():
     user = bot.user
     print(f"NEXUS management module connected: user={getattr(user, 'id', 'unknown')} guilds={len(bot.guilds)} latency_ms={(round(bot.latency * 1000) if bot.latency is not None else 'unknown')}", flush=True)

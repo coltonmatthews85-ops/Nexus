@@ -17,6 +17,7 @@ import aiohttp
 from aiohttp import web
 import discord
 from discord import app_commands
+from PIL import Image, ImageDraw, ImageFont
 from discord.ext import commands, tasks
 import urllib.request
 import urllib.parse
@@ -732,13 +733,15 @@ class TicketSetupWizardView(discord.ui.View):
             item.disabled = True
         await interaction.edit_original_response(content=f'✅ **Ticket Panel Posted in {self.panel_channel.mention}!** (Category **{cat.name}** is hidden from everyone except Admins & {staff_role.mention})', embed=self.build_embed(), view=self)
 
-@bot.tree.command(name='ticket_setup', description='Create a ticket panel so members can contact your staff team.')
+tickets_group = app_commands.Group(name='tickets', description='Configure and manage support tickets.', guild_only=True)
+
+@tickets_group.command(name='setup', description='Create a ticket panel so members can contact your staff team.')
 @admin_or_owner_check()
 async def ticket_setup(interaction: discord.Interaction, panel_channel: discord.TextChannel):
     wizard = TicketSetupWizardView(author_id=interaction.user.id, panel_channel=panel_channel)
     await interaction.response.send_message(embed=wizard.build_embed(), view=wizard, ephemeral=True)
 
-@bot.tree.command(name='ticket_add', description='Give a member access to the ticket you are viewing.')
+@tickets_group.command(name='add', description='Give a member access to the ticket you are viewing.')
 async def ticket_add(interaction: discord.Interaction, member: discord.Member):
     cfg = gcfg(interaction.guild.id)
     t_info = cfg.get('active_tickets', {}).get(str(interaction.channel.id))
@@ -1162,7 +1165,9 @@ async def modlog_setup(interaction: discord.Interaction, channel: discord.TextCh
 CASINO_MIN_BET = 10
 CASINO_MAX_BET = 100000
 
-@bot.tree.command(name='mass_role', description='Give a role to members who are missing one or more required roles.')
+roles_group = app_commands.Group(name='roles', description='Manage server roles and self-assignable role panels.', guild_only=True)
+
+@roles_group.command(name='mass', description='Give a role to members who are missing one or more required roles.')
 @app_commands.describe(grant_role='Choose the role to give to members who meet the requirements.', exclude_role_1='Do not give the role to members who already have this role.', exclude_role_2='Optional: also skip members who have this second role.', include_bots='Choose whether bot accounts should also receive the role.')
 @admin_or_owner_check()
 async def mass_role_cmd(interaction: discord.Interaction, grant_role: discord.Role, exclude_role_1: discord.Role | None=None, exclude_role_2: discord.Role | None=None, include_bots: bool=False):
@@ -1188,7 +1193,9 @@ async def mass_role_cmd(interaction: discord.Interaction, grant_role: discord.Ro
             failed += 1
     await interaction.followup.send(f'✅ **Mass Role Complete!**\n• **Granted:** {grant_role.mention} to **`{added}`** member(s)\n• **Skipped:** Anyone with {grant_role.mention}' + (f', {exclude_role_1.mention}' if exclude_role_1 else '') + (f', or {exclude_role_2.mention}' if exclude_role_2 else '') + (f'\n• **Failed (Role Hierarchy):** `{failed}`' if failed else ''), ephemeral=True)
 
-@bot.tree.command(name='warn', description='Give a member a warning. Five warnings trigger a 5-minute timeout.')
+moderation_group = app_commands.Group(name='moderation', description='Moderation actions, warnings, and reports.', guild_only=True)
+
+@moderation_group.command(name='warn', description='Give a member a warning.')
 @app_commands.checks.has_permissions(moderate_members=True)
 async def warn(interaction: discord.Interaction, member: discord.Member, reason: str='Rule violation'):
     if member.bot:
@@ -1211,7 +1218,7 @@ async def warn(interaction: discord.Interaction, member: discord.Member, reason:
     await interaction.response.send_message(f"⚠️ {member.mention} {('received **Strike 5/5** and was **auto-muted for 5 minutes**' if auto_muted else f'warned (**Strike {strike_count}/5**)')}! | **Reason:** *{reason}*")
     await send_mod_log(interaction.guild, '⚠️ Member Warned', f'**Target:** {member.mention}\n**Mod:** {interaction.user.mention}\n**Strike:** `{strike_count}/5`', discord.Color.gold(), [('Reason', reason, False)])
 
-@bot.tree.command(name='warnings', description='View a member’s current warning count and warning history.')
+@moderation_group.command(name='warnings', description='View a member’s current warning count and warning history.')
 async def warnings(interaction: discord.Interaction, member: discord.Member | None=None):
     target = member or interaction.user
     warns = gcfg(interaction.guild.id)['warnings'].get(str(target.id), [])
@@ -1370,13 +1377,15 @@ class AutoModDashboardView(discord.ui.View):
         embed.set_footer(text=f'Page {self.page + 1} · Settings save immediately · Changes apply server-wide')
         return embed
 
-@bot.tree.command(name='automod', description='Open the interactive AutoMod settings panel.')
+automod_group = app_commands.Group(name='automod', description='Configure automated moderation and content filters.', guild_only=True)
+
+@automod_group.command(name='panel', description='Open the interactive AutoMod settings panel.')
 @admin_or_owner_check()
 async def automod_config(interaction: discord.Interaction):
     view = AutoModDashboardView(interaction.guild.id, interaction.user.id)
     await interaction.response.send_message(embed=view.make_embed(), view=view, ephemeral=True)
 
-@bot.tree.command(name='automod_setup', description="Configure this server's AutoMod protection and punishments.")
+@automod_group.command(name='setup', description="Configure this server's AutoMod protection and punishments.")
 @app_commands.describe(enabled='Turn AutoMod on or off', action='How violations should be handled', warning_threshold='Strikes before timeout (2-20)', timeout_minutes='Timeout length after the strike limit', log_channel='Optional channel for AutoMod logs')
 @app_commands.choices(action=[app_commands.Choice(name='Delete and warn', value='delete_warn'), app_commands.Choice(name='Delete only', value='delete'), app_commands.Choice(name='Warn only', value='warn')])
 @admin_or_owner_check()
@@ -1395,7 +1404,7 @@ async def automod_setup_cmd(interaction: discord.Interaction, enabled: bool | No
     save_config(config)
     lines = [f"**Protection:** {('🟢 Enabled' if settings.get('enabled', True) else '⚪ Disabled')}", f"**Response:** `{settings.get('action', 'delete_warn')}`", f"**Escalation:** `{settings.get('warning_threshold', 5)}` strikes → `{settings.get('timeout_minutes', 5)}m` timeout", f"""**Log channel:** {(f"<#{settings.get('log_channel_id')}>" if settings.get('log_channel_id') else 'Use the server mod-log channel')}""", '', '**Active rules**', *[f"{('🟢' if settings.get(k, False) else '⚪')} {label}" for k, label in [('invite_links', 'Discord invites'), ('all_links', 'External links'), ('spam', 'Flooding and repeated messages'), ('mention_spam', 'Mention spam'), ('excessive_caps', 'Excessive caps'), ('emoji_spam', 'Emoji spam'), ('blacklist_enabled', 'Blacklisted words')]], '', 'Use `/automod` to toggle individual rules and `/blacklist` to manage blocked words.']
     await interaction.response.send_message('🛡️ **AutoMod Setup Saved**\n' + '\n'.join(lines), ephemeral=True)
-automod_tune_group = app_commands.Group(name='automod_tune', description='Adjust one AutoMod threshold at a time.', guild_only=True)
+automod_tune_group = app_commands.Group(name='tune', description='Adjust AutoMod thresholds.', guild_only=True)
 
 def _automod_settings_for(guild_id: int) -> dict:
     return gcfg(guild_id).setdefault('automod_settings', copy.deepcopy(default_guild_config()['automod_settings']))
@@ -1450,8 +1459,8 @@ async def automod_tune_notices_cmd(interaction: discord.Interaction, notify_user
     settings['notify_user'] = notify_user
     save_config(config)
     await interaction.response.send_message(f"🔔 Member notices are now **{('ON' if notify_user else 'OFF')}**.", ephemeral=True)
-bot.tree.add_command(automod_tune_group)
-automod_exempt_group = app_commands.Group(name='automod_exempt', description='Manage one AutoMod exemption at a time.', guild_only=True)
+automod_group.add_command(automod_tune_group)
+automod_exempt_group = app_commands.Group(name='exempt', description='Manage AutoMod exemptions.', guild_only=True)
 
 async def _change_automod_exemption(interaction: discord.Interaction, key: str, target, add: bool, kind: str):
     settings = _automod_settings_for(interaction.guild.id)
@@ -1507,9 +1516,9 @@ async def automod_exempt_add_member_cmd(interaction: discord.Interaction, member
 @admin_or_owner_check()
 async def automod_exempt_remove_member_cmd(interaction: discord.Interaction, member: discord.Member):
     await _change_automod_exemption(interaction, 'exempt_user_ids', member, False, 'member')
-bot.tree.add_command(automod_exempt_group)
+automod_group.add_command(automod_exempt_group)
 
-@bot.tree.command(name='automod_test', description="Test a sample message against this server's AutoMod rules.")
+@automod_group.command(name='test', description="Test a sample message against this server's AutoMod rules.")
 @app_commands.describe(message_text='The sample text to test; it will not be posted or punished')
 @admin_or_owner_check()
 async def automod_test_cmd(interaction: discord.Interaction, message_text: str):
@@ -1540,7 +1549,7 @@ async def automod_test_cmd(interaction: discord.Interaction, message_text: str):
     result = '\n'.join((f'• {hit}' for hit in hits)) if hits else '✅ No configured content rule would flag this sample. Flood/repeat rules need live message history to test.'
     await interaction.response.send_message('**AutoMod Test (simulation only)**\n' + result, ephemeral=True)
 
-@bot.tree.command(name='blacklist', description='Add, remove, or view words that trigger an automatic warning.')
+@automod_group.command(name='blacklist', description='Add, remove, or view blocked words.')
 @app_commands.choices(action=[app_commands.Choice(name='Add Word', value='add'), app_commands.Choice(name='Remove Word', value='remove'), app_commands.Choice(name='View Blacklist', value='list')])
 @admin_or_owner_check()
 async def blacklist(interaction: discord.Interaction, action: app_commands.Choice[str], word: str | None=None):
@@ -1564,7 +1573,7 @@ async def blacklist(interaction: discord.Interaction, action: app_commands.Choic
     else:
         await interaction.response.send_message("That word isn't in the blacklist.", ephemeral=True)
 
-@bot.tree.command(name='report', description='Send a private report about a member or a server issue to staff.')
+@moderation_group.command(name='report', description='Send a private report about a member or a server issue to staff.')
 async def report(interaction: discord.Interaction, member: discord.Member, reason: str):
     await send_mod_log(interaction.guild, '🚨 Member Report Submitted', f'**Reported:** {member.mention}\n**By:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}', discord.Color.red(), [('Details', reason, False)], content='@here')
     await interaction.response.send_message('✅ Your report has been privately sent to the moderation team.', ephemeral=True)
@@ -1575,7 +1584,9 @@ async def afk(interaction: discord.Interaction, reason: str='AFK'):
     save_config(config)
     await interaction.response.send_message(f'💤 {interaction.user.mention} is now AFK: **{reason}**', allowed_mentions=discord.AllowedMentions.none())
 
-@bot.tree.command(name='schedule_event', description='Create an event with a start time and an automatic reminder.')
+events_group = app_commands.Group(name='events', description='Create and review scheduled server events.', guild_only=True)
+
+@events_group.command(name='schedule', description='Create an event with a start time and an automatic reminder.')
 async def schedule_event(interaction: discord.Interaction, title: str, in_time: str, description: str='Join us!', channel: discord.TextChannel | None=None):
     delta = parse_duration(in_time)
     if not delta:
@@ -1587,7 +1598,7 @@ async def schedule_event(interaction: discord.Interaction, title: str, in_time: 
     save_config(config)
     await interaction.response.send_message(embed=discord.Embed(title=f'📅 Event Scheduled: {title}', description=f'{description}\n\n**Starts:** <t:{start_ts}:F> (<t:{start_ts}:R>)\n**Channel:** {target_ch.mention}', color=discord.Color.gold()))
 
-@bot.tree.command(name='events', description='See the upcoming events scheduled in this server.')
+@events_group.command(name='list', description='See the upcoming events scheduled in this server.')
 async def events(interaction: discord.Interaction):
     evs = gcfg(interaction.guild.id).get('scheduled_events', [])
     if not evs:
@@ -1725,13 +1736,15 @@ class RoleButtonWizardView(discord.ui.View):
             item.disabled = True
         await interaction.edit_original_response(content=f'✅ **Role Panel Posted in {self.target_channel.mention}!**', embed=self.build_embed(), view=self)
 
-@bot.tree.command(name='role_button', description='Create a menu that lets members choose their own roles.')
+@roles_group.command(name='panel', description='Create a menu that lets members choose their own roles.')
 @app_commands.checks.has_permissions(manage_roles=True)
 async def role_button(interaction: discord.Interaction, channel: discord.TextChannel):
     wizard = RoleButtonWizardView(author_id=interaction.user.id, target_channel=channel)
     await interaction.response.send_message(embed=wizard.build_embed(), view=wizard, ephemeral=True)
 
-@bot.tree.command(name='tempvoice_setup', description='Create a voice channel members can join to make a private voice room.')
+voice_group = app_commands.Group(name='voice', description='Configure temporary voice rooms.', guild_only=True)
+
+@voice_group.command(name='setup', description='Create a voice channel members can join to make a private voice room.')
 @admin_or_owner_check()
 async def tempvoice_setup(interaction: discord.Interaction):
     await interaction.response.defer(ephemeral=True)
@@ -1778,7 +1791,9 @@ async def on_voice_state_update(member: discord.Member, before: discord.VoiceSta
 
 
 
-@bot.tree.command(name='antinuke_setup', description='Turn on raid protection and choose where security alerts are sent.')
+security_group = app_commands.Group(name='security', description='Protect the server from raids and destructive actions.', guild_only=True)
+
+@security_group.command(name='antinuke', description='Turn on raid protection and choose where security alerts are sent.')
 @admin_or_owner_check()
 async def antinuke_setup(interaction: discord.Interaction, alert_channel: discord.TextChannel):
     gcfg(interaction.guild.id)['antinuke_log_id'] = alert_channel.id
@@ -1849,7 +1864,7 @@ async def _restore_jail_channel_overwrites(guild: discord.Guild, member: discord
             continue
     return restored
 
-@bot.tree.command(name='jail', description='Restrict a member to the jail channel without removing their roles or forum posts.')
+@moderation_group.command(name='jail', description='Restrict a member to the jail channel without removing their roles or forum posts.')
 @app_commands.describe(member='Member to detain', reason='Reason for detention')
 async def jail(interaction: discord.Interaction, member: discord.Member, reason: str='No reason provided'):
     if not has_staff_access(interaction.user, 'jail'):
@@ -1917,7 +1932,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
     jail_embed.set_thumbnail(url=member.display_avatar.url)
     await _send_audit_log(guild, jail_embed)
 
-@bot.tree.command(name='unjail', description='Release a jailed member and restore their original channel access.')
+@moderation_group.command(name='unjail', description='Release a jailed member and restore their original channel access.')
 async def unjail(interaction: discord.Interaction, member: discord.Member):
     if not has_staff_access(interaction.user, 'jail'):
         await interaction.response.send_message("You don't have permission to use `/unjail`.", ephemeral=True)
@@ -1976,6 +1991,58 @@ def build_welcome_embed(member: discord.Member | discord.User, guild: discord.Gu
         embed.set_image(url=w_cfg['banner_url'])
     return embed
 
+async def build_welcome_image(member: discord.Member | discord.User, guild: discord.Guild, w_cfg: dict) -> discord.File | None:
+    """Render a personalized welcome card with the member avatar and server details."""
+    if not w_cfg.get('image_enabled', True) or w_cfg.get('banner_url'):
+        return None
+    try:
+        avatar_bytes = await member.display_avatar.replace(size=256, static_format='png').read()
+        avatar = Image.open(io.BytesIO(avatar_bytes)).convert('RGBA')
+        width, height = 1200, 420
+        color = _parse_hex_color(w_cfg.get('color') or '#5865F2').to_rgb()
+        canvas = Image.new('RGB', (width, height), (18, 20, 29))
+        draw = ImageDraw.Draw(canvas)
+        for y in range(height):
+            blend = y / max(1, height - 1)
+            shade = tuple(int(18 * (1 - blend) + color[i] * 0.22 * blend) for i in range(3))
+            draw.line((0, y, width, y), fill=shade)
+        draw.rounded_rectangle((34, 34, width - 34, height - 34), radius=34, outline=tuple(min(255, int(c * 0.85 + 35)) for c in color), width=3)
+        avatar = avatar.resize((230, 230), Image.Resampling.LANCZOS)
+        mask = Image.new('L', avatar.size, 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, 229, 229), fill=255)
+        canvas.paste(avatar, (100, 95), mask)
+        draw.ellipse((92, 87, 338, 333), outline=(255, 255, 255), width=7)
+        regular_path = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+        bold_path = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+        try:
+            small = ImageFont.truetype(regular_path, 30)
+            name_font = ImageFont.truetype(bold_path, 58)
+            server_font = ImageFont.truetype(regular_path, 28)
+        except OSError:
+            small = name_font = server_font = ImageFont.load_default()
+        x = 405
+        draw.text((x, 105), 'WELCOME TO', font=small, fill=(205, 211, 229))
+        display_name = str(member.display_name or member.name)[:40]
+        while getattr(name_font, 'size', 0) > 28 and draw.textbbox((0, 0), display_name, font=name_font)[2] > 690:
+            name_font = ImageFont.truetype(bold_path, name_font.size - 2)
+        draw.text((x, 155), display_name, font=name_font, fill=(255, 255, 255))
+        draw.text((x, 245), str(guild.name)[:55], font=server_font, fill=(218, 223, 239))
+        draw.text((x, 300), f'MEMBER  #{(guild.member_count or 0):,}', font=small, fill=(170, 181, 210))
+        output = io.BytesIO()
+        canvas.save(output, format='PNG', optimize=True)
+        output.seek(0)
+        return discord.File(output, filename='welcome.png')
+    except Exception as exc:
+        print(f'[WELCOME IMAGE] Render failed for {guild.id}/{member.id}: {type(exc).__name__}: {exc}', flush=True)
+        return None
+
+async def build_welcome_payload(member: discord.Member | discord.User, guild: discord.Guild, w_cfg: dict):
+    embed = build_welcome_embed(member, guild, w_cfg)
+    image_file = await build_welcome_image(member, guild, w_cfg)
+    if image_file:
+        embed.set_image(url='attachment://welcome.png')
+    return embed, image_file
+
 @bot.event
 async def on_member_join(member: discord.Member):
     try:
@@ -1985,13 +2052,20 @@ async def on_member_join(member: discord.Member):
     cfg = gcfg(member.guild.id)
     w_cfg = cfg.get('welcome')
     if w_cfg and member.guild.get_channel(w_cfg['welcome_channel']):
-        await member.guild.get_channel(w_cfg['welcome_channel']).send(content=member.mention, embed=build_welcome_embed(member, member.guild, w_cfg))
+        channel = member.guild.get_channel(w_cfg['welcome_channel'])
+        embed, image_file = await build_welcome_payload(member, member.guild, w_cfg)
+        if image_file:
+            await channel.send(content=member.mention, embed=embed, file=image_file)
+        else:
+            await channel.send(content=member.mention, embed=embed)
 
-@bot.tree.command(name='welcome', description='Configure, customize, preview, or manage the server welcome card.')
+welcome_group = app_commands.Group(name='welcome', description='Configure welcome messages and welcome images.', guild_only=True)
+
+@welcome_group.command(name='manage', description='Configure, customize, preview, or manage the server welcome card.')
 @app_commands.choices(action=[app_commands.Choice(name='Edit Welcome Card', value='edit'), app_commands.Choice(name='Add Helpful Channel', value='add_channel'), app_commands.Choice(name='Remove Helpful Channel', value='remove_channel'), app_commands.Choice(name='Clear Helpful Channels', value='clear_channels'), app_commands.Choice(name='Preview Welcome Card', value='preview'), app_commands.Choice(name='Send Test Welcome', value='test'), app_commands.Choice(name='Disable Welcome Messages', value='disable')])
-@app_commands.describe(action='Choose what to do with the welcome system.', welcome_channel='Where new-member welcomes should be posted.', message='Greeting text. Placeholders: {user}, {username}, {server}, {count}. Use \n for a new line.', footer="Bottom text; enter 'none' to hide it.", pinned_channel='Helpful channel to add or remove.', banner_url='Direct image/GIF URL for the welcome banner.', hex_color='Embed color as a hex value, such as #5865F2.')
+@app_commands.describe(action='Choose what to do with the welcome system.', welcome_channel='Where new-member welcomes should be posted.', message='Greeting text. Placeholders: {user}, {username}, {server}, {count}. Use \n for a new line.', footer="Bottom text; enter 'none' to hide it.", pinned_channel='Helpful channel to add or remove.', banner_url='Direct image/GIF URL for the welcome banner.', hex_color='Embed color as a hex value, such as #5865F2.', image_enabled='Generate a personalized welcome image for each new member.')
 @app_commands.checks.has_permissions(manage_guild=True)
-async def welcome_command(interaction: discord.Interaction, action: str, welcome_channel: discord.TextChannel | None=None, message: str | None=None, footer: str | None=None, pinned_channel: discord.TextChannel | None=None, banner_url: str | None=None, hex_color: str | None=None):
+async def welcome_command(interaction: discord.Interaction, action: str, welcome_channel: discord.TextChannel | None=None, message: str | None=None, footer: str | None=None, pinned_channel: discord.TextChannel | None=None, banner_url: str | None=None, hex_color: str | None=None, image_enabled: bool | None=None):
     cfg = gcfg(interaction.guild.id)
     w_cfg = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else None
     if action == 'disable':
@@ -2027,9 +2101,10 @@ async def welcome_command(interaction: discord.Interaction, action: str, welcome
         if new_banner and (not re.match('^https?://', new_banner, re.I)):
             await interaction.response.send_message('The banner must be a direct `http://` or `https://` URL.', ephemeral=True)
             return
-        cfg['welcome'] = {'welcome_channel': target.id, 'message': final_msg, 'footer': final_footer, 'pinned_channels': list(old.get('pinned_channels', [])), 'banner_url': new_banner, 'color': new_color}
+        cfg['welcome'] = {'welcome_channel': target.id, 'message': final_msg, 'footer': final_footer, 'pinned_channels': list(old.get('pinned_channels', [])), 'banner_url': new_banner, 'color': new_color, 'image_enabled': image_enabled if image_enabled is not None else old.get('image_enabled', True)}
         save_config(config)
-        await interaction.response.send_message(content=f'✅ Welcome card saved for {target.mention}. Preview:', embed=build_welcome_embed(interaction.user, interaction.guild, cfg['welcome']), ephemeral=True)
+        preview_embed, preview_file = await build_welcome_payload(interaction.user, interaction.guild, cfg['welcome'])
+        await interaction.response.send_message(content=f'✅ Welcome card saved for {target.mention}. Preview:', embed=preview_embed, file=preview_file, ephemeral=True)
         return
     if not w_cfg:
         await interaction.response.send_message('Set up the welcome card first with `/welcome` → **Edit Welcome Card**.', ephemeral=True)
@@ -2059,14 +2134,19 @@ async def welcome_command(interaction: discord.Interaction, action: str, welcome
         save_config(config)
         await interaction.response.send_message('Cleared all helpful channels from the welcome card.', embed=build_welcome_embed(interaction.user, interaction.guild, w_cfg), ephemeral=True)
     elif action == 'preview':
-        await interaction.response.send_message(embed=build_welcome_embed(interaction.user, interaction.guild, w_cfg), ephemeral=True)
+        preview_embed, preview_file = await build_welcome_payload(interaction.user, interaction.guild, w_cfg)
+        await interaction.response.send_message(embed=preview_embed, file=preview_file, ephemeral=True)
     elif action == 'test':
         ch = interaction.guild.get_channel(w_cfg.get('welcome_channel'))
         if ch is None:
             await interaction.response.send_message('The saved welcome channel no longer exists. Edit the welcome card and choose another channel.', ephemeral=True)
             return
         try:
-            await ch.send(content=interaction.user.mention, embed=build_welcome_embed(interaction.user, interaction.guild, w_cfg))
+            preview_embed, preview_file = await build_welcome_payload(interaction.user, interaction.guild, w_cfg)
+            if preview_file:
+                await ch.send(content=interaction.user.mention, embed=preview_embed, file=preview_file)
+            else:
+                await ch.send(content=interaction.user.mention, embed=preview_embed)
         except discord.Forbidden:
             await interaction.response.send_message('I cannot send in the configured welcome channel. Check my channel permissions.', ephemeral=True)
             return
@@ -3213,47 +3293,25 @@ def _resolve_snapshot_roles(guild: discord.Guild, record: dict, bot_member: disc
     return [r for r in resolved.values() if not r.is_default() and (not r.managed) and r.is_assignable() and (r.position < bot_member.top_role.position)]
 
 async def _apply_join_roles(member: discord.Member):
-    """Restore known members; give unknown members only configured auto-roles."""
+    """Assign configured automatic roles to every new member."""
     cfg = gcfg(member.guild.id)
-    member_key = str(member.id)
-    processed = cfg.setdefault('restore_processed_member_ids', [])
-    if member_key in {str(x) for x in processed}:
-        return
     lock = _join_role_locks.setdefault((member.guild.id, member.id), asyncio.Lock())
     async with lock:
-        if member_key in {str(x) for x in cfg.get('restore_processed_member_ids', [])}:
-            return
         bot_member = member.guild.me
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
-            print(f'[ROLE RESTORE] Cannot assign roles in guild {member.guild.id}: Manage Roles unavailable', flush=True)
+            print(f'[AUTO ROLE] Cannot assign roles in guild {member.guild.id}: Manage Roles unavailable', flush=True)
             return
-        source_cfg = cfg.get('role_restore_source') or {}
-        folder_id = source_cfg.get('folder_id')
-        record = None
-        if folder_id and cfg.get('restore_autorestore_enabled', False):
-            manifest = await _load_role_restore_manifest(str(folder_id))
-            record = next((m for m in manifest['members'] if str(m.get('user_id')) == member_key), None)
         bot_top = bot_member.top_role.position
-        if record is not None:
-            candidates = _resolve_snapshot_roles(member.guild, record, bot_member, cfg.get('restore_state') or {})
-            to_add = [role for role in candidates if role not in member.roles]
-            if to_add:
-                await member.add_roles(*to_add, reason=f"Mahoraga returning-member restore from {source_cfg.get('source_guild', 'linked backup')}")
-            print(f'[ROLE RESTORE] Returning member {member.id}: added {len(to_add)} matching roles', flush=True)
-        else:
-            auto_roles = []
-            for role_id in cfg.get('auto_role_ids', []):
-                role = member.guild.get_role(int(role_id)) if str(role_id).isdigit() else None
-                if role and (not role.is_default()) and (not role.managed) and role.is_assignable() and (role.position < bot_top) and (role not in member.roles):
-                    auto_roles.append(role)
-            if auto_roles:
-                await member.add_roles(*auto_roles, reason='Mahoraga configured auto-role for member absent from linked source snapshot')
-            print(f'[ROLE RESTORE] New/unmatched member {member.id}: added {len(auto_roles)} configured auto-role(s)', flush=True)
-        processed = cfg.setdefault('restore_processed_member_ids', [])
-        if member_key not in {str(x) for x in processed}:
-            processed.append(member_key)
-            save_config(config)
-autorole_group = app_commands.Group(name='autorole', description='Configure roles for members who are new to the linked backup')
+        auto_roles = []
+        for role_id in cfg.get('auto_role_ids', []):
+            role = member.guild.get_role(int(role_id)) if str(role_id).isdigit() else None
+            if role and not role.is_default() and not role.managed and role.is_assignable() and role.position < bot_top and role not in member.roles:
+                auto_roles.append(role)
+        if auto_roles:
+            await member.add_roles(*auto_roles, reason='NEXUS configured automatic member roles')
+        print(f'[AUTO ROLE] Member {member.id}: assigned {len(auto_roles)} configured role(s)', flush=True)
+
+autorole_group = app_commands.Group(name='autorole', description='Configure roles automatically assigned to new members.', guild_only=True)
 
 @autorole_group.command(name='add', description='Add a role to the new-member auto-role list')
 @app_commands.checks.has_permissions(manage_guild=True)
@@ -3262,14 +3320,14 @@ async def autorole_add(interaction: discord.Interaction, role: discord.Role):
         await interaction.response.send_message('Use this command inside a server.', ephemeral=True)
         return
     if role.is_default() or role.managed or (not role.is_assignable()) or (role.position >= interaction.guild.me.top_role.position):
-        await interaction.response.send_message('I cannot assign that role. Move it below Mahoraga and choose a normal server role.', ephemeral=True)
+        await interaction.response.send_message('I cannot assign that role. Move it below the NEXUS role and choose a normal server role.', ephemeral=True)
         return
     cfg = gcfg(interaction.guild.id)
     ids = cfg.setdefault('auto_role_ids', [])
     if role.id not in [int(x) for x in ids if str(x).isdigit()]:
         ids.append(role.id)
         save_config(config)
-    await interaction.response.send_message(f'{role.mention} will be assigned to members who are not found in the linked role-history backup.', ephemeral=True)
+    await interaction.response.send_message(f'{role.mention} will be assigned automatically to new members.', ephemeral=True)
 
 @autorole_group.command(name='remove', description='Remove a role from the new-member auto-role list')
 @app_commands.checks.has_permissions(manage_guild=True)
@@ -3291,10 +3349,8 @@ async def autorole_list(interaction: discord.Interaction):
     cfg = gcfg(interaction.guild.id)
     roles = [interaction.guild.get_role(int(x)) for x in cfg.get('auto_role_ids', []) if str(x).isdigit()]
     roles = [r for r in roles if r]
-    source = cfg.get('role_restore_source') or {}
-    source_line = f"\n**Role history source:** {source.get('source_guild', 'Linked backup')} ({source.get('member_count', '?')} members)" if source.get('folder_id') else '\n**Role history source:** Not linked'
-    await interaction.response.send_message('**New-member auto-roles:**\n' + ('\n'.join((r.mention for r in roles)) or 'None configured') + source_line, ephemeral=True)
-bot.tree.add_command(autorole_group)
+    await interaction.response.send_message('**Automatic new-member roles:**\n' + ('\n'.join((r.mention for r in roles)) or 'None configured'), ephemeral=True)
+roles_group.add_command(autorole_group)
 restore_group = app_commands.Group(name='restore', description='Review and control a portable Mahoraga server restore')
 
 async def _restore_load_manifest(folder_id: str) -> dict:
@@ -4426,7 +4482,7 @@ class ServerUnlinkSelect(discord.ui.Select):
         save_config(config)
         await interaction.response.send_message('Channel connection disconnected on both servers.', ephemeral=True)
 
-@bot.tree.command(name='server', description='Manage server backups and cross-server channel connections')
+
 async def server_hub(interaction: discord.Interaction):
     if interaction.guild is None:
         await interaction.response.send_message('Use this command inside a server.', ephemeral=True)
@@ -4473,7 +4529,7 @@ async def server_channel_link_relay(message: discord.Message):
             await target.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         except (discord.Forbidden, discord.HTTPException) as exc:
             print(f'[SERVER LINK] Relay failed {message.guild.id}/{message.channel.id}: {type(exc).__name__}: {exc}', flush=True)
-bot.tree.add_command(restore_group)
+
 
 # Snapshot the module's complete command tree after every command and group
 # above has been registered. main.py later removes these from the global tree,

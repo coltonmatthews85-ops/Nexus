@@ -18,6 +18,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+      - name: Install static analysis
+        run: pip install ruff
+      - name: Check undefined names and unused imports
+        run: ruff check bot --select F401,F821
       - name: Compile Python modules
         run: python -m compileall -q bot
       - name: Verify command registry

@@ -95,7 +95,10 @@ function refreshResourceDropdowns(data){
     setOptions(id,channels,"Select a channel",old);
     registerResourceDropdown(id,"channel");
   }
-  const voiceChannels=(data.channels||[]).filter(c=>c.type==="voice");\n  setOptions("vc-hub_channel_id",voiceChannels,"Select a voice channel",data.voice?.hub_channel_id||"");\n  registerResourceDropdown("vc-hub_channel_id","voice");\n  const category=$("tk-category_id"),oldCategory=category?.value;
+  const voiceChannels=(data.channels||[]).filter(c=>c.type==="voice");
+  setOptions("vc-hub_channel_id",voiceChannels,"Select a voice channel",data.voice?.hub_channel_id||"");
+  registerResourceDropdown("vc-hub_channel_id","voice");
+  const category=$("tk-category_id"),oldCategory=category?.value;
   setOptions("tk-category_id",categories,"Select a category",oldCategory);
   registerResourceDropdown("tk-category_id","category");
   const staff=$("tk-staff_role_id"),oldStaff=staff?.value;
@@ -227,7 +230,15 @@ function populate(data){
   $("wl-image_enabled").checked=wl.image_enabled!==false;
   $("wl-banner_url").value=wl.banner_url||"";
   $("lg-enabled").checked=data.logs?.enabled!==false;
-  $("lg-channel_id").value=data.logs?.channel_id||"";\n  $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";\n  $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";\n  setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);\n  setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);\n  registerResourceDropdown("gn-allowed_bot_roles","role");\n  renderMultiSelect("gn-allowed_bot_roles");\n  registerResourceDropdown("rl-auto_role_ids","role");\n  renderMultiSelect("rl-auto_role_ids");
+  $("lg-channel_id").value=data.logs?.channel_id||"";
+  $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";
+  $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";
+  setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);
+  setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);
+  registerResourceDropdown("gn-allowed_bot_roles","role");
+  renderMultiSelect("gn-allowed_bot_roles");
+  registerResourceDropdown("rl-auto_role_ids","role");
+  renderMultiSelect("rl-auto_role_ids");
 }
 function value(id){return $(id).value;}
 function checked(id){return $(id).checked;}

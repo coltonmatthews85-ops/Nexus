@@ -1700,7 +1700,8 @@ class AutoModSettingSelect(discord.ui.Select):
             labels = {'spam_message_limit': 'Messages before spam trigger', 'spam_window_seconds': 'Spam time window (seconds)', 'repeat_limit': 'Repeated messages before trigger', 'repeat_window_seconds': 'Repeat time window (seconds)', 'max_mentions': 'Maximum mentions per message', 'caps_percent': 'Uppercase percentage', 'caps_min_letters': 'Minimum letters for caps check', 'emoji_limit': 'Maximum emoji per message', 'warning_threshold': 'Strikes before timeout', 'timeout_minutes': 'Timeout duration (minutes)'}
             return await interaction.response.send_modal(AutoModNumberModal(self.dashboard, key, labels.get(key, key), *bounds))
         if key == '__exempt_help':
-            return await interaction.response.send_message('Use `/automod exempt` to manage exempt roles, channels, and members. Exemptions bypass AutoMod checks.', ephemeral=True)
+            panel = AutoModExemptionView(self.dashboard.guild_id, interaction.user.id)
+            return await interaction.response.send_message('Select roles, channels, and members. Applying a selection toggles its exemption status.', view=panel, ephemeral=True)
 
 class AutoModDashboardView(discord.ui.View):
     boolean_keys = {'invite_links', 'all_links', 'spam', 'mention_spam', 'excessive_caps', 'emoji_spam', 'blacklist_enabled', 'enabled', 'notify_user', 'log_actions'}
@@ -1764,7 +1765,13 @@ class AutoModDashboardView(discord.ui.View):
             nxt.callback = go_next
             self.add_item(prev)
             self.add_item(nxt)
-        close = discord.ui.Button(label='Close', style=discord.ButtonStyle.danger, row=3)
+        blacklist = discord.ui.Button(label='Edit blacklist', style=discord.ButtonStyle.secondary, row=4)
+
+        async def edit_blacklist(interaction):
+            await interaction.response.send_modal(AutoModBlacklistModal(self.guild_id))
+        blacklist.callback = edit_blacklist
+        self.add_item(blacklist)
+        close = discord.ui.Button(label='Close', style=discord.ButtonStyle.danger, row=4)
 
         async def close_panel(interaction):
             await interaction.response.edit_message(content='AutoMod settings panel closed.', embed=None, view=None)
@@ -1784,226 +1791,98 @@ class AutoModDashboardView(discord.ui.View):
             elif key.startswith('action_'):
                 val = 'CURRENT' if settings.get('action', 'delete_warn') == self.action_choices[key] else '—'
             else:
-                val = 'Use `/automod exempt`'
+                val = 'Open exemption manager'
             embed.add_field(name=label, value=f'`{val}`', inline=True)
+        embed.add_field(name='Blacklist', value=f"{len(gcfg(self.guild_id).get('blacklist_words', []))} blocked word(s) configured", inline=False)
         embed.set_footer(text=f'Page {self.page + 1} · Settings save immediately · Changes apply server-wide')
         return embed
 
-automod_group = app_commands.Group(name='automod', description='Configure automated moderation and content filters.', guild_only=True)
+class AutoModBlacklistModal(discord.ui.Modal, title='Edit AutoMod Blacklist'):
+    words = discord.ui.TextInput(label='Blocked words (one per line)', style=discord.TextStyle.paragraph, required=False, max_length=4000)
 
-@automod_group.command(name='panel', description='Open the interactive AutoMod settings panel.')
+    def __init__(self, guild_id: int):
+        super().__init__()
+        self.guild_id = guild_id
+        self.words.default = '\n'.join(str(word) for word in gcfg(guild_id).get('blacklist_words', []))[:4000]
+
+    async def on_submit(self, interaction: discord.Interaction):
+        words = list(dict.fromkeys(line.strip().casefold()[:80] for line in str(self.words.value).splitlines() if line.strip()))[:100]
+        gcfg(self.guild_id)['blacklist_words'] = words
+        save_config(config)
+        await interaction.response.send_message(f'Saved {len(words)} blocked word(s).', ephemeral=True)
+
+
+class AutoModExemptionView(discord.ui.View):
+    def __init__(self, guild_id: int, owner_id: int):
+        super().__init__(timeout=300)
+        self.guild_id, self.owner_id = guild_id, owner_id
+        self.roles, self.channels, self.members = [], [], []
+        self.add_item(AutoModExemptRoleSelect(self))
+        self.add_item(AutoModExemptChannelSelect(self))
+        self.add_item(AutoModExemptMemberSelect(self))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id and not (isinstance(interaction.user, discord.Member) and interaction.user.guild_permissions.manage_guild):
+            await interaction.response.send_message('Only the panel opener or a server manager can change exemptions.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Apply selected exemptions', style=discord.ButtonStyle.success, row=3)
+    async def apply_exemptions(self, interaction: discord.Interaction, button: discord.ui.Button):
+        settings = _automod_settings_for(self.guild_id)
+        changes = []
+        for field, selected, label in (('exempt_role_ids', self.roles, 'role'), ('exempt_channel_ids', self.channels, 'channel'), ('exempt_user_ids', self.members, 'member')):
+            values = settings.setdefault(field, [])
+            for item_id in selected:
+                if item_id in values:
+                    values.remove(item_id)
+                    changes.append(f'Removed {label} ID {item_id}')
+                else:
+                    values.append(item_id)
+                    changes.append(f'Added {label} ID {item_id}')
+        if not changes:
+            return await interaction.response.send_message('Select at least one role, channel, or member first.', ephemeral=True)
+        save_config(config)
+        await interaction.response.send_message('Exemptions updated:\n' + '\n'.join(changes), ephemeral=True)
+
+
+class AutoModExemptRoleSelect(discord.ui.RoleSelect):
+    def __init__(self, panel):
+        self.panel = panel
+        super().__init__(placeholder='Select roles to toggle as exempt…', min_values=0, max_values=25, row=0)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.panel.roles = [role.id for role in self.values]
+        await interaction.response.defer()
+
+
+class AutoModExemptChannelSelect(discord.ui.ChannelSelect):
+    def __init__(self, panel):
+        self.panel = panel
+        super().__init__(placeholder='Select channels to toggle as exempt…', channel_types=[discord.ChannelType.text, discord.ChannelType.news], min_values=0, max_values=25, row=1)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.panel.channels = [channel.id for channel in self.values]
+        await interaction.response.defer()
+
+
+class AutoModExemptMemberSelect(discord.ui.UserSelect):
+    def __init__(self, panel):
+        self.panel = panel
+        super().__init__(placeholder='Select members to toggle as exempt…', min_values=0, max_values=25, row=2)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.panel.members = [member.id for member in self.values]
+        await interaction.response.defer()
+
+
+@app_commands.command(name='automod', description='Open the complete AutoMod control panel.')
+@app_commands.guild_only()
 @admin_or_owner_check()
-async def automod_config(interaction: discord.Interaction):
+async def automod_control_panel(interaction: discord.Interaction):
     view = AutoModDashboardView(interaction.guild.id, interaction.user.id)
     await interaction.response.send_message(embed=view.make_embed(), view=view, ephemeral=True)
 
-@automod_group.command(name='setup', description="Configure this server's AutoMod protection and punishments.")
-@app_commands.describe(enabled='Turn AutoMod on or off', action='How violations should be handled', warning_threshold='Strikes before timeout (2-20)', timeout_minutes='Timeout length after the strike limit', log_channel='Optional channel for AutoMod logs')
-@app_commands.choices(action=[app_commands.Choice(name='Delete and warn', value='delete_warn'), app_commands.Choice(name='Delete only', value='delete'), app_commands.Choice(name='Warn only', value='warn')])
-@admin_or_owner_check()
-async def automod_setup_cmd(interaction: discord.Interaction, enabled: bool | None=None, action: app_commands.Choice[str] | None=None, warning_threshold: app_commands.Range[int, 2, 20] | None=None, timeout_minutes: app_commands.Range[int, 1, 10080] | None=None, log_channel: discord.TextChannel | None=None):
-    settings = gcfg(interaction.guild.id).setdefault('automod_settings', copy.deepcopy(default_guild_config()['automod_settings']))
-    if enabled is not None:
-        settings['enabled'] = enabled
-    if action is not None:
-        settings['action'] = action.value
-    if warning_threshold is not None:
-        settings['warning_threshold'] = int(warning_threshold)
-    if timeout_minutes is not None:
-        settings['timeout_minutes'] = int(timeout_minutes)
-    if log_channel is not None:
-        settings['log_channel_id'] = log_channel.id
-    save_config(config)
-    lines = [f"**Protection:** {('🟢 Enabled' if settings.get('enabled', True) else '⚪ Disabled')}", f"**Response:** `{settings.get('action', 'delete_warn')}`", f"**Escalation:** `{settings.get('warning_threshold', 5)}` strikes → `{settings.get('timeout_minutes', 5)}m` timeout", f"""**Log channel:** {(f"<#{settings.get('log_channel_id')}>" if settings.get('log_channel_id') else 'Use the server mod-log channel')}""", '', '**Active rules**', *[f"{('🟢' if settings.get(k, False) else '⚪')} {label}" for k, label in [('invite_links', 'Discord invites'), ('all_links', 'External links'), ('spam', 'Flooding and repeated messages'), ('mention_spam', 'Mention spam'), ('excessive_caps', 'Excessive caps'), ('emoji_spam', 'Emoji spam'), ('blacklist_enabled', 'Blacklisted words')]], '', 'Use `/automod panel` to toggle individual rules and `/automod blacklist` to manage blocked words.']
-    await interaction.response.send_message('🛡️ **AutoMod Setup Saved**\n' + '\n'.join(lines), ephemeral=True)
-@automod_group.command(name='tune', description='Change an AutoMod detection limit or member notice setting.')
-@app_commands.choices(setting=[
-    app_commands.Choice(name='Message flood limit', value='spam'),
-    app_commands.Choice(name='Repeated message limit', value='repeats'),
-    app_commands.Choice(name='Mention limit', value='mentions'),
-    app_commands.Choice(name='Uppercase percentage', value='caps'),
-    app_commands.Choice(name='Emoji limit', value='emoji'),
-    app_commands.Choice(name='Member notices (0=off, 1=on)', value='notices'),
-])
-@app_commands.describe(
-    setting='Choose the setting to change.',
-    value='New limit/value. For member notices, use 0 for off or 1 for on.',
-    window_seconds='Time window for flood/repeat limits (seconds).'
-)
-@admin_or_owner_check()
-async def automod_tune_cmd(
-    interaction: discord.Interaction,
-    setting: app_commands.Choice[str],
-    value: int,
-    window_seconds: int | None = None,
-):
-    settings = _automod_settings_for(interaction.guild.id)
-    key = setting.value
-    if key == 'spam':
-        if not 3 <= value <= 30 or (window_seconds is not None and not 2 <= window_seconds <= 60):
-            await interaction.response.send_message('Flood limit must be 3–30 messages and its time window 2–60 seconds.', ephemeral=True)
-            return
-        settings['spam_message_limit'] = value
-        if window_seconds is not None:
-            settings['spam_window_seconds'] = window_seconds
-        result = f'{value} messages per {settings.get("spam_window_seconds", 8)} seconds'
-    elif key == 'repeats':
-        if not 2 <= value <= 10 or (window_seconds is not None and not 2 <= window_seconds <= 120):
-            await interaction.response.send_message('Repeat limit must be 2–10 messages and its time window 2–120 seconds.', ephemeral=True)
-            return
-        settings['repeat_limit'] = value
-        if window_seconds is not None:
-            settings['repeat_window_seconds'] = window_seconds
-        result = f'{value} repeated messages per {settings.get("repeat_window_seconds", 20)} seconds'
-    elif key == 'mentions':
-        if not 1 <= value <= 30:
-            await interaction.response.send_message('Mention limit must be between 1 and 30.', ephemeral=True)
-            return
-        settings['max_mentions'] = value
-        result = f'{value} mentions per message'
-    elif key == 'caps':
-        if not 50 <= value <= 100:
-            await interaction.response.send_message('Uppercase percentage must be between 50 and 100.', ephemeral=True)
-            return
-        settings['caps_percent'] = value
-        result = f'{value}% uppercase'
-    elif key == 'emoji':
-        if not 1 <= value <= 50:
-            await interaction.response.send_message('Emoji limit must be between 1 and 50.', ephemeral=True)
-            return
-        settings['emoji_limit'] = value
-        result = f'{value} emoji per message'
-    else:
-        if value not in (0, 1):
-            await interaction.response.send_message('For member notices, use 0 for off or 1 for on.', ephemeral=True)
-            return
-        settings['notify_user'] = bool(value)
-        result = f'member notices {"ON" if value else "OFF"}'
-    save_config(config)
-    await interaction.response.send_message(f'🛡️ AutoMod updated: **{result}**.', ephemeral=True)
-
-
-@automod_group.command(name='exempt', description='Add, remove, or list AutoMod exemptions.')
-@app_commands.choices(
-    action=[
-        app_commands.Choice(name='Add exemption', value='add'),
-        app_commands.Choice(name='Remove exemption', value='remove'),
-        app_commands.Choice(name='List exemptions', value='list'),
-    ],
-    kind=[
-        app_commands.Choice(name='Role', value='role'),
-        app_commands.Choice(name='Channel', value='channel'),
-        app_commands.Choice(name='Member', value='member'),
-    ],
-)
-@app_commands.describe(
-    action='Choose whether to add, remove, or list exemptions.',
-    kind='Type of exemption.',
-    role='Role to exempt.',
-    channel='Channel to exempt.',
-    member='Member to exempt.',
-)
-@admin_or_owner_check()
-async def automod_exempt_cmd(
-    interaction: discord.Interaction,
-    action: app_commands.Choice[str],
-    kind: app_commands.Choice[str] | None = None,
-    role: discord.Role | None = None,
-    channel: discord.TextChannel | None = None,
-    member: discord.Member | None = None,
-):
-    settings = _automod_settings_for(interaction.guild.id)
-    keys = {'role': 'exempt_role_ids', 'channel': 'exempt_channel_ids', 'member': 'exempt_user_ids'}
-    if action.value == 'list':
-        roles = ', '.join(f'<@&{x}>' for x in settings.get('exempt_role_ids', [])) or 'None'
-        channels = ', '.join(f'<#{x}>' for x in settings.get('exempt_channel_ids', [])) or 'None'
-        members = ', '.join(f'<@{x}>' for x in settings.get('exempt_user_ids', [])) or 'None'
-        await interaction.response.send_message(
-            f'**AutoMod Exemptions**\\nRoles: {roles}\\nChannels: {channels}\\nMembers: {members}',
-            ephemeral=True,
-        )
-        return
-    if kind is None:
-        await interaction.response.send_message('Choose an exemption type: role, channel, or member.', ephemeral=True)
-        return
-    target = {'role': role, 'channel': channel, 'member': member}.get(kind.value)
-    if target is None:
-        await interaction.response.send_message(f'Select the {kind.value} to {action.value}.', ephemeral=True)
-        return
-    values = settings.setdefault(keys[kind.value], [])
-    if action.value == 'add':
-        if target.id not in values:
-            values.append(target.id)
-        message = f'Added {target.mention} to AutoMod exemptions.'
-    else:
-        if target.id not in values:
-            await interaction.response.send_message('That exemption was not found.', ephemeral=True)
-            return
-        values.remove(target.id)
-        message = f'Removed {target.mention} from AutoMod exemptions.'
-    save_config(config)
-    await interaction.response.send_message('✅ ' + message, ephemeral=True)
-
-
-@automod_group.command(name='test', description="Test a sample message against this server's AutoMod rules.")
-@app_commands.describe(message_text='The sample text to test; it will not be posted or punished')
-@admin_or_owner_check()
-async def automod_test_cmd(interaction: discord.Interaction, message_text: str):
-    settings = gcfg(interaction.guild.id).get('automod_settings', {})
-    content = message_text[:2000]
-    hits = []
-    if not settings.get('enabled', True):
-        hits.append('AutoMod is currently disabled.')
-    else:
-        if settings.get('invite_links', True) and _INVITE_RE.search(content):
-            hits.append('Discord invite link')
-        if settings.get('all_links', False) and _URL_RE.search(content):
-            hits.append('External link')
-        if settings.get('mention_spam', True):
-            mention_count = len(re.findall('<@!?\\d+>|<@&\\d+>', content)) + (1 if '@everyone' in content or '@here' in content else 0)
-            if mention_count > int(settings.get('max_mentions', 5)) or '@everyone' in content or '@here' in content:
-                hits.append('Mention spam')
-        letters = [c for c in content if c.isalpha()]
-        if settings.get('excessive_caps', True) and len(letters) >= int(settings.get('caps_min_letters', 12)):
-            if sum((c.isupper() for c in letters)) / len(letters) * 100 >= int(settings.get('caps_percent', 80)):
-                hits.append('Excessive caps')
-        emoji_count = len(_EMOJI_RE.findall(content)) + len(re.findall('<a?:[A-Za-z0-9_]+:\\d+>', content))
-        if settings.get('emoji_spam', True) and emoji_count > int(settings.get('emoji_limit', 12)):
-            hits.append('Emoji spam')
-        flagged = contains_blacklisted_word(interaction.guild.id, content) if settings.get('blacklist_enabled', True) else None
-        if flagged:
-            hits.append(f'Blacklisted word: {flagged}')
-    result = '\n'.join((f'• {hit}' for hit in hits)) if hits else '✅ No configured content rule would flag this sample. Flood/repeat rules need live message history to test.'
-    await interaction.response.send_message('**AutoMod Test (simulation only)**\n' + result, ephemeral=True)
-
-@automod_group.command(name='blacklist', description='Add, remove, or view blocked words.')
-@app_commands.choices(action=[app_commands.Choice(name='Add Word', value='add'), app_commands.Choice(name='Remove Word', value='remove'), app_commands.Choice(name='View Blacklist', value='list')])
-@admin_or_owner_check()
-async def blacklist(interaction: discord.Interaction, action: app_commands.Choice[str], word: str | None=None):
-    bl = gcfg(interaction.guild.id).setdefault('blacklist_words', [])
-    if action.value == 'list':
-        await interaction.response.send_message(f"🚫 **Blacklisted Exact Words ({len(bl)}):** {(', '.join((f'`{w}`' for w in bl)) if bl else 'None')}", ephemeral=True)
-        return
-    if not word:
-        await interaction.response.send_message('Enter a **word** to add or remove.', ephemeral=True)
-        return
-    clean = word.strip().lower()
-    if action.value == 'add':
-        if clean and clean not in bl:
-            bl.append(clean)
-            save_config(config)
-        await interaction.response.send_message(f'🚫 Added exact standalone word **`{clean}`** to the auto-warn blacklist.', ephemeral=True)
-    elif clean in bl:
-        bl.remove(clean)
-        save_config(config)
-        await interaction.response.send_message(f'✅ Removed **`{clean}`** from the blacklist.', ephemeral=True)
-    else:
-        await interaction.response.send_message("That word isn't in the blacklist.", ephemeral=True)
-
-@moderation_group.command(name='report', description='Send a private report about a member or a server issue to staff.')
-async def report(interaction: discord.Interaction, member: discord.Member, reason: str):
-    await send_mod_log(interaction.guild, '🚨 Member Report Submitted', f'**Reported:** {member.mention}\n**By:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}', discord.Color.red(), [('Details', reason, False)], content='@here')
-    await interaction.response.send_message('✅ Your report has been privately sent to the moderation team.', ephemeral=True)
 
 utility_group = app_commands.Group(name='utility', description='Everyday community utilities.', guild_only=True)
 

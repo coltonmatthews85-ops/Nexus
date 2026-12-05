@@ -2291,11 +2291,6 @@ class RolesControlView(discord.ui.View):
             roles = [self.guild.get_role(int(x)) for x in ids if str(x).isdigit()]
             roles = [role for role in roles if role]
             return await interaction.response.send_message('**Automatic join roles**\n' + ('\n'.join(role.mention for role in roles) or 'None configured.'), ephemeral=True)
-        if action == 'mass':
-            if not (interaction.user.guild_permissions.manage_guild or interaction.user.id == self.guild.owner_id):
-                return await interaction.response.send_message('Manage Server permission is required for a mass role grant.', ephemeral=True)
-            confirm = MassRoleConfirmView(self.guild, role, interaction.user.id)
-            return await interaction.response.send_message(f'You are about to grant {role.mention} to every eligible non-bot member who does not already have it. Confirm to proceed.', view=confirm, ephemeral=True)
         if action == 'self_panel':
             if not isinstance(self.channel, discord.TextChannel):
                 return await interaction.response.send_message('Select a text channel first.', ephemeral=True)
@@ -2304,6 +2299,11 @@ class RolesControlView(discord.ui.View):
         if self.role is None:
             return await interaction.response.send_message('Select a role first.', ephemeral=True)
         role = self.role
+        if action == 'mass':
+            if not (interaction.user.guild_permissions.manage_guild or interaction.user.id == self.guild.owner_id):
+                return await interaction.response.send_message('Manage Server permission is required for a mass role grant.', ephemeral=True)
+            confirm = MassRoleConfirmView(self.guild, role, interaction.user.id)
+            return await interaction.response.send_message(f'You are about to grant {role.mention} to every eligible non-bot member who does not already have it. Confirm to proceed.', view=confirm, ephemeral=True)
         if role.is_default() or role.managed or role >= self.guild.me.top_role:
             return await interaction.response.send_message('That role cannot be managed by NEXUS. Check its type and move it below the NEXUS role.', ephemeral=True)
         cfg = gcfg(self.guild.id)

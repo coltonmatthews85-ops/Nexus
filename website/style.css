@@ -10,3 +10,5 @@
 .service-card.reveal:nth-child(2){transition-delay:70ms}.service-card.reveal:nth-child(3){transition-delay:140ms}.service-card.reveal:nth-child(4){transition-delay:210ms}.service-card.reveal:nth-child(5){transition-delay:280ms}
 @keyframes logo-float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-10px) rotate(2deg)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.reveal{opacity:1;transform:none;transition:none}.hero-logo{animation:none}.service-card{transition:none}}
+
+.card-bottom a{color:#c2caff;text-decoration:none;font-size:10px;font-weight:800}.card-bottom a:hover{color:#fff}

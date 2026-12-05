@@ -365,7 +365,7 @@ async function save(section){
     if(status)status.textContent=result.warning?"Saved, but one follow-up needs attention":"All changes saved.";
     toast(result.warning||"Your settings were saved successfully.");
     currentConfig={...(currentConfig||{})};
-    if(["tickets","automod","community","roles_settings","voice","security","general"].includes(section)){
+    if(["tickets","automod","welcome","logs","community","roles_settings","voice","security","general"].includes(section)){
       const guildAtSave=selectedGuild;
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtSave)}/config`);
       if(selectedGuild===guildAtSave){
@@ -516,6 +516,10 @@ $("module-server_management").addEventListener("change",async()=>{
       if(selectedGuild!==guildAtStart)break;
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtStart)}/config`);
       currentConfig=refreshed;
+      renderSetupChecklist(refreshed);
+      $("overview-module-state").textContent=refreshed.modules?.server_management
+        ? "SERVER MANAGEMENT is enabled. Its commands are being synchronized with Discord."
+        : "SERVER MANAGEMENT is disabled. Only /help is available in this server.";
       syncResult=refreshed.module_sync||{};
       if(syncResult.state==="complete"){
         const count=Number(syncResult.commands_synced||0);

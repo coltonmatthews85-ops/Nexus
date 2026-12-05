@@ -3030,7 +3030,11 @@ async def api_update_modules(request: web.Request):
                 track_created_channel(guild.id, voice_hub.id)
                 created.append(voice_hub.name)
             cfg['log_channel'] = logs.id
-            cfg.setdefault('welcome', {})['welcome_channel'] = welcome.id
+            welcome_cfg = cfg.get('welcome')
+            if not isinstance(welcome_cfg, dict):
+                welcome_cfg = {}
+                cfg['welcome'] = welcome_cfg
+            welcome_cfg['welcome_channel'] = welcome.id
             ticket_cfg = cfg.setdefault('ticket_config', {})
             ticket_cfg.update({'panel_channel_id': ticket_panel.id, 'category_id': support_category.id, 'transcript_channel_id': transcript.id})
             cfg['tempvoice_hub_id'] = voice_hub.id

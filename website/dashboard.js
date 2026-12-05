@@ -265,6 +265,14 @@ async function save(section){
     values={enabled:checked("lg-enabled"),channel_id:value("lg-channel_id")||null};
   }else if(section==="community"){
     values={suggestion_channel_id:value("cm-suggestion_channel_id")||null};
+  }else if(section==="roles_settings"){
+    values={auto_role_ids:[...$("rl-auto_role_ids").selectedOptions].map(option=>option.value)};
+  }else if(section==="voice"){
+    values={hub_channel_id:value("vc-hub_channel_id")||null};
+  }else if(section==="security"){
+    values={alert_channel_id:value("sc-alert_channel_id")||null};
+  }else if(section==="general"){
+    values={allowed_bot_roles:[...$("gn-allowed_bot_roles").selectedOptions].map(option=>option.value)};
   }
   try{
     const result=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{

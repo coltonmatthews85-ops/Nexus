@@ -504,7 +504,14 @@ async def send_module_interaction(interaction: discord.Interaction, *, followup:
     if not response_done:
         await interaction.response.defer(ephemeral=True)
     try:
-        return await send_module_message(interaction.channel, **kwargs)
+        sent = await send_module_message(interaction.channel, **kwargs)
+        # Remove the temporary ephemeral defer so the user only sees the
+        # branded Mahoraga webhook message, not a lingering NEXUS placeholder.
+        try:
+            await interaction.delete_original_response()
+        except (discord.NotFound, discord.HTTPException):
+            pass
+        return sent
     except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
         print(
             f'Server Management reply delivery failed: guild={interaction.guild.id} '

@@ -2922,30 +2922,46 @@ async def api_create_guild_resource(request: web.Request):
     if not isinstance(payload, dict):
         raise web.HTTPBadRequest(text='Expected an object')
     resource_type = payload.get('type')
+    field = payload.get('field')
     if resource_type not in {'role', 'category', 'channel'}:
         raise web.HTTPBadRequest(text='Resource type must be role, category, or channel')
-    defaults = {'role': 'Staff', 'category': 'Tickets', 'channel': 'new-channel'}
-    name = defaults[resource_type]
+    # Names are based on the setting being configured, not a generic resource name.
+    # Add new dashboard dropdown IDs here as additional modules are introduced.
+    resource_names = {
+        'am-log_channel_id': ('channel', 'automod-logs'),
+        'am-exempt_role_ids': ('role', 'AutoMod Exempt'),
+        'am-exempt_channel_ids': ('channel', 'automod-exempt'),
+        'tk-panel_channel_id': ('channel', 'ticket-panel'),
+        'tk-category_id': ('category', 'Tickets'),
+        'tk-staff_role_id': ('role', 'Ticket Staff'),
+        'tk-log_channel_id': ('channel', 'ticket-logs'),
+        'wl-channel_id': ('channel', 'welcome'),
+        'lg-channel_id': ('channel', 'logs'),
+    }
+    configured = resource_names.get(field)
+    if not configured or configured[0] != resource_type:
+        raise web.HTTPBadRequest(text='Unknown resource dropdown. NEXUS needs a purpose mapping for this field.')
+    name = configured[1]
     try:
         if resource_type == 'role':
             existing = discord.utils.get(guild.roles, name=name)
             resource = existing or await guild.create_role(
                 name=name, colour=discord.Colour.dark_grey(),
-                reason='NEXUS dashboard: create generic role'
+                reason=f'NEXUS dashboard: create {field}'
             )
             if not existing:
                 track_created_role(guild.id, resource.id)
         elif resource_type == 'category':
             existing = discord.utils.get(guild.categories, name=name)
             resource = existing or await guild.create_category(
-                name=name, reason='NEXUS dashboard: create generic category'
+                name=name, reason=f'NEXUS dashboard: create {field}'
             )
             if not existing:
                 track_created_channel(guild.id, resource.id)
         else:
             existing = discord.utils.get(guild.text_channels, name=name)
             resource = existing or await guild.create_text_channel(
-                name=name, reason='NEXUS dashboard: create generic text channel'
+                name=name, reason=f'NEXUS dashboard: create {field}'
             )
             if not existing:
                 track_created_channel(guild.id, resource.id)

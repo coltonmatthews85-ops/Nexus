@@ -89,13 +89,13 @@ function refreshResourceDropdowns(data){
   const channels=channelOptions(data.channels||[]);
   const categories=(data.channels||[]).filter(channel=>channel.type==="category");
   const roles=data.roles||[];
-  const channelIds=["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id"];
+  const channelIds=["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id","cm-suggestion_channel_id","sc-alert_channel_id"];
   for(const id of channelIds){
     const el=$(id),old=el?.value;
     setOptions(id,channels,"Select a channel",old);
     registerResourceDropdown(id,"channel");
   }
-  const category=$("tk-category_id"),oldCategory=category?.value;
+  const voiceChannels=(data.channels||[]).filter(c=>c.type==="voice");\n  setOptions("vc-hub_channel_id",voiceChannels,"Select a voice channel",data.voice?.hub_channel_id||"");\n  registerResourceDropdown("vc-hub_channel_id","voice");\n  const category=$("tk-category_id"),oldCategory=category?.value;
   setOptions("tk-category_id",categories,"Select a category",oldCategory);
   registerResourceDropdown("tk-category_id","category");
   const staff=$("tk-staff_role_id"),oldStaff=staff?.value;
@@ -227,7 +227,7 @@ function populate(data){
   $("wl-image_enabled").checked=wl.image_enabled!==false;
   $("wl-banner_url").value=wl.banner_url||"";
   $("lg-enabled").checked=data.logs?.enabled!==false;
-  $("lg-channel_id").value=data.logs?.channel_id||"";
+  $("lg-channel_id").value=data.logs?.channel_id||"";\n  $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";\n  $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";\n  setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);\n  registerResourceDropdown("rl-auto_role_ids","role");\n  renderMultiSelect("rl-auto_role_ids");
 }
 function value(id){return $(id).value;}
 function checked(id){return $(id).checked;}
@@ -261,7 +261,7 @@ async function save(section){
     });
     status.textContent=result.warning?"Saved — panel needs attention":"Saved";
     toast(result.warning||"Settings saved.");
-    if(section==="tickets"||section==="automod"){
+    if(["tickets","automod","community","roles_settings","voice","security"].includes(section)){
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
       populate(refreshed);currentConfig=refreshed;
     }

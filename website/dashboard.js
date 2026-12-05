@@ -20,6 +20,28 @@ function setMultiOptions(id, items, selected=[]){
   el.innerHTML="";
   for(const item of items){const opt=document.createElement("option");opt.value=item.id;opt.textContent=item.name;opt.selected=selected.map(String).includes(String(item.id));el.append(opt);}
 }
+function renderMultiSelect(id){
+  const select=$(id), options=$(id+"-options"), summary=$(id+"-summary");
+  if(!select||!options||!summary)return;
+  options.innerHTML="";
+  for(const option of select.options){
+    const label=document.createElement("label"), checkbox=document.createElement("input");
+    checkbox.type="checkbox";checkbox.checked=option.selected;
+    checkbox.addEventListener("change",()=>{
+      option.selected=checkbox.checked;
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+      updateMultiSummary(id);
+    });
+    const text=document.createElement("span");text.textContent=option.textContent;
+    label.append(checkbox,text);options.append(label);
+  }
+  updateMultiSummary(id);
+}
+function updateMultiSummary(id){
+  const select=$(id),summary=$(id+"-summary");if(!select||!summary)return;
+  const total=[...select.selectedOptions].filter(o=>!o.value.startsWith("__create_new_")).length;
+  summary.textContent=total?String(total)+" selected":"Choose...";
+}
 function registerResourceDropdown(id,type){
   const el=$(id);if(!el)return;
   el.dataset.createResource=type;
@@ -51,6 +73,7 @@ function registerResourceDropdown(id,type){
       }else{
         target.value=String(created.resource.id);
       }
+      if(target.multiple)renderMultiSelect(id);
       toast(`Created ${type}: ${created.resource.name}`);
     }catch(error){
       toast(error.message);
@@ -82,6 +105,7 @@ function refreshResourceDropdowns(data){
     const el=$(id),selected=[...(el?.selectedOptions||[])].map(option=>option.value).filter(value=>!value.startsWith("__create_new_"));
     setMultiOptions(id,type==="role"?roles:channels,selected);
     registerResourceDropdown(id,type);
+    renderMultiSelect(id);
   }
 }
 
@@ -150,6 +174,9 @@ function setModuleUi(enabled){
 function populate(data){
   const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{};
   const serverName=data.guild?.name||"Your server";
+  const identity=data.server_management_identity||{};
+  if($("sm-display-name"))$("sm-display-name").value=identity.display_name||"Server Management";
+  if($("sm-avatar-url"))$("sm-avatar-url").value=identity.avatar_url||"";
   $("sidebar-server-name").textContent=serverName;
   $("server-avatar").textContent=serverName.slice(0,1).toUpperCase();
   $("overview-server-title").textContent=serverName;
@@ -231,7 +258,7 @@ async function save(section){
       method:"PATCH",body:JSON.stringify({section,values})
     });
     status.textContent="Saved";toast("Settings saved.");
-    if(section==="tickets"){
+    if(section==="tickets"||section==="automod"){
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
       populate(refreshed);currentConfig=refreshed;
     }
@@ -266,6 +293,22 @@ function openTab(name){
 }
 document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>openTab(button.dataset.tab)));
 $("am-enabled").addEventListener("change",()=>saveModuleToggle("automod","am-enabled"));
+$("sm-save-identity").addEventListener("click",async()=>{
+  const button=$("sm-save-identity"),status=$("sm-identity-status");
+  button.disabled=true;status.textContent="Saving identity…";
+  try{
+    const result=await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{
+      method:"PATCH",body:JSON.stringify({section:"identity",values:{
+        display_name:value("sm-display-name").trim(),
+        avatar_url:value("sm-avatar-url").trim()||null
+      }})
+    });
+    status.textContent="Saved. New module messages will use this identity.";
+    currentConfig.server_management_identity=result.server_management_identity;
+    toast("SERVER MANAGEMENT identity saved.");
+  }catch(error){status.textContent="Could not save";toast(error.message);}
+  finally{button.disabled=false;}
+});
 $("tk-enabled").addEventListener("change",()=>saveModuleToggle("tickets","tk-enabled"));
 $("wl-enabled").addEventListener("change",()=>saveModuleToggle("welcome","wl-enabled"));
 $("lg-enabled").addEventListener("change",()=>saveModuleToggle("logs","lg-enabled"));

@@ -3650,8 +3650,13 @@ class _GroupActionModal(discord.ui.Modal):
         self.preset_values = dict(preset_values or {})
         self.inputs = {}
         super().__init__(title=(command.name.replace('_', ' ').title() + ' • NEXUS')[:45], timeout=300)
+        entity_types = {
+            discord.AppCommandOptionType.user,
+            discord.AppCommandOptionType.role,
+            discord.AppCommandOptionType.channel,
+        }
         for parameter in command.parameters:
-            if parameter.name in self.preset_values:
+            if parameter.type in entity_types or parameter.name in self.preset_values:
                 continue
             if len(self.inputs) >= 5:
                 break
@@ -3671,7 +3676,14 @@ class _GroupActionModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction):
         if interaction.user.id != self.author_id:
             return await send_module_interaction(interaction, 'This panel belongs to another user. Run the command again to open your own.', ephemeral=True)
-        text_parameters = [p for p in self.command.parameters if p.name not in self.preset_values]
+        text_parameters = [
+            p for p in self.command.parameters
+            if p.type not in {
+                discord.AppCommandOptionType.user,
+                discord.AppCommandOptionType.role,
+                discord.AppCommandOptionType.channel,
+            }
+        ]
         if len(self.inputs) != len(text_parameters):
             return await send_module_interaction(interaction, 'This action has too many text inputs for the quick panel. Use the matching slash command directly.', ephemeral=True)
         values = dict(self.preset_values)
@@ -3801,7 +3813,14 @@ class _GroupEntityContinueButton(discord.ui.Button):
             )
         if len(self.parent_view.entity_parameters) != len(self.parent_view.children) - 1:
             return await send_module_interaction(interaction, 'This action has too many channel, role, or member selectors for the quick panel. Use its slash command directly.', ephemeral=True)
-        remaining = [p for p in self.parent_view.command.parameters if p.name not in self.parent_view.selected_values]
+        remaining = [
+            p for p in self.parent_view.command.parameters
+            if p.type not in {
+                discord.AppCommandOptionType.user,
+                discord.AppCommandOptionType.role,
+                discord.AppCommandOptionType.channel,
+            }
+        ]
         if not remaining:
             for check in self.parent_view.command.checks:
                 try:

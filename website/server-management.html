@@ -44,6 +44,7 @@
             <button class="tab" data-tab="tickets"><span class="nav-icon">▤</span>Tickets</button>
             <button class="tab" data-tab="welcome"><span class="nav-icon">✳</span>Welcome</button>
             <button class="tab" data-tab="logs"><span class="nav-icon">≡</span>Logging</button>
+            <button class="tab" data-tab="activity"><span class="nav-icon">⌁</span>API Activity</button>
           </nav>
           <div class="sidebar-label">MORE TOOLS</div>
           <div class="sidebar-coming"><span>Roles &amp; Menus</span><small>Planned</small></div>
@@ -156,6 +157,18 @@
           <div class="section-title"><div><div class="eyebrow">VISIBILITY</div><h2>Server logs</h2><p>Choose where moderation and server events are recorded.</p></div><label class="switch"><input id="lg-enabled" type="checkbox"><span></span> Enabled</label></div>
           <div class="settings-grid controls"><label>Log channel<select id="lg-channel_id"></select></label></div>
           <div class="actions"><button class="primary-button save" data-save="logs">Save log channel</button><span class="save-status" id="logs-status"></span></div>
+        </section>
+        <section class="tab-panel hidden" id="tab-activity">
+          <div class="section-title"><div><div class="eyebrow">RELIABILITY</div><h2>API activity</h2><p>Live visibility into requests between the dashboard and the Server Management module.</p></div><button class="primary-button" id="activity-refresh" type="button">Refresh</button></div>
+          <div class="activity-grid">
+            <article class="activity-stat"><span>Total requests</span><strong id="activity-total">—</strong></article>
+            <article class="activity-stat"><span>Successful</span><strong id="activity-success">—</strong></article>
+            <article class="activity-stat"><span>Server errors</span><strong id="activity-errors">—</strong></article>
+            <article class="activity-stat"><span>Rate limited</span><strong id="activity-limited">—</strong></article>
+          </div>
+          <div class="activity-note"><strong id="activity-state">Waiting for activity data</strong><p id="activity-detail">This panel reports dashboard-to-module API traffic only. Discord gateway and Cloudflare edge rate limits are separate and are not represented here.</p></div>
+          <div class="activity-table-wrap"><table class="activity-table"><thead><tr><th>Request</th><th>Status</th><th>Time</th></tr></thead><tbody id="activity-rows"><tr><td colspan="3">No requests recorded yet.</td></tr></tbody></table></div>
+          <p class="hint">Request history is held in memory and resets when the service restarts. It does not include secrets, message content, or user tokens.</p>
         </section>
         </div><!-- /.dashboard-main -->
       </div><!-- /#dashboard-content -->

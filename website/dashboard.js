@@ -254,10 +254,11 @@ async function save(section){
     values={enabled:checked("lg-enabled"),channel_id:value("lg-channel_id")||null};
   }
   try{
-    await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
+    const result=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
       method:"PATCH",body:JSON.stringify({section,values})
     });
-    status.textContent="Saved";toast("Settings saved.");
+    status.textContent=result.warning?"Saved — panel needs attention":"Saved";
+    toast(result.warning||"Settings saved.");
     if(section==="tickets"||section==="automod"){
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
       populate(refreshed);currentConfig=refreshed;

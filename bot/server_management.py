@@ -4511,7 +4511,14 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
     if enabled:
         for template in _module_command_templates:
             command = copy.deepcopy(template)
-            command.add_check(_server_management_command_check)
+            # discord.py app_commands.Command exposes add_check(), but Group does
+            # not. Both command types expose a checks list, so append the guard
+            # directly to support top-level groups and ordinary commands.
+            checks = getattr(command, 'checks', None)
+            if checks is None:
+                command.add_check(_server_management_command_check)
+            else:
+                checks.append(_server_management_command_check)
             bot.tree.add_command(command, guild=guild)
     local_count = len(bot.tree.get_commands(guild=guild))
     print(

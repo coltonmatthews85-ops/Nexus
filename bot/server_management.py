@@ -4473,13 +4473,23 @@ async def server_channel_link_relay(message: discord.Message):
             print(f'[SERVER LINK] Relay failed {message.guild.id}/{message.channel.id}: {type(exc).__name__}: {exc}', flush=True)
 bot.tree.add_command(restore_group)
 
-# Populated by NEXUS main.py after this module has finished registering commands.
-_module_command_templates: list = []
+# Snapshot the module's complete command tree after every command and group
+# above has been registered. main.py later removes these from the global tree,
+# but this independent copy remains available for per-guild publication.
+_module_command_templates: list = [copy.deepcopy(command) for command in bot.tree.get_commands()]
+_module_command_names = [command.name for command in _module_command_templates]
+print(
+    f'NEXUS module command registry: count={len(_module_command_names)} '
+    f'commands={",".join(_module_command_names)}',
+    flush=True,
+)
 
 
-def configure_module_commands(commands_to_register: list) -> None:
+def configure_module_commands(commands_to_register: list | None = None) -> None:
+    """Compatibility hook; normal startup uses the import-time module snapshot."""
     global _module_command_templates
-    _module_command_templates = list(commands_to_register)
+    if commands_to_register is not None:
+        _module_command_templates = [copy.deepcopy(command) for command in commands_to_register]
     names = [command.name for command in _module_command_templates]
     print(f'NEXUS module command registry: count={len(names)} commands={",".join(names)}', flush=True)
 

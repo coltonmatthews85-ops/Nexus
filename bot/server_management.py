@@ -3342,15 +3342,13 @@ async def api_update_tickets(request: web.Request):
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                     panel_message = None
             if not current.get('enabled', True):
+                sent = await send_module_message(panel_channel, content='Ticket support is currently disabled.')
                 if panel_message:
                     try:
-                        await panel_message.edit(
-                            content='Ticket support is currently disabled.',
-                            embed=None,
-                            view=None
-                        )
-                    except (discord.Forbidden, discord.HTTPException):
+                        await panel_message.delete()
+                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                         pass
+                current['panel_message_id'] = sent.id
             else:
                 panel_embed = discord.Embed(
                     title=current.get('title', '🎫 Support Tickets'),
@@ -3358,11 +3356,13 @@ async def api_update_tickets(request: web.Request):
                     color=discord.Color.blurple()
                 )
                 panel_view = TicketPanelView(current.get('topics', ['General Support']))
+                sent = await send_module_message(panel_channel, embed=panel_embed, view=panel_view)
                 if panel_message:
-                    await panel_message.edit(content=None, embed=panel_embed, view=panel_view)
-                else:
-                    sent = await panel_channel.send(embed=panel_embed, view=panel_view)
-                    current['panel_message_id'] = sent.id
+                    try:
+                        await panel_message.delete()
+                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                        pass
+                current['panel_message_id'] = sent.id
     cloud_save = save_config(config)
     if cloud_save is not None:
         try:

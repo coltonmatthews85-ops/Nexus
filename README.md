@@ -50,7 +50,7 @@ The free web service may spin down after inactivity and take a little time to wa
 
 The application should have Guild Install enabled, User Install disabled, and the `bot` plus `applications.commands` scopes. NEXUS only needs the non-privileged `guilds` gateway intent; privileged intents stay off.
 
-The bot currently lists RAGA, ECHO, GAME, and ARCHIVE as in-development services. Add their real invite URLs to the directory once those bots are ready.
+The bot currently lists Server Management, ECHO, GAME, and ARCHIVE as in-development services. Add their real invite URLs to the directory once those bots are ready.
 
 ## Security
 

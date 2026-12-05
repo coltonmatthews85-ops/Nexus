@@ -192,9 +192,11 @@ function populate(data){
   $("tk-title").value=tk.title||"Support Tickets";
   $("tk-description").value=tk.description||"";
   $("tk-topics").value=(tk.topics||[]).join("\n");
+  $("wl-enabled").checked=!!wl.enabled;
   $("wl-channel_id").value=wl.channel_id||"";
   $("wl-message").value=wl.message||"Welcome {user} to {server}!";
   $("wl-image_enabled").checked=wl.image_enabled!==false;
+  $("lg-enabled").checked=data.logs?.enabled!==false;
   $("lg-channel_id").value=data.logs?.channel_id||"";
 }
 function value(id){return $(id).value;}
@@ -219,9 +221,9 @@ async function save(section){
       topics:value("tk-topics").split("\n").map(x=>x.trim()).filter(Boolean)
     };
   }else if(section==="welcome"){
-    values={channel_id:value("wl-channel_id"),message:value("wl-message"),image_enabled:checked("wl-image_enabled")};
+    values={enabled:checked("wl-enabled"),channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled")};
   }else if(section==="logs"){
-    values={channel_id:value("lg-channel_id")||null};
+    values={enabled:checked("lg-enabled"),channel_id:value("lg-channel_id")||null};
   }
   try{
     await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
@@ -234,11 +236,38 @@ async function save(section){
     }
   }catch(error){status.textContent="";toast(error.message);}
 }
+async function saveModuleToggle(section,id){
+  const toggle=$(id),status=$(`${section}-status`);
+  const requested=toggle.checked;
+  toggle.disabled=true;
+  if(status)status.textContent="Saving module state…";
+  let values={enabled:requested};
+  if(section==="welcome"){
+    values={enabled:requested,channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled")};
+  }else if(section==="logs"){
+    values={enabled:requested,channel_id:value("lg-channel_id")||null};
+  }
+  try{
+    await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
+      method:"PATCH",body:JSON.stringify({section,values})
+    });
+    if(status)status.textContent=requested?"Enabled":"Disabled";
+    toast(`${section==="automod"?"AutoMod":section==="tickets"?"Tickets":section==="welcome"?"Welcome":"Logging"} ${requested?"enabled":"disabled"}.`);
+  }catch(error){
+    toggle.checked=!requested;
+    if(status)status.textContent="Could not save";
+    toast(error.message);
+  }finally{toggle.disabled=false;}
+}
 function openTab(name){
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===name));
   document.querySelectorAll(".tab-panel").forEach(x=>x.classList.toggle("hidden",x.id!==`tab-${name}`));
 }
 document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>openTab(button.dataset.tab)));
+$("am-enabled").addEventListener("change",()=>saveModuleToggle("automod","am-enabled"));
+$("tk-enabled").addEventListener("change",()=>saveModuleToggle("tickets","tk-enabled"));
+$("wl-enabled").addEventListener("change",()=>saveModuleToggle("welcome","wl-enabled"));
+$("lg-enabled").addEventListener("change",()=>saveModuleToggle("logs","lg-enabled"));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openTab(button.dataset.go)));
 document.querySelectorAll(".save").forEach(button=>button.addEventListener("click",()=>save(button.dataset.save)));
 $("module-server_management").addEventListener("change",async()=>{

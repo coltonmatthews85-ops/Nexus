@@ -198,39 +198,75 @@ def _same_origin(request: Request) -> bool:
     return origin.rstrip("/") == str(request.base_url).rstrip("/")
 
 
+# Discord OAuth guild data is requested once by the server picker and again
+# immediately by the selected-server settings route. Cache the permission
+# snapshot briefly so that normal navigation does not issue duplicate API calls.
+_guild_list_cache: dict[str, tuple[float, list[dict]]] = {}
+_GUILD_LIST_CACHE_SECONDS = 20
+
+
 async def _discord_api(path: str, access_token: str, params: dict | None = None):
-    async with aiohttp.ClientSession() as session:
-        async with session.get(
-            f"https://discord.com/api/v10{path}",
-            params=params,
-            headers={"Authorization": f"Bearer {access_token}"},
-            timeout=aiohttp.ClientTimeout(total=15),
-        ) as response:
-            payload = await response.json(content_type=None)
-            return response.status, payload
+    # Discord may briefly rate-limit the OAuth guild endpoint. Retry only 429s,
+    # honoring retry_after, and never log or expose the bearer token.
+    for attempt in range(3):
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                f"https://discord.com/api/v10{path}",
+                params=params,
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as response:
+                payload = await response.json(content_type=None)
+                if response.status != 429 or attempt == 2:
+                    return response.status, payload
+                retry_after = payload.get("retry_after", 1) if isinstance(payload, dict) else 1
+                try:
+                    delay = min(max(float(retry_after), 0.25), 5.0)
+                except (TypeError, ValueError):
+                    delay = 1.0
+        await asyncio.sleep(delay)
 
 
 async def _managed_guilds(session_data: dict) -> list[dict]:
-    # Discord returns at most 200 guilds per request. Follow the snowflake
-    # cursor so users with larger server lists do not silently lose entries.
-    guilds = []
-    before = None
-    while True:
-        params = {"limit": 200}
-        if before:
-            params["before"] = before
-        status, page = await _discord_api(
-            "/users/@me/guilds", session_data["access_token"], params=params
-        )
-        if status != 200 or not isinstance(page, list):
-            raise RuntimeError("Discord could not return your complete server list. Please sign in again.")
-        if not page:
-            break
-        guilds.extend(page)
-        next_before = str(page[-1].get("id", ""))
-        if len(page) < 200 or not next_before or next_before == before:
-            break
-        before = next_before
+    user_id = str(session_data.get("user", {}).get("id", ""))
+    cached = _guild_list_cache.get(user_id)
+    if cached and cached[0] > time.monotonic():
+        guilds = copy.deepcopy(cached[1])
+    else:
+        # Discord returns at most 200 guilds per request. Follow the snowflake
+        # cursor so users with larger server lists do not silently lose entries.
+        guilds = []
+        before = None
+        while True:
+            params = {"limit": 200}
+            if before:
+                params["before"] = before
+            status, page = await _discord_api(
+                "/users/@me/guilds", session_data["access_token"], params=params
+            )
+            if status != 200 or not isinstance(page, list):
+                detail = page.get("message", "unexpected response") if isinstance(page, dict) else "unexpected response"
+                log.warning(
+                    "Discord OAuth guild lookup failed: user_id=%s status=%s detail=%s",
+                    user_id or "unknown", status, str(detail)[:160],
+                )
+                if status == 401:
+                    raise RuntimeError("Your Discord sign-in has expired. Please sign out and sign in again.")
+                if status == 429:
+                    raise RuntimeError("Discord is rate-limiting the server list. Please retry in a few seconds.")
+                raise RuntimeError(f"Discord server-list lookup failed (HTTP {status}). Please retry.")
+            if not page:
+                break
+            guilds.extend(page)
+            next_before = str(page[-1].get("id", ""))
+            if len(page) < 200 or not next_before or next_before == before:
+                break
+            before = next_before
+        if user_id:
+            _guild_list_cache[user_id] = (
+                time.monotonic() + _GUILD_LIST_CACHE_SECONDS,
+                copy.deepcopy(guilds),
+            )
 
     manageable = []
     for guild in guilds:
@@ -244,15 +280,13 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
                 manageable.append(guild)
 
     manageable = [guild for guild in manageable if client.get_guild(int(guild["id"])) is not None]
-    checks = [True] * len(manageable)
     return [
         {
             "id": str(guild["id"]),
             "name": guild.get("name", "Unknown server"),
             "icon": guild.get("icon"),
         }
-        for guild, installed in zip(manageable, checks)
-        if installed
+        for guild in manageable
     ]
 
 

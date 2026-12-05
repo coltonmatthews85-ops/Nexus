@@ -1226,6 +1226,92 @@ async def warnings(interaction: discord.Interaction, member: discord.Member | No
     lines = [f"**#{i}.** {w['reason']} *(by <@{w['mod_id']}>)*" for i, w in enumerate(warns, start=1)]
     await interaction.response.send_message(embed=discord.Embed(title=f'⚠️ Warnings for {target.display_name} ({len(warns)}/5)', description='\n'.join(lines), color=discord.Color.gold()))
 
+@moderation_group.command(name='ban', description='Ban a member from this server.')
+@app_commands.checks.has_permissions(ban_members=True)
+async def moderation_ban(interaction: discord.Interaction, member: discord.Member, reason: str='No reason provided', delete_days: app_commands.Range[int, 0, 7]=0):
+    if member.bot or member.id == interaction.guild.owner_id or member.top_role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id:
+        return await interaction.response.send_message('You cannot ban that member because of their account or role hierarchy.', ephemeral=True)
+    if member.top_role >= interaction.guild.me.top_role:
+        return await interaction.response.send_message('I cannot ban that member. Move the NEXUS role above their highest role.', ephemeral=True)
+    await member.ban(reason=f'{interaction.user}: {reason}', delete_message_seconds=int(delete_days)*86400)
+    await interaction.response.send_message(f'🔨 Banned **{discord.utils.escape_markdown(member)}**. Reason: {discord.utils.escape_markdown(reason)}')
+    await send_mod_log(interaction.guild, 'Member Banned', f'**Target:** {member} ({member.id})\n**Moderator:** {interaction.user.mention}', discord.Color.red(), [('Reason', reason, False)])
+
+@moderation_group.command(name='unban', description='Unban a user by their Discord account.')
+@app_commands.checks.has_permissions(ban_members=True)
+async def moderation_unban(interaction: discord.Interaction, user: discord.User, reason: str='No reason provided'):
+    try:
+        await interaction.guild.unban(user, reason=f'{interaction.user}: {reason}')
+    except discord.NotFound:
+        return await interaction.response.send_message('That user is not currently banned.', ephemeral=True)
+    await interaction.response.send_message(f'🔓 Unbanned **{discord.utils.escape_markdown(str(user))}**.')
+    await send_mod_log(interaction.guild, 'Member Unbanned', f'**Target:** {user} ({user.id})\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
+
+@moderation_group.command(name='kick', description='Remove a member from this server.')
+@app_commands.checks.has_permissions(kick_members=True)
+async def moderation_kick(interaction: discord.Interaction, member: discord.Member, reason: str='No reason provided'):
+    if member.bot or member.id == interaction.guild.owner_id or member.top_role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id:
+        return await interaction.response.send_message('You cannot kick that member because of their account or role hierarchy.', ephemeral=True)
+    if member.top_role >= interaction.guild.me.top_role:
+        return await interaction.response.send_message('I cannot kick that member. Move the NEXUS role above their highest role.', ephemeral=True)
+    await member.kick(reason=f'{interaction.user}: {reason}')
+    await interaction.response.send_message(f'👢 Kicked **{discord.utils.escape_markdown(str(member))}**. Reason: {discord.utils.escape_markdown(reason)}')
+    await send_mod_log(interaction.guild, 'Member Kicked', f'**Target:** {member} ({member.id})\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.orange())
+
+@moderation_group.command(name='mute', description='Timeout a member for a chosen duration.')
+@app_commands.checks.has_permissions(moderate_members=True)
+async def moderation_mute(interaction: discord.Interaction, member: discord.Member, duration: str='10m', reason: str='No reason provided'):
+    delta = parse_duration(duration)
+    if not delta or delta <= datetime.timedelta(0) or delta > datetime.timedelta(days=28):
+        return await interaction.response.send_message('Use a duration like 30s, 10m, 2h, or 3d (maximum 28 days).', ephemeral=True)
+    if member.bot or member.id == interaction.guild.owner_id or member.top_role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id:
+        return await interaction.response.send_message('You cannot timeout that member because of their account or role hierarchy.', ephemeral=True)
+    if member.top_role >= interaction.guild.me.top_role:
+        return await interaction.response.send_message('I cannot timeout that member. Move the NEXUS role above their highest role.', ephemeral=True)
+    await member.timeout(delta, reason=f'{interaction.user}: {reason}')
+    await interaction.response.send_message(f'🔇 Timed out {member.mention} for **{duration}**. Reason: {discord.utils.escape_markdown(reason)}')
+    await send_mod_log(interaction.guild, 'Member Timed Out', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**Duration:** {duration}\n**Reason:** {reason}', discord.Color.orange())
+
+@moderation_group.command(name='unmute', description='Remove a member timeout.')
+@app_commands.checks.has_permissions(moderate_members=True)
+async def moderation_unmute(interaction: discord.Interaction, member: discord.Member, reason: str='No reason provided'):
+    if member.is_timed_out():
+        await member.timeout(None, reason=f'{interaction.user}: {reason}')
+    await interaction.response.send_message(f'🔊 Removed timeout from {member.mention}.')
+    await send_mod_log(interaction.guild, 'Timeout Removed', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
+
+@moderation_group.command(name='purge', description='Bulk-delete recent messages in this channel.')
+@app_commands.checks.has_permissions(manage_messages=True)
+async def moderation_purge(interaction: discord.Interaction, amount: app_commands.Range[int, 1, 100]):
+    if not isinstance(interaction.channel, discord.TextChannel):
+        return await interaction.response.send_message('Use this in a regular text channel.', ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    try:
+        deleted = await interaction.channel.purge(limit=int(amount), bulk=True, reason=f'Purge by {interaction.user}')
+    except discord.Forbidden:
+        return await interaction.followup.send('I need Manage Messages permission in this channel.', ephemeral=True)
+    await interaction.followup.send(f'🧹 Deleted **{len(deleted)}** recent messages.', ephemeral=True)
+    await send_mod_log(interaction.guild, 'Messages Purged', f'**Moderator:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}\n**Deleted:** {len(deleted)}')
+
+@moderation_group.command(name='slowmode', description='Set or clear a channel slowmode.')
+@app_commands.checks.has_permissions(manage_channels=True)
+async def moderation_slowmode(interaction: discord.Interaction, seconds: app_commands.Range[int, 0, 21600], channel: discord.TextChannel | None=None):
+    target = channel or interaction.channel
+    if not isinstance(target, discord.TextChannel):
+        return await interaction.response.send_message('Choose a regular text channel.', ephemeral=True)
+    await target.edit(slowmode_delay=int(seconds), reason=f'Slowmode changed by {interaction.user}')
+    await interaction.response.send_message(f'🐢 Slowmode for {target.mention} set to **{seconds} seconds**.')
+    await send_mod_log(interaction.guild, 'Slowmode Updated', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Delay:** {seconds}s')
+
+@moderation_group.command(name='clear_warnings', description='Clear a member warning history.')
+@app_commands.checks.has_permissions(moderate_members=True)
+async def moderation_clear_warnings(interaction: discord.Interaction, member: discord.Member):
+    cfg = gcfg(interaction.guild.id)
+    removed = len(cfg.setdefault('warnings', {}).pop(str(member.id), []))
+    save_config(config)
+    await interaction.response.send_message(f'Cleared **{removed}** warning(s) for {member.mention}.', ephemeral=True)
+    await send_mod_log(interaction.guild, 'Warnings Cleared', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**Removed:** {removed}')
+
 class AutoModNumberModal(discord.ui.Modal):
 
     def __init__(self, view, key: str, label: str, minimum: int, maximum: int):
@@ -1286,7 +1372,7 @@ class AutoModSettingSelect(discord.ui.Select):
             labels = {'spam_message_limit': 'Messages before spam trigger', 'spam_window_seconds': 'Spam time window (seconds)', 'repeat_limit': 'Repeated messages before trigger', 'repeat_window_seconds': 'Repeat time window (seconds)', 'max_mentions': 'Maximum mentions per message', 'caps_percent': 'Uppercase percentage', 'caps_min_letters': 'Minimum letters for caps check', 'emoji_limit': 'Maximum emoji per message', 'warning_threshold': 'Strikes before timeout', 'timeout_minutes': 'Timeout duration (minutes)'}
             return await interaction.response.send_modal(AutoModNumberModal(self.dashboard, key, labels.get(key, key), *bounds))
         if key == '__exempt_help':
-            return await interaction.response.send_message('Use `/automod_exempt` to add or remove an exempt role, channel, or member. Exemptions bypass AutoMod checks but do not bypass Cursed Silence.', ephemeral=True)
+            return await interaction.response.send_message('Use `/automod exempt` to manage exempt roles, channels, and members. Exemptions bypass AutoMod checks but do not bypass Cursed Silence.', ephemeral=True)
 
 class AutoModDashboardView(discord.ui.View):
     boolean_keys = {'invite_links', 'all_links', 'spam', 'mention_spam', 'excessive_caps', 'emoji_spam', 'blacklist_enabled', 'enabled', 'notify_user', 'log_actions'}
@@ -1370,7 +1456,7 @@ class AutoModDashboardView(discord.ui.View):
             elif key.startswith('action_'):
                 val = 'CURRENT' if settings.get('action', 'delete_warn') == self.action_choices[key] else '—'
             else:
-                val = 'Use `/automod_exempt`'
+                val = 'Use `/automod exempt`'
             embed.add_field(name=label, value=f'`{val}`', inline=True)
         embed.set_footer(text=f'Page {self.page + 1} · Settings save immediately · Changes apply server-wide')
         return embed
@@ -2685,11 +2771,26 @@ async def autorole_list(interaction: discord.Interaction):
     roles = [r for r in roles if r]
     await interaction.response.send_message('**Automatic new-member roles:**\n' + ('\n'.join((r.mention for r in roles)) or 'None configured'), ephemeral=True)
 roles_group.add_command(autorole_group)
+
+logging_group = app_commands.Group(name='logging', description='Configure NEXUS moderation and server logs.', guild_only=True)
+@logging_group.command(name='setup', description='Choose or create the server moderation log channel.')
+@admin_or_owner_check()
+async def logging_setup(interaction: discord.Interaction, channel: discord.TextChannel | None=None):
+    await interaction.response.defer(ephemeral=True)
+    if channel is None:
+        channel = discord.utils.get(interaction.guild.text_channels, name='mod-logs')
+    if channel is None:
+        channel = await interaction.guild.create_text_channel('mod-logs', reason='NEXUS logging setup')
+        track_created_channel(interaction.guild.id, channel.id)
+    gcfg(interaction.guild.id)['log_channel'] = channel.id
+    save_config(config)
+    await interaction.followup.send(f'📋 Moderation logs will be sent to {channel.mention}.', ephemeral=True)
+
 # Register the grouped module roots only after their child commands have
 # been attached. Keeping the roots together also makes the per-guild command
 # snapshot deterministic.
 for _group in (tickets_group, roles_group, moderation_group, automod_group,
-               events_group, voice_group, security_group, welcome_group):
+               events_group, voice_group, security_group, welcome_group, logging_group):
     bot.tree.add_command(_group)
 
 # Snapshot the module's complete command tree after every command and group
@@ -2881,9 +2982,12 @@ async def api_update_modules(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    if not isinstance(payload, dict) or set(payload) != {'server_management'}:
-        raise web.HTTPBadRequest(text='Expected the server_management module setting')
+    if not isinstance(payload, dict) or set(payload) - {'server_management', 'auto_create_resources'} or 'server_management' not in payload:
+        raise web.HTTPBadRequest(text='Expected server_management and optional auto_create_resources settings')
     enabled = payload.get('server_management')
+    auto_create = payload.get('auto_create_resources', False)
+    if not isinstance(auto_create, bool):
+        raise web.HTTPBadRequest(text='auto_create_resources must be true or false')
     if not isinstance(enabled, bool):
         raise web.HTTPBadRequest(text='server_management must be true or false')
     modules = cfg.setdefault('enabled_modules', {})
@@ -2891,6 +2995,50 @@ async def api_update_modules(request: web.Request):
     if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A SERVER MANAGEMENT command update is already in progress.')
     modules['server_management'] = enabled
+    created = []
+    if enabled and auto_create:
+        # Create only missing baseline resources; existing channels are reused.
+        async def ensure_text(name, *, private=False):
+            found = discord.utils.get(guild.text_channels, name=name)
+            if found:
+                return found
+            overwrites = {guild.default_role: discord.PermissionOverwrite(view_channel=False)} if private else None
+            channel = await guild.create_text_channel(name, overwrites=overwrites, reason='NEXUS website auto-create')
+            track_created_channel(guild.id, channel.id)
+            created.append(channel.name)
+            return channel
+        async def ensure_category(name):
+            found = discord.utils.get(guild.categories, name=name)
+            if found:
+                return found
+            category = await guild.create_category(name, reason='NEXUS website auto-create')
+            created.append(category.name)
+            return category
+        try:
+            logs = await ensure_text('mod-logs', private=True)
+            welcome = await ensure_text('welcome')
+            support_category = await ensure_category('NEXUS SUPPORT')
+            ticket_panel = discord.utils.get(guild.text_channels, name='tickets')
+            if not ticket_panel:
+                ticket_panel = await guild.create_text_channel('tickets', category=support_category, reason='NEXUS website auto-create')
+                track_created_channel(guild.id, ticket_panel.id)
+                created.append(ticket_panel.name)
+            transcript = await ensure_text('ticket-logs', private=True)
+            voice_hub = discord.utils.get(guild.voice_channels, name='➕ Create Voice')
+            if not voice_hub:
+                voice_hub = await guild.create_voice_channel('➕ Create Voice', reason='NEXUS website auto-create')
+                track_created_channel(guild.id, voice_hub.id)
+                created.append(voice_hub.name)
+            cfg['log_channel'] = logs.id
+            cfg.setdefault('welcome', {})['welcome_channel'] = welcome.id
+            ticket_cfg = cfg.setdefault('ticket_config', {})
+            ticket_cfg.update({'panel_channel_id': ticket_panel.id, 'category_id': support_category.id, 'transcript_channel_id': transcript.id})
+            cfg['tempvoice_hub_id'] = voice_hub.id
+            save_config(config)
+        except (discord.Forbidden, discord.HTTPException) as exc:
+            modules['server_management'] = previous
+            save_config(config)
+            raise web.HTTPForbidden(text=f'Auto-create could not finish. Check Manage Channels and retry: {type(exc).__name__}')
     _module_sync_status[guild.id] = {
         'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None
     }
@@ -2900,7 +3048,7 @@ async def api_update_modules(request: web.Request):
     _module_sync_tasks[guild.id] = task
     return web.json_response({
         'ok': True, 'modules': copy.deepcopy(modules),
-        'sync_pending': True, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
+        'sync_pending': True, 'created_resources': created, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
     })
 
 

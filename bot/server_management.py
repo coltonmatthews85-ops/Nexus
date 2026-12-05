@@ -2087,15 +2087,77 @@ events_group = app_commands.Group(name='events', description='Create and review 
     channel='Where the event announcement should be posted. Defaults to this channel.'
 )
 async def schedule_event(interaction: discord.Interaction, title: str, in_time: str, description: str='Join us!', channel: discord.TextChannel | None=None):
-    delta = parse_duration(in_time)
-    if not delta:
-        await send_module_interaction(interaction, 'Use a valid countdown like `30m`, `2h`, or `1d`.', ephemeral=True)
-        return
+    title = str(title or '').strip()
+    description = str(description or '').strip() or 'Join us!'
+    delta = parse_duration(str(in_time or ''))
+    if not title or len(title) > 80:
+        return await send_module_interaction(interaction, 'Give the event a title between 1 and 80 characters.', ephemeral=True)
+    if len(description) > 300:
+        return await send_module_interaction(interaction, 'Event details must be 300 characters or fewer.', ephemeral=True)
+    if not delta or delta < datetime.timedelta(minutes=1) or delta > datetime.timedelta(days=365):
+        return await send_module_interaction(
+            interaction,
+            'Choose a start time from 1 minute to 365 days from now. Examples: `30m`, `2h`, or `1d`.',
+            ephemeral=True
+        )
     target_ch = channel or interaction.channel
+    if not isinstance(target_ch, (discord.TextChannel, discord.Thread)) or target_ch.guild.id != interaction.guild.id:
+        return await send_module_interaction(interaction, 'Choose a text channel in this server for the event announcement.', ephemeral=True)
     start_ts = int((datetime.datetime.now(datetime.timezone.utc) + delta).timestamp())
-    gcfg(interaction.guild.id).setdefault('scheduled_events', []).append({'guild_id': interaction.guild.id, 'channel_id': target_ch.id, 'host_id': interaction.user.id, 'title': title[:80], 'description': description[:300], 'timestamp': start_ts})
-    save_config(config)
-    await send_module_interaction(interaction, embed=discord.Embed(title=f'📅 Event Scheduled: {title}', description=f'{description}\n\n**Starts:** <t:{start_ts}:F> (<t:{start_ts}:R>)\n**Channel:** {target_ch.mention}', color=discord.Color.gold()))
+    embed = discord.Embed(
+        title=f'📅 {title}',
+        description=f'{description}\n\n**Starts:** <t:{start_ts}:F> (<t:{start_ts}:R>)',
+        color=discord.Color.gold()
+    )
+    embed.add_field(name='Organized by', value=interaction.user.mention, inline=True)
+    embed.add_field(name='Starts in', value=str(in_time).strip(), inline=True)
+    sent = None
+    try:
+        sent = await send_module_message(target_ch, embed=embed)
+    except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+        # Preserve the event announcement when webhook branding is unavailable.
+        try:
+            sent = await target_ch.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            print(
+                f'Scheduled event used the bot identity fallback: guild={interaction.guild.id} '
+                f'channel={target_ch.id} reason={type(exc).__name__}: {exc}',
+                flush=True
+            )
+        except (discord.Forbidden, discord.HTTPException) as send_exc:
+            return await send_module_interaction(
+                interaction,
+                f'I could not post the event in {target_ch.mention}. Check that NEXUS can view the channel and send messages. ({type(send_exc).__name__})',
+                ephemeral=True
+            )
+    event = {
+        'guild_id': interaction.guild.id,
+        'channel_id': target_ch.id,
+        'message_id': sent.id,
+        'host_id': interaction.user.id,
+        'title': title,
+        'description': description,
+        'timestamp': start_ts,
+    }
+    events = gcfg(interaction.guild.id).setdefault('scheduled_events', [])
+    events.append(event)
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            events.remove(event)
+            save_config(config)
+            try:
+                await sent.delete()
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                pass
+            print(f'Scheduled event persistence failed: guild={interaction.guild.id} error={type(exc).__name__}: {exc}', flush=True)
+            return await send_module_interaction(interaction, 'The announcement was posted, but NEXUS could not save the event. It has been removed where possible. Please try again.', ephemeral=True)
+    await send_module_interaction(
+        interaction,
+        f'Your event **{discord.utils.escape_markdown(title)}** is scheduled and posted in {target_ch.mention}. It starts <t:{start_ts}:R>.',
+        ephemeral=True
+    )
 
 @events_group.command(name='cancel', description='Cancel an upcoming scheduled server event.')
 @app_commands.checks.has_permissions(manage_events=True)

@@ -298,17 +298,19 @@ async function refreshActivity(){
     $("activity-success").textContent=data.success;
     $("activity-errors").textContent=data.server_errors;
     $("activity-limited").textContent=data.rate_limited;
+    $("activity-active").textContent=data.active+"/"+data.queue_limit;
+    $("activity-waiting").textContent=data.waiting;
     if(data.rate_limited>0)state.textContent="Rate limits have been observed";
     else if(data.server_errors>0)state.textContent="Some module API requests failed";
     else state.textContent="No module API errors recorded";
-    $("activity-detail").textContent="Scope: dashboard-to-module API · Last status: "+(data.last_status??"None")+" · "+(data.recent?.length||0)+" recent requests retained.";
+    $("activity-detail").textContent="Scope: dashboard-to-module API · Last status: "+(data.last_status??"None")+" · "+(data.recent?.length||0)+" recent requests retained · latest latency "+(data.latency_ms??0)+" ms.";
     rows.innerHTML="";
     if(!data.recent?.length){rows.innerHTML='<tr><td colspan="3">No requests recorded yet.</td></tr>';return;}
     for(const item of data.recent){
       const tr=document.createElement("tr"),request=document.createElement("td"),status=document.createElement("td"),timeCell=document.createElement("td");
       request.textContent=item.method+" "+item.route;
       status.textContent=String(item.status);status.className=item.status>=500||item.status===429?"activity-bad":item.status>=400?"activity-warn":"activity-good";
-      timeCell.textContent=new Date(item.at*1000).toLocaleTimeString();
+      timeCell.textContent=new Date(item.at*1000).toLocaleTimeString()+" · "+(item.latency_ms??"—")+" ms";
       tr.append(request,status,timeCell);rows.append(tr);
     }
   }catch(error){if(state)state.textContent="Could not load activity: "+error.message;}

@@ -20,6 +20,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
 
 intents = discord.Intents.none()
+intents.guilds = True  # Non-privileged intent; needed for normal guild command context.
 client = discord.Client(intents=intents)
 tree = app_commands.CommandTree(client)
 

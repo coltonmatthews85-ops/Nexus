@@ -809,10 +809,10 @@ class TicketControlView(discord.ui.View):
             else:
                 cfg.get('active_tickets', {}).pop(str(channel.id), None)
                 save_config(config)
-                await send_module_interaction(interaction, followup=True, '🔒 Transcript logged successfully. The closed ticket channel has been deleted.', ephemeral=True)
+                await send_module_interaction(interaction, followup=True, content='🔒 Transcript logged successfully. The closed ticket channel has been deleted.', ephemeral=True)
         else:
             await send_module_interaction(interaction, followup=True, 
-                'Ticket closed, but no transcript channel is configured or available. The channel was kept so the conversation is not lost. Set a transcript/log channel to enable automatic deletion.',
+                content='Ticket closed, but no transcript channel is configured or available. The channel was kept so the conversation is not lost. Set a transcript/log channel to enable automatic deletion.',
                 ephemeral=True
             )
 
@@ -2009,7 +2009,7 @@ async def afk(interaction: discord.Interaction, reason: str='AFK'):
             flush=True,
         )
         await send_module_interaction(interaction, followup=True, 
-            'Your AFK status was saved, but Mahoraga could not post the public notice. '
+            content='Your AFK status was saved, but Mahoraga could not post the public notice. '
             'Check the channel permissions and webhook permissions.',
             ephemeral=True,
         )
@@ -3507,7 +3507,7 @@ async def community_suggest(interaction: discord.Interaction, idea: str):
             flush=True
         )
         await send_module_interaction(interaction, followup=True, 
-            'I could not publish that suggestion. Check my View Channel, Send Messages, Embed Links, and Add Reactions permissions.',
+            content='I could not publish that suggestion. Check my View Channel, Send Messages, Embed Links, and Add Reactions permissions.',
             ephemeral=True
         )
         return
@@ -3557,7 +3557,7 @@ async def community_poll(interaction: discord.Interaction, question: str, option
             flush=True
         )
         await send_module_interaction(interaction, followup=True, 
-            'I could not publish the poll. Check my Send Messages, Embed Links, and Add Reactions permissions.',
+            content='I could not publish the poll. Check my Send Messages, Embed Links, and Add Reactions permissions.',
             ephemeral=True
         )
         return

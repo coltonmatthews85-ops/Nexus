@@ -10,3 +10,15 @@ services:
         sync: false
       - key: SITE_URL
         sync: false
+      - key: DISCORD_OAUTH_CLIENT_ID
+        sync: false
+      - key: DISCORD_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_OAUTH_REDIRECT_URI
+        sync: false
+      - key: SERVER_MANAGEMENT_API_URL
+        sync: false
+      - key: SERVER_MANAGEMENT_API_SECRET
+        sync: false
+      - key: SERVER_MANAGEMENT_CLIENT_ID
+        sync: false

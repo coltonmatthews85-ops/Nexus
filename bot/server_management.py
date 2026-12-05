@@ -3401,11 +3401,16 @@ async def api_update_tickets(request: web.Request):
             await asyncio.wrap_future(initial_cloud_save)
         except Exception as exc:
             raise web.HTTPBadGateway(text=f'Could not persist ticket state: {type(exc).__name__}')
-    # Publish, refresh, or disable the configured ticket panel.
+    # Refreshing the Discord panel is a side effect, not the settings save itself.
+    # Persist the requested settings first; a missing Manage Webhooks permission must
+    # not make the dashboard report that the settings were lost.
+    panel_warning = None
     panel_id = current.get('panel_channel_id')
     if panel_id:
         panel_channel = guild.get_channel(int(panel_id))
-        if isinstance(panel_channel, discord.TextChannel):
+        if not isinstance(panel_channel, discord.TextChannel):
+            panel_warning = 'Ticket settings were saved, but the selected panel channel is no longer available.'
+        else:
             message_id = current.get('panel_message_id')
             panel_message = None
             if message_id:
@@ -3413,35 +3418,45 @@ async def api_update_tickets(request: web.Request):
                     panel_message = await panel_channel.fetch_message(int(message_id))
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                     panel_message = None
-            if not current.get('enabled', True):
-                sent = await send_module_message(panel_channel, content='Ticket support is currently disabled.')
+            try:
+                if not current.get('enabled', True):
+                    sent = await send_module_message(panel_channel, content='Ticket support is currently disabled.')
+                else:
+                    panel_embed = discord.Embed(
+                        title=current.get('title', '🎫 Support Tickets'),
+                        description=current.get('description', 'Choose a support category to open a private ticket.'),
+                        color=discord.Color.blurple()
+                    )
+                    panel_view = TicketPanelView(current.get('topics', ['General Support']))
+                    sent = await send_module_message(panel_channel, embed=panel_embed, view=panel_view)
+                # Replace the previous panel only after the new message was posted.
                 if panel_message:
                     try:
                         await panel_message.delete()
                     except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                         pass
                 current['panel_message_id'] = sent.id
-            else:
-                panel_embed = discord.Embed(
-                    title=current.get('title', '🎫 Support Tickets'),
-                    description=current.get('description', 'Choose a support category to open a private ticket.'),
-                    color=discord.Color.blurple()
+            except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+                panel_warning = (
+                    'Ticket settings were saved, but NEXUS could not refresh the panel. '
+                    f'Check Send Messages, Embed Links, and Manage Webhooks in the panel channel '
+                    f'({type(exc).__name__}). Your existing panel was left in place.'
                 )
-                panel_view = TicketPanelView(current.get('topics', ['General Support']))
-                sent = await send_module_message(panel_channel, embed=panel_embed, view=panel_view)
-                if panel_message:
-                    try:
-                        await panel_message.delete()
-                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                        pass
-                current['panel_message_id'] = sent.id
+                print(
+                    f'Ticket panel refresh failed: guild={guild.id} channel={panel_channel.id} '
+                    f'error={type(exc).__name__}: {exc}',
+                    flush=True,
+                )
     cloud_save = save_config(config)
     if cloud_save is not None:
         try:
             await asyncio.wrap_future(cloud_save)
         except Exception as exc:
             raise web.HTTPBadGateway(text=f'Could not persist ticket settings: {type(exc).__name__}')
-    return web.json_response({'ok': True, 'tickets': current})
+    result = {'ok': True, 'tickets': current}
+    if panel_warning:
+        result['warning'] = panel_warning
+    return web.json_response(result)
 
 async def api_update_welcome(request: web.Request):
     guild, cfg = await _api_guild(request)

@@ -367,15 +367,20 @@ async function save(section){
     currentConfig={...(currentConfig||{})};
     if(["tickets","automod","welcome","logs","community","roles_settings","voice","security","general"].includes(section)){
       const guildAtSave=selectedGuild;
-      const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtSave)}/config`);
-      if(selectedGuild===guildAtSave){
-        currentConfig=refreshed;
-        refreshResourceDropdowns(refreshed);
-        renderSetupChecklist(refreshed);
-        $("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
-        $("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
-        $("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
-        $("overview-logs").textContent=refreshed.logs?.channel_id?"Log channel configured":"Not configured";
+      try{
+        const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtSave)}/config`);
+        if(selectedGuild===guildAtSave){
+          currentConfig=refreshed;
+          refreshResourceDropdowns(refreshed);
+          renderSetupChecklist(refreshed);
+          $("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
+          $("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
+          $("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
+          $("overview-logs").textContent=refreshed.logs?.channel_id?"Log channel configured":"Not configured";
+        }
+      }catch(refreshError){
+        if(status)status.textContent="Saved successfully. The dashboard could not refresh its latest values; reload this page to verify.";
+        toast("Your changes were saved, but the dashboard could not refresh. "+refreshError.message);
       }
     }
   }catch(error){

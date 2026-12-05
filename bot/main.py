@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import secrets
+import json
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,9 +11,10 @@ from urllib.parse import urlencode
 import aiohttp
 import discord
 from discord import app_commands
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 import uvicorn
+from cryptography.fernet import Fernet, InvalidToken
 
 ROOT = Path(__file__).resolve().parent.parent
 WEBSITE = ROOT / "website"
@@ -22,13 +24,14 @@ SITE_URL = os.getenv("SITE_URL", "https://nexus-ddby.onrender.com").strip().rstr
 OAUTH_CLIENT_ID = os.getenv("DISCORD_OAUTH_CLIENT_ID", "").strip()
 OAUTH_CLIENT_SECRET = os.getenv("DISCORD_OAUTH_CLIENT_SECRET", "").strip()
 OAUTH_REDIRECT_URI = os.getenv("DISCORD_OAUTH_REDIRECT_URI", f"{SITE_URL}/auth/discord/callback").strip()
+SESSION_ENCRYPTION_KEY = os.getenv("NEXUS_SESSION_ENCRYPTION_KEY", "").strip()
+SESSION_MAX_AGE = 30 * 24 * 60 * 60
 MANAGEMENT_API_URL = os.getenv("SERVER_MANAGEMENT_API_URL", "").strip().rstrip("/")
 MANAGEMENT_API_SECRET = os.getenv("SERVER_MANAGEMENT_API_SECRET", "").strip()
 MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", "").strip()
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
-oauth_sessions: dict[str, dict] = {}
 oauth_states: dict[str, float] = {}
 
 intents = discord.Intents.none()
@@ -94,14 +97,67 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="NEXUS", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
-def _session(request: Request) -> dict | None:
-    session_id = request.cookies.get("nexus_session", "")
-    session = oauth_sessions.get(session_id)
-    if not session or session.get("expires_at", 0) < time.time():
-        if session_id:
-            oauth_sessions.pop(session_id, None)
+def _session_cipher():
+    if not SESSION_ENCRYPTION_KEY:
         return None
-    return session
+    try:
+        return Fernet(SESSION_ENCRYPTION_KEY.encode("ascii"))
+    except (ValueError, TypeError, UnicodeEncodeError):
+        log.error("NEXUS_SESSION_ENCRYPTION_KEY is not a valid Fernet key.")
+        return None
+
+
+def _seal_session(session_data: dict) -> str:
+    cipher = _session_cipher()
+    if cipher is None:
+        raise RuntimeError("Persistent sign-in is not configured. Set NEXUS_SESSION_ENCRYPTION_KEY.")
+    return cipher.encrypt(json.dumps(session_data, separators=(",", ":")).encode("utf-8")).decode("ascii")
+
+
+async def _session(request: Request, response: Response) -> dict | None:
+    token = request.cookies.get("nexus_session", "")
+    cipher = _session_cipher()
+    if not token or cipher is None:
+        return None
+    try:
+        session_data = json.loads(cipher.decrypt(token.encode("ascii"), ttl=SESSION_MAX_AGE).decode("utf-8"))
+    except (InvalidToken, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
+        response.delete_cookie("nexus_session", path="/")
+        return None
+    if not isinstance(session_data, dict) or not session_data.get("refresh_token"):
+        response.delete_cookie("nexus_session", path="/")
+        return None
+    if float(session_data.get("expires_at", 0)) <= time.time() + 60:
+        try:
+            async with aiohttp.ClientSession() as client_session:
+                async with client_session.post(
+                    "https://discord.com/api/v10/oauth2/token",
+                    data={
+                        "client_id": OAUTH_CLIENT_ID,
+                        "client_secret": OAUTH_CLIENT_SECRET,
+                        "grant_type": "refresh_token",
+                        "refresh_token": session_data["refresh_token"],
+                    },
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                    timeout=aiohttp.ClientTimeout(total=15),
+                ) as refresh_response:
+                    refreshed = await refresh_response.json(content_type=None)
+                    if refresh_response.status != 200:
+                        log.warning("Discord refresh token was rejected (HTTP %s).", refresh_response.status)
+                        response.delete_cookie("nexus_session", path="/")
+                        return None
+            session_data["access_token"] = refreshed["access_token"]
+            session_data["refresh_token"] = refreshed.get("refresh_token", session_data["refresh_token"])
+            session_data["expires_at"] = time.time() + int(refreshed.get("expires_in", 3600))
+            response.set_cookie(
+                "nexus_session", _seal_session(session_data), httponly=True, secure=True,
+                samesite="lax", max_age=SESSION_MAX_AGE, path="/"
+            )
+        except Exception:
+            log.exception("Could not refresh the remembered Discord session.")
+            response.delete_cookie("nexus_session", path="/")
+            return None
+    return session_data
 
 
 def _same_origin(request: Request) -> bool:
@@ -230,8 +286,8 @@ async def health():
 
 @app.get("/auth/discord/login", include_in_schema=False)
 async def discord_login():
-    if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET:
-        return JSONResponse({"detail": "Discord sign-in is not configured yet. Add the OAuth client ID and secret to the NEXUS service environment."}, status_code=503)
+    if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET or _session_cipher() is None:
+        return JSONResponse({"detail": "Discord sign-in is not fully configured. Check the OAuth credentials and NEXUS_SESSION_ENCRYPTION_KEY in the NEXUS service environment."}, status_code=503)
     state = secrets.token_urlsafe(32)
     oauth_states[state] = time.time() + 600
     url = "https://discord.com/oauth2/authorize?" + urlencode({
@@ -240,7 +296,7 @@ async def discord_login():
         "response_type": "code",
         "scope": "identify guilds",
         "state": state,
-        "prompt": "consent",
+        "prompt": "none",
     })
     response = RedirectResponse(url, status_code=302)
     response.set_cookie("nexus_oauth_state", state, httponly=True, secure=True, samesite="lax", max_age=600)
@@ -282,15 +338,20 @@ async def discord_callback(request: Request):
                 user = await response.json(content_type=None)
             if response.status != 200:
                 return JSONResponse({"detail": "Could not read your Discord profile."}, status_code=502)
-        session_id = secrets.token_urlsafe(32)
-        oauth_sessions[session_id] = {
+        if not token_data.get("refresh_token"):
+            return JSONResponse({"detail": "Discord did not provide a refresh token. Please check the OAuth configuration and try again."}, status_code=502)
+        session_data = {
             "access_token": access_token,
+            "refresh_token": token_data["refresh_token"],
             "user": user,
-            "expires_at": time.time() + min(int(token_data.get("expires_in", 3600)), 3600),
+            "expires_at": time.time() + int(token_data.get("expires_in", 3600)),
         }
         response = RedirectResponse("/server-management", status_code=303)
-        response.delete_cookie("nexus_oauth_state")
-        response.set_cookie("nexus_session", session_id, httponly=True, secure=True, samesite="lax", max_age=3600)
+        response.delete_cookie("nexus_oauth_state", path="/")
+        response.set_cookie(
+            "nexus_session", _seal_session(session_data), httponly=True, secure=True,
+            samesite="lax", max_age=SESSION_MAX_AGE, path="/"
+        )
         return response
     except Exception:
         log.exception("Discord OAuth callback failed")
@@ -301,16 +362,14 @@ async def discord_callback(request: Request):
 async def discord_logout(request: Request):
     if not _same_origin(request):
         return JSONResponse({"detail": "Request origin could not be verified."}, status_code=403)
-    session_id = request.cookies.get("nexus_session", "")
-    oauth_sessions.pop(session_id, None)
     response = JSONResponse({"ok": True})
-    response.delete_cookie("nexus_session")
+    response.delete_cookie("nexus_session", path="/")
     return response
 
 
 @app.get("/api/dashboard/me", include_in_schema=False)
-async def dashboard_me(request: Request):
-    session_data = _session(request)
+async def dashboard_me(request: Request, response: Response):
+    session_data = await _session(request, response)
     if not session_data:
         return JSONResponse({"detail": "Sign in required."}, status_code=401)
     user = session_data["user"]
@@ -320,8 +379,8 @@ async def dashboard_me(request: Request):
 
 
 @app.get("/api/dashboard/guilds", include_in_schema=False)
-async def dashboard_guilds(request: Request):
-    session_data = _session(request)
+async def dashboard_guilds(request: Request, response: Response):
+    session_data = await _session(request, response)
     if not session_data:
         return JSONResponse({"detail": "Sign in required."}, status_code=401)
     try:
@@ -331,8 +390,8 @@ async def dashboard_guilds(request: Request):
 
 
 @app.get("/api/dashboard/guilds/{guild_id}/config", include_in_schema=False)
-async def dashboard_guild_config(request: Request, guild_id: str):
-    session_data = _session(request)
+async def dashboard_guild_config(request: Request, guild_id: str, response: Response):
+    session_data = await _session(request, response)
     if not session_data:
         return JSONResponse({"detail": "Sign in required."}, status_code=401)
     try:
@@ -348,8 +407,8 @@ async def dashboard_guild_config(request: Request, guild_id: str):
 
 
 @app.patch("/api/dashboard/guilds/{guild_id}/config", include_in_schema=False)
-async def dashboard_update_guild_config(request: Request, guild_id: str):
-    session_data = _session(request)
+async def dashboard_update_guild_config(request: Request, guild_id: str, response: Response):
+    session_data = await _session(request, response)
     if not session_data:
         return JSONResponse({"detail": "Sign in required."}, status_code=401)
     if not _same_origin(request):

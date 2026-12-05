@@ -3722,7 +3722,7 @@ class _GroupActionModal(discord.ui.Modal):
                         if choice is None:
                             allowed = ', '.join(choice.name for choice in parameter.choices)
                             raise ValueError(f'{parameter.name.replace("_", " ").title()}: choose one of {allowed}.')
-                        values[parameter.name] = choice
+                        values[parameter.name] = choice.value
                     else:
                         values[parameter.name] = raw
                 elif kind == discord.AppCommandOptionType.integer:

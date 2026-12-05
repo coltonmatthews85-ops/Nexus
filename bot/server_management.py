@@ -3674,7 +3674,8 @@ class _GroupActionSelect(discord.ui.Select):
     def __init__(self, group, page: int = 0):
         self.group = group
         self.page = page
-        # Setup belongs in the website dashboard; Discord panels expose actions only.\n        actions = [cmd for cmd in group.commands if cmd.name != 'setup']
+        # Setup belongs in the website dashboard; Discord panels expose actions only.
+        actions = [cmd for cmd in group.commands if cmd.name != 'setup']
         self.pages = max(1, math.ceil(len(actions) / 25))
         subset = actions[page * 25:(page + 1) * 25]
         options = [

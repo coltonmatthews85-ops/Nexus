@@ -176,7 +176,8 @@ function populate(data){
   const serverName=data.guild?.name||"Your server";
   const identity=data.server_management_identity||{};
   if($("sm-display-name"))$("sm-display-name").value=identity.display_name||"Server Management";
-  if($("sm-avatar-url"))$("sm-avatar-url").value=identity.avatar_url||"";
+  if($("sm-avatar-url"))$("sm-avatar-url").value=(identity.avatar_url||"").startsWith("data:image/")?"":(identity.avatar_url||"");
+  if($("sm-identity-status")&&(identity.avatar_url||"").startsWith("data:image/"))$("sm-identity-status").textContent="An imported image is saved. Paste a new link to replace it.";
   $("sidebar-server-name").textContent=serverName;
   $("server-avatar").textContent=serverName.slice(0,1).toUpperCase();
   $("overview-server-title").textContent=serverName;
@@ -333,9 +334,9 @@ $("sm-save-identity").addEventListener("click",async()=>{
         avatar_url:value("sm-avatar-url").trim()||null
       }})
     });
-    status.textContent="Saved. New module messages will use this identity.";
+    status.textContent=result.server_management_identity?.avatar_url?.startsWith("data:image/")?"Image imported and saved. New module messages will use it.":"Identity saved. New module messages will use it.";
     currentConfig.server_management_identity=result.server_management_identity;
-    toast("SERVER MANAGEMENT identity saved.");
+    toast(result.server_management_identity?.avatar_url?.startsWith("data:image/")?"Webhook image imported and saved.":"SERVER MANAGEMENT identity saved.");
   }catch(error){status.textContent="Could not save";toast(error.message);}
   finally{button.disabled=false;}
 });

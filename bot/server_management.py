@@ -4002,6 +4002,9 @@ async def api_guild_config(request: web.Request):
             {'id': str(ch.id), 'name': ch.name, 'type': 'text'}
             for ch in guild.text_channels
         ] + [
+            {'id': str(ch.id), 'name': ch.name, 'type': 'voice'}
+            for ch in guild.voice_channels
+        ] + [
             {'id': str(ch.id), 'name': ch.name, 'type': 'category'}
             for ch in guild.categories
         ],
@@ -4013,6 +4016,7 @@ async def api_guild_config(request: web.Request):
         'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')},
         'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))},
         'general': {'allowed_bot_roles': list(cfg.get('allowed_bot_roles', [])), 'command_locks': copy.deepcopy(cfg.get('command_locks', {})), 'channel_locks': copy.deepcopy(cfg.get('channel_locks', {}))},
+        'roles_settings': {'auto_role_ids': list(cfg.get('auto_role_ids', []))},
  sum(1 for t in cfg.get('active_tickets', {}).values() if t.get('status', 'open') == 'open')
     })
 
@@ -4569,6 +4573,27 @@ async def api_update_security(request: web.Request):
     await _save_dashboard_config()
     return web.json_response({'ok': True, 'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))}})
 
+
+async def api_update_roles_settings(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    payload = await request.json()
+    if not isinstance(payload, dict) or set(payload) - {'auto_role_ids'}:
+        raise web.HTTPBadRequest(text='Choose valid role settings.')
+    raw_roles = payload.get('auto_role_ids', [])
+    if not isinstance(raw_roles, list) or len(raw_roles) > 20:
+        raise web.HTTPBadRequest(text='Choose up to 20 automatic roles.')
+    clean = []
+    for raw in raw_roles:
+        try: role_id = int(raw)
+        except (TypeError, ValueError): raise web.HTTPBadRequest(text='An automatic role selection is invalid.')
+        role = guild.get_role(role_id)
+        if not role or role.is_default() or role.managed or not role.is_assignable() or role.position >= guild.me.top_role.position:
+            raise web.HTTPBadRequest(text='Every automatic role must be assignable by NEXUS and below its role.')
+        clean.append(role_id)
+    cfg['auto_role_ids'] = list(dict.fromkeys(clean))
+    await _save_dashboard_config()
+    return web.json_response({'ok': True, 'roles_settings': {'auto_role_ids': cfg['auto_role_ids']}})
+
 async def start_internal_api():
     app = web.Application(client_max_size=1024 * 1024)
     app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
@@ -4584,6 +4609,7 @@ async def start_internal_api():
     app.router.add_put('/api/guilds/{guild_id}/community', api_update_community)
     app.router.add_put('/api/guilds/{guild_id}/voice', api_update_voice)
     app.router.add_put('/api/guilds/{guild_id}/security', api_update_security)
+    app.router.add_put('/api/guilds/{guild_id}/roles_settings', api_update_roles_settings)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.environ.get('SERVER_MANAGEMENT_INTERNAL_PORT', 10001))

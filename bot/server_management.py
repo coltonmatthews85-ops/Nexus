@@ -334,23 +334,29 @@ async def apply_module_identity(guild: discord.Guild) -> None:
 async def send_module_message(channel: discord.abc.Messageable, **kwargs):
     """Use a per-server webhook so public module messages can have their own name and avatar."""
     guild = getattr(channel, 'guild', None)
-    if guild is None or not isinstance(channel, discord.TextChannel):
-        raise RuntimeError('Branded module messages require a server text channel.')
+    thread = channel if isinstance(channel, discord.Thread) else None
+    target = channel.parent if thread else channel
+    if guild is None or not isinstance(target, discord.TextChannel):
+        raise RuntimeError('Branded module messages require a server text channel or thread.')
     identity = gcfg(guild.id).get('server_management_identity', {})
     username = str(identity.get('display_name') or 'Server Management').strip()[:80] or 'Server Management'
     avatar_url = identity.get('avatar_url')
-    key = (guild.id, channel.id)
+    key = (guild.id, target.id)
     webhook = _module_webhook_cache.get(key)
     if webhook is None:
-        hooks = await channel.webhooks()
+        hooks = await target.webhooks()
         webhook = discord.utils.get(hooks, name='Server Management')
         if webhook is None:
-            webhook = await channel.create_webhook(name='Server Management', reason='SERVER MANAGEMENT branded messages')
+            webhook = await target.create_webhook(name='Server Management', reason='SERVER MANAGEMENT branded messages')
         _module_webhook_cache[key] = webhook
     allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
+    delete_after = kwargs.pop('delete_after', None)
     try:
-        return await webhook.send(**kwargs, username=username, avatar_url=avatar_url,
-                                  wait=True, allowed_mentions=allowed_mentions)
+        sent = await webhook.send(**kwargs, username=username, avatar_url=avatar_url,
+                                  wait=True, allowed_mentions=allowed_mentions, thread=thread)
+        if delete_after:
+            asyncio.create_task(sent.delete(delay=float(delete_after)))
+        return sent
     except (discord.NotFound, discord.Forbidden):
         _module_webhook_cache.pop(key, None)
         raise

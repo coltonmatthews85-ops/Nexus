@@ -318,6 +318,43 @@ def setup_error_hint(error: Exception) -> str:
         return f'Discord API error {error.code} (HTTP {error.status}). Check bot permissions and try again.'
     return f'{type(error).__name__}: {str(error)[:180]}'
 
+
+_module_webhook_cache: dict[tuple[int, int], discord.Webhook] = {}
+
+async def apply_module_identity(guild: discord.Guild) -> None:
+    identity = gcfg(guild.id).get('server_management_identity', {})
+    name = str(identity.get('display_name') or 'Server Management').strip()[:80] or 'Server Management'
+    if guild.me is None or guild.me.nick == name:
+        return
+    try:
+        await guild.me.edit(nick=name, reason='Apply SERVER MANAGEMENT display identity')
+    except (discord.Forbidden, discord.HTTPException) as exc:
+        print(f'[MODULE IDENTITY] Nickname update failed in {guild.id}: {type(exc).__name__}: {exc}', flush=True)
+
+async def send_module_message(channel: discord.abc.Messageable, **kwargs):
+    """Use a per-server webhook so public module messages can have their own name and avatar."""
+    guild = getattr(channel, 'guild', None)
+    if guild is None or not isinstance(channel, discord.TextChannel):
+        raise RuntimeError('Branded module messages require a server text channel.')
+    identity = gcfg(guild.id).get('server_management_identity', {})
+    username = str(identity.get('display_name') or 'Server Management').strip()[:80] or 'Server Management'
+    avatar_url = identity.get('avatar_url')
+    key = (guild.id, channel.id)
+    webhook = _module_webhook_cache.get(key)
+    if webhook is None:
+        hooks = await channel.webhooks()
+        webhook = discord.utils.get(hooks, name='Server Management')
+        if webhook is None:
+            webhook = await channel.create_webhook(name='Server Management', reason='SERVER MANAGEMENT branded messages')
+        _module_webhook_cache[key] = webhook
+    allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
+    try:
+        return await webhook.send(**kwargs, username=username, avatar_url=avatar_url,
+                                  wait=True, allowed_mentions=allowed_mentions)
+    except (discord.NotFound, discord.Forbidden):
+        _module_webhook_cache.pop(key, None)
+        raise
+
 async def send_mod_log(guild: discord.Guild, title: str, description: str, color: discord.Color=discord.Color.orange(), *fields, **kwargs):
     """Send one consistently formatted moderation/audit entry to the configured log channel."""
     if not guild:
@@ -346,7 +383,7 @@ async def send_mod_log(guild: discord.Guild, title: str, description: str, color
         embed.set_footer(text=str(footer)[:2048])
     content = kwargs.get('content')
     try:
-        await log_ch.send(content=content, embed=embed, allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=False) if content else discord.AllowedMentions.none())
+        await send_module_message(log_ch, content=content, embed=embed, allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=False) if content else discord.AllowedMentions.none())
     except (discord.Forbidden, discord.HTTPException):
         pass
 
@@ -750,7 +787,7 @@ class TicketSetupWizardView(discord.ui.View):
         })
         embed = discord.Embed(title=self.title, description=self.description, color=discord.Color.blurple())
         embed.set_footer(text='Select a category below • Ticket transcripts are sent to the configured transcript channel.')
-        panel_message = await self.panel_channel.send(embed=embed, view=TicketPanelView(self.topics))
+        panel_message = await send_module_message(self.panel_channel, embed=embed, view=TicketPanelView(self.topics))
         t_cfg['panel_message_id'] = panel_message.id
         save_config(config)
         for item in self.children:
@@ -2170,9 +2207,9 @@ async def on_member_join(member: discord.Member):
         channel = member.guild.get_channel(w_cfg['welcome_channel'])
         embed, image_file = await build_welcome_payload(member, member.guild, w_cfg)
         if image_file:
-            await channel.send(content=member.mention, embed=embed, file=image_file)
+            await send_module_message(channel, content=member.mention, embed=embed, file=image_file)
         else:
-            await channel.send(content=member.mention, embed=embed)
+            await send_module_message(channel, content=member.mention, embed=embed)
 
 welcome_group = app_commands.Group(name='welcome', description='Configure welcome messages and welcome images.', guild_only=True)
 
@@ -2259,9 +2296,9 @@ async def welcome_command(interaction: discord.Interaction, action: str, welcome
         try:
             preview_embed, preview_file = await build_welcome_payload(interaction.user, interaction.guild, w_cfg)
             if preview_file:
-                await ch.send(content=interaction.user.mention, embed=preview_embed, file=preview_file)
+                await send_module_message(ch, content=interaction.user.mention, embed=preview_embed, file=preview_file)
             else:
-                await ch.send(content=interaction.user.mention, embed=preview_embed)
+                await send_module_message(ch, content=interaction.user.mention, embed=preview_embed)
         except discord.Forbidden:
             await interaction.response.send_message('I cannot send in the configured welcome channel. Check my channel permissions.', ephemeral=True)
             return
@@ -2683,6 +2720,15 @@ class UnifiedSetupWizard(discord.ui.View):
         return
 
 
+
+@bot.listen('on_ready')
+async def _apply_saved_server_management_identity():
+    for guild in list(bot.guilds):
+        await apply_module_identity(guild)
+
+@bot.listen('on_guild_join')
+async def _apply_new_server_management_identity(guild: discord.Guild):
+    await apply_module_identity(guild)
 
 @bot.listen('on_ready')
 async def _mahoraga_command_health_check():

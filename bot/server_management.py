@@ -144,6 +144,7 @@ def default_guild_config() -> dict:
         'active_tickets': {}, 'antinuke_log_id': None, 'tempvoice_hub_id': None,
         'tempvoice_owners': {}, 'blacklist_words': [], 'warnings': {},
         'afk_users': {}, 'scheduled_events': [], 'bot_created_channels': [],
+        'moderation_notes': {},
         'bot_created_roles': [],
         'community_config': {'suggestion_channel_id': None},
         'automod_settings': {
@@ -1482,6 +1483,30 @@ async def moderation_slowmode(interaction: discord.Interaction, seconds: app_com
     await target.edit(slowmode_delay=int(seconds), reason=f'Slowmode changed by {interaction.user}')
     await interaction.response.send_message(f'🐢 Slowmode for {target.mention} set to **{seconds} seconds**.')
     await send_mod_log(interaction.guild, 'Slowmode Updated', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Delay:** {seconds}s')
+
+@moderation_group.command(name='note', description='Add a private staff note to a member record.')
+@app_commands.checks.has_permissions(moderate_members=True)
+async def moderation_note(interaction: discord.Interaction, member: discord.Member, note: app_commands.Range[str, 3, 800]):
+    cfg = gcfg(interaction.guild.id)
+    records = cfg.setdefault('moderation_notes', {}).setdefault(str(member.id), [])
+    records.append({'note': note.strip(), 'mod_id': interaction.user.id, 'ts': int(time.time())})
+    del records[:-25]
+    save_config(config)
+    await interaction.response.send_message(f'📝 Saved a staff note for **{discord.utils.escape_markdown(member.display_name)}**. Notes are visible to moderators only.', ephemeral=True)
+    await send_mod_log(interaction.guild, 'Staff Note Added', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}', discord.Color.blurple())
+
+@moderation_group.command(name='history', description='View a member warning and staff-note history.')
+@app_commands.checks.has_permissions(moderate_members=True)
+async def moderation_history(interaction: discord.Interaction, member: discord.Member):
+    cfg = gcfg(interaction.guild.id)
+    warnings_list = cfg.setdefault('warnings', {}).get(str(member.id), [])
+    notes_list = cfg.setdefault('moderation_notes', {}).get(str(member.id), [])
+    embed = discord.Embed(title=f'Moderation history · {member}', color=discord.Color.blurple())
+    warning_text = '\\n'.join(f"• {discord.utils.escape_markdown(str(item.get('reason', 'No reason')))[:180]} — <t:{int(item.get('ts', 0))}:R>" for item in warnings_list[-10:]) or 'No active warnings.'
+    note_text = '\\n'.join(f"• {discord.utils.escape_markdown(str(item.get('note', '')))[:180]} — <@{item.get('mod_id', 0)}> · <t:{int(item.get('ts', 0))}:R>" for item in notes_list[-10:]) or 'No staff notes.'
+    embed.add_field(name=f'Warnings ({len(warnings_list)})', value=warning_text[:1024], inline=False)
+    embed.add_field(name=f'Staff notes ({len(notes_list)})', value=note_text[:1024], inline=False)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @moderation_group.command(name='clear_warnings', description='Clear a member warning history.')
 @app_commands.checks.has_permissions(moderate_members=True)

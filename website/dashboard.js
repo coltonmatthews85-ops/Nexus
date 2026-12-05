@@ -119,6 +119,11 @@ function populate(data){
   for(const id of ["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id"])setOptions(id,channels,"Select a channel");
   setOptions("tk-category_id",categories,"Select a category");
   setOptions("tk-staff_role_id",roles,"Select a staff role");
+  const staffSelect=$("tk-staff_role_id");
+  const createStaff=document.createElement("option");
+  createStaff.value="__create_staff_role__";
+  createStaff.textContent="＋ Create a new staff role";
+  staffSelect.append(createStaff);
   $("am-log_channel_id").value=am.log_channel_id||"";
   $("tk-enabled").checked=!!tk.enabled;
   $("tk-panel_channel_id").value=tk.panel_channel_id||"";
@@ -187,7 +192,7 @@ $("module-server_management").addEventListener("change",async()=>{
   $("module-status").textContent="Updating Discord commands…";
   try{
     await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
-      method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested,auto_create_resources:requested&&checked("auto-create-resources")}})
+      method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested}})
     });
     setModuleUi(requested);
     $("module-status").textContent=requested

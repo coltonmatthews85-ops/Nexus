@@ -40,9 +40,13 @@ async function init(){
     showApp(me.user);
     const data=await api("/api/dashboard/guilds");
     const select=$("guild-select");select.innerHTML="";
-    if(!data.guilds.length){select.innerHTML='<option value="">No manageable servers found</option>';return;}
+    if(!data.guilds.length){
+      select.innerHTML='<option value="">No servers found</option>';
+      $("guild-status").textContent="SERVER MANAGEMENT is not installed in any server you manage yet.";
+      return;
+    }
     for(const guild of data.guilds){
-      const opt=document.createElement("option");opt.value=guild.id;opt.textContent=guild.name+(guild.installed?"":" — bot not added");select.append(opt);
+      const opt=document.createElement("option");opt.value=guild.id;opt.textContent=guild.name;select.append(opt);
     }
     select.addEventListener("change",()=>selectGuild(select.value,data.guilds));
     await selectGuild(select.value,data.guilds);
@@ -52,13 +56,7 @@ async function selectGuild(id, guilds){
   selectedGuild=id;currentConfig=null;
   const guild=(guilds||[]).find(g=>g.id===id);
   $("dashboard-content").classList.add("hidden");
-  $("invite").classList.add("hidden");
   if(!guild)return;
-  if(!guild.installed){
-    $("guild-status").textContent="SERVER MANAGEMENT is not in this server yet.";
-    $("invite").href=guild.invite_url||"#";$("invite").classList.remove("hidden");
-    return;
-  }
   $("guild-status").textContent="Loading server settings…";
   try{
     currentConfig=await api(`/api/dashboard/guilds/${encodeURIComponent(id)}/config`);

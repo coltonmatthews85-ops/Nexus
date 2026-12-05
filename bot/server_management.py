@@ -12,7 +12,6 @@ import datetime
 import threading
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from zoneinfo import ZoneInfo
 import aiohttp
 from aiohttp import web
 import discord
@@ -1220,9 +1219,6 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         await interaction.response.send_message(message, ephemeral=True)
         return
 
-CASINO_MIN_BET = 10
-CASINO_MAX_BET = 100000
-
 roles_group = app_commands.Group(name='roles', description='Manage server roles and self-assignable role panels.', guild_only=True)
 
 @roles_group.command(name='mass', description='Give a role to members who are missing one or more required roles.')
@@ -1432,7 +1428,7 @@ class AutoModSettingSelect(discord.ui.Select):
             labels = {'spam_message_limit': 'Messages before spam trigger', 'spam_window_seconds': 'Spam time window (seconds)', 'repeat_limit': 'Repeated messages before trigger', 'repeat_window_seconds': 'Repeat time window (seconds)', 'max_mentions': 'Maximum mentions per message', 'caps_percent': 'Uppercase percentage', 'caps_min_letters': 'Minimum letters for caps check', 'emoji_limit': 'Maximum emoji per message', 'warning_threshold': 'Strikes before timeout', 'timeout_minutes': 'Timeout duration (minutes)'}
             return await interaction.response.send_modal(AutoModNumberModal(self.dashboard, key, labels.get(key, key), *bounds))
         if key == '__exempt_help':
-            return await interaction.response.send_message('Use `/automod exempt` to manage exempt roles, channels, and members. Exemptions bypass AutoMod checks but do not bypass Cursed Silence.', ephemeral=True)
+            return await interaction.response.send_message('Use `/automod exempt` to manage exempt roles, channels, and members. Exemptions bypass AutoMod checks.', ephemeral=True)
 
 class AutoModDashboardView(discord.ui.View):
     boolean_keys = {'invite_links', 'all_links', 'spam', 'mention_spam', 'excessive_caps', 'emoji_spam', 'blacklist_enabled', 'enabled', 'notify_user', 'log_actions'}
@@ -2748,8 +2744,6 @@ async def _restore_bot_application_nickname():
 async def _mahoraga_command_health_check():
     user = bot.user
     print(f"NEXUS management module connected: user={getattr(user, 'id', 'unknown')} guilds={len(bot.guilds)} latency_ms={(round(bot.latency * 1000) if bot.latency is not None else 'unknown')}", flush=True)
-import math
-
 
 
 
@@ -2798,9 +2792,6 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError):
         await ctx.reply(message, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
     except Exception as send_exc:
         print(f'Could not deliver prefix-command error response: {type(send_exc).__name__}: {send_exc}', flush=True)
-import base64
-import gzip
-import hashlib
 _join_role_locks: dict[tuple[int, int], asyncio.Lock] = {}
 
 async def _apply_join_roles(member: discord.Member):

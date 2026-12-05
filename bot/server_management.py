@@ -1409,6 +1409,18 @@ async def roles_manage(interaction: discord.Interaction, action: app_commands.Ch
     await interaction.response.send_message('Role update complete: ' + result)
     await send_mod_log(interaction.guild, 'Member Role Updated', f'**Member:** {member.mention}\n**Role:** {role.mention}\n**Action:** {action.name}\n**By:** {interaction.user.mention}\n**Reason:** {reason or "Not provided"}', discord.Color.blurple())
 
+@roles_group.command(name='members', description='List members who currently have a selected role.')
+async def roles_members(interaction: discord.Interaction, role: discord.Role):
+    members = list(role.members)
+    members.sort(key=lambda member: member.display_name.casefold())
+    shown = members[:25]
+    lines = [f'• {member.mention} — {discord.utils.escape_markdown(member.display_name)}' for member in shown]
+    if len(members) > len(shown):
+        lines.append(f'…and {len(members) - len(shown)} more.')
+    embed = discord.Embed(title=f'Members with {role.name}', description='\n'.join(lines) if lines else 'No members currently have this role.', color=role.color if role.color.value else discord.Color.blurple())
+    embed.set_footer(text=f'{len(members)} member(s) · Role ID: {role.id}')
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
 @roles_group.command(name='mass', description='Give a role to members who are missing one or more required roles.')
 @app_commands.describe(grant_role='Choose the role to give to members who meet the requirements.', exclude_role_1='Do not give the role to members who already have this role.', exclude_role_2='Optional: also skip members who have this second role.', include_bots='Choose whether bot accounts should also receive the role.')
 @admin_or_owner_check()

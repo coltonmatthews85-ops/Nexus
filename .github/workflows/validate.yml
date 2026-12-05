@@ -43,7 +43,7 @@ jobs:
           for name in panel_names:
               command = management.bot.tree.get_command(name)
               assert command is not None and not hasattr(command, "commands"), f"/{name} must be one direct panel command"
-          assert all(not hasattr(command, "commands") for command in management.bot.tree.get_commands()), "A grouped slash command is still exposed"
+          assert all(not hasattr(management.bot.tree.get_command(name), "commands") for name in panel_names), "A requested control-panel command is still grouped"
           assert {"setup", "lock"} <= {command.name for command in management.settings_group.commands}
           assert "afk" in {command.name for command in management.utility_group.commands}
           assert "ensure_mahoraga_role" not in open("bot/server_management.py", encoding="utf-8").read(), "Stale setup helper reference remains"

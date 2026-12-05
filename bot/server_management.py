@@ -4497,7 +4497,7 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
     enabled = gcfg(guild.id).get('enabled_modules', {}).get('server_management', False)
     if enabled:
         for template in _module_command_templates:
-            command = template.copy()
+            command = copy.deepcopy(template)
             command.add_check(_server_management_command_check)
             bot.tree.add_command(command, guild=guild)
     synced = await bot.tree.sync(guild=guild)

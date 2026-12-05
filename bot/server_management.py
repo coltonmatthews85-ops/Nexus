@@ -1239,11 +1239,19 @@ async def setup_hook():
 
 settings_group = app_commands.Group(name='settings', description='Configure the server and control command access.', guild_only=True)
 
-@settings_group.command(name='setup', description='Set up or reconnect the server features.')
+@settings_group.command(name='status', description='View the server access settings currently in effect.')
 @admin_or_owner_check()
-async def master_setup(interaction: discord.Interaction, ping_role: discord.Role | None=None):
-    wizard = UnifiedSetupWizard(author_id=interaction.user.id, guild=interaction.guild, ping_role=ping_role)
-    await interaction.response.send_message(embed=wizard.build_embed(), view=wizard, ephemeral=True)
+async def settings_status(interaction: discord.Interaction):
+    cfg = gcfg(interaction.guild.id)
+    allowed = cfg.get('allowed_bot_roles', [])
+    locks = cfg.get('command_locks', {})
+    channels = cfg.get('channel_locks', {})
+    embed = discord.Embed(title='NEXUS Access Settings', color=discord.Color.blurple())
+    embed.add_field(name='Server-wide roles', value=', '.join(f'<@&{rid}>' for rid in allowed) if allowed else 'No server-wide role restriction', inline=False)
+    embed.add_field(name='Command locks', value=str(sum(1 for value in locks.values() if value))+' active', inline=True)
+    embed.add_field(name='Channel locks', value=str(sum(1 for value in channels.values() if value))+' active', inline=True)
+    embed.set_footer(text='Change server-wide access on the NEXUS website. Use /settings lock for a specific command or channel.')
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 
@@ -2377,15 +2385,15 @@ async def roles_control_panel(interaction: discord.Interaction):
 
 voice_group = app_commands.Group(name='voice', description='Configure temporary voice rooms.', guild_only=True)
 
-@voice_group.command(name='setup', description='Create a voice channel members can join to make a private voice room.')
-@admin_or_owner_check()
-async def tempvoice_setup(interaction: discord.Interaction):
-    await interaction.response.defer(ephemeral=True)
-    hub = await interaction.guild.create_voice_channel('➕ Create Voice')
-    gcfg(interaction.guild.id)['tempvoice_hub_id'] = hub.id
-    track_created_channel(interaction.guild.id, hub.id)
-    save_config(config)
-    await interaction.followup.send(f'Created {hub.mention}!', ephemeral=True)
+@voice_group.command(name='status', description='Show the configured temporary voice room creator channel.')
+async def tempvoice_status(interaction: discord.Interaction):
+    hub_id = gcfg(interaction.guild.id).get('tempvoice_hub_id')
+    hub = interaction.guild.get_channel(hub_id) if hub_id else None
+    if isinstance(hub, discord.VoiceChannel):
+        message = f'Temporary rooms are active. Members join {hub.mention} to create a private room.'
+    else:
+        message = 'Temporary rooms are not configured yet. Choose a room creator channel on the NEXUS website dashboard → Voice.'
+    await interaction.response.send_message(message, ephemeral=True)
 
 @bot.event
 async def on_voice_state_update(member: discord.Member, before: discord.VoiceState, after: discord.VoiceState):
@@ -2426,12 +2434,15 @@ async def on_voice_state_update(member: discord.Member, before: discord.VoiceSta
 
 security_group = app_commands.Group(name='security', description='Protect the server from raids and destructive actions.', guild_only=True)
 
-@security_group.command(name='antinuke', description='Turn on raid protection and choose where security alerts are sent.')
-@admin_or_owner_check()
-async def antinuke_setup(interaction: discord.Interaction, alert_channel: discord.TextChannel):
-    gcfg(interaction.guild.id)['antinuke_log_id'] = alert_channel.id
-    save_config(config)
-    await interaction.response.send_message(f'🛡️ **Anti-Nuke Shield Active!** Alerts routed to {alert_channel.mention}.', ephemeral=True)
+@security_group.command(name='status', description='Show anti-nuke alert configuration and protection status.')
+async def antinuke_status(interaction: discord.Interaction):
+    alert_id = gcfg(interaction.guild.id).get('antinuke_log_id')
+    channel = interaction.guild.get_channel(alert_id) if alert_id else None
+    if isinstance(channel, discord.TextChannel):
+        message = f'🛡️ Security alert routing is configured for {channel.mention}. Manage the destination on the NEXUS website dashboard → Security.'
+    else:
+        message = 'Security alerts are not configured. Choose an alert channel on the NEXUS website dashboard → Security.'
+    await interaction.response.send_message(message, ephemeral=True)
 
 async def punish_nuker(guild: discord.Guild, offender: discord.Member, reason: str):
     if offender.id == guild.owner_id or offender.bot:

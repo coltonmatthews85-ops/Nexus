@@ -277,17 +277,8 @@ async def global_bot_access_check(interaction: discord.Interaction) -> bool:
         return False
     command = interaction.command
     if command:
-        path = [command.name]
-        try:
-            namespace = interaction.namespace
-            group = getattr(namespace, 'group', None) if namespace else None
-            subcommand = getattr(namespace, 'subcommand', None) if namespace else None
-            if group:
-                path.append(str(group))
-            if subcommand:
-                path.append(str(subcommand))
-        except Exception:
-            pass
+        qualified_name = str(getattr(command, 'qualified_name', command.name)).strip().lower()
+        path = [part for part in qualified_name.split() if part]
         locks = cfg.get('command_locks', {})
         lock_key = next((key for key in ('/'.join(path), path[0]) if locks.get(key)), None)
         locked_roles = locks.get(lock_key, []) if lock_key else []
@@ -1087,7 +1078,9 @@ async def setup_hook():
             print(f'Scheduler startup failed ({scheduler.coro.__name__}): {type(exc).__name__}: {exc}', flush=True)
     # NEXUS main.py owns slash-command synchronization. Module commands are not globally synced here.
 
-@bot.tree.command(name='setup', description='Set up or reconnect the bot features in your server.')
+settings_group = app_commands.Group(name='settings', description='Configure the server and control command access.', guild_only=True)
+
+@settings_group.command(name='setup', description='Set up or reconnect the server features.')
 @admin_or_owner_check()
 async def master_setup(interaction: discord.Interaction, ping_role: discord.Role | None=None):
     wizard = UnifiedSetupWizard(author_id=interaction.user.id, guild=interaction.guild, ping_role=ping_role)
@@ -1127,7 +1120,7 @@ async def _command_name_autocomplete(interaction: discord.Interaction, current: 
     ]
 
 
-@bot.tree.command(name='lock', description='Manage all NEXUS command, channel, and role access locks.')
+@settings_group.command(name='lock', description='Manage command, channel, and role access locks.')
 @app_commands.choices(action=[app_commands.Choice(name='Lock Command to Role', value='command_add'), app_commands.Choice(name='Remove Role from Command Lock', value='command_remove'), app_commands.Choice(name='Unlock Command', value='command_clear'), app_commands.Choice(name='List Command Locks', value='command_list'), app_commands.Choice(name='Allow Role to Use Bot Server-Wide', value='bot_add'), app_commands.Choice(name='Remove Server-Wide Bot Role', value='bot_remove'), app_commands.Choice(name='Clear Server-Wide Bot Lock', value='bot_clear'), app_commands.Choice(name='List Server-Wide Bot Roles', value='bot_list'), app_commands.Choice(name='Lock Channel to Roles', value='channel_set'), app_commands.Choice(name='Remove Role from Channel Lock', value='channel_remove'), app_commands.Choice(name='Unlock Channel', value='channel_clear'), app_commands.Choice(name='List Channel Locks', value='channel_list')])
 @app_commands.autocomplete(command=_command_name_autocomplete)
 @app_commands.describe(action='Choose which access rule to manage.', command='Slash command to lock (for command actions).', channel='Channel where only selected roles may use NEXUS (for channel actions).', role='Role to allow for the selected lock.')
@@ -1142,7 +1135,7 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
     mode = action.value
     if mode == 'command_list':
         active = {k: v for k, v in command_locks.items() if v}
-        lines = [f"• `/{name}` → {', '.join((f'<@&{rid}>' for rid in ids))}" for name, ids in active.items()]
+        lines = [f"• `/{name.replace('/', ' ')}` → {', '.join((f'<@&{rid}>' for rid in ids))}" for name, ids in active.items()]
         await interaction.response.send_message(embed=discord.Embed(title='🔒 Command Role Locks', description='\n'.join(lines) if lines else 'No command locks are active.', color=discord.Color.red()), ephemeral=True)
         return
     if mode == 'bot_list':
@@ -1156,11 +1149,11 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         if not command:
             await interaction.response.send_message('Choose a slash command in the **command** field.', ephemeral=True)
             return
-        key = command.strip().lstrip('/').lower()
+        key = '/'.join(command.strip().lstrip('/').lower().split())
         if mode == 'command_clear':
             command_locks.pop(key, None)
             save_config(config)
-            await interaction.response.send_message(f'🔓 Removed the role lock from `/{key}`.', ephemeral=True)
+            await interaction.response.send_message(f'🔓 Removed the role lock from `/{key.replace("/", " ")}`.', ephemeral=True)
             return
         if not role:
             await interaction.response.send_message('Select a role for this command lock.', ephemeral=True)
@@ -1169,13 +1162,13 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         if mode == 'command_add':
             if role.id not in ids:
                 ids.append(role.id)
-            message = f'🔒 `/{key}` now requires {role.mention}. This command lock applies even to admins.'
+            message = f'🔒 `/{key.replace("/", " ")}` now requires {role.mention}. This command lock applies even to admins.'
         else:
             if role.id in ids:
                 ids.remove(role.id)
             if not ids:
                 command_locks.pop(key, None)
-            message = f'Removed {role.mention} from the `/{key}` lock.'
+            message = f'Removed {role.mention} from the `/{key.replace("/", " ")}` lock.'
         save_config(config)
         await interaction.response.send_message(message, ephemeral=True)
         return
@@ -1744,7 +1737,9 @@ async def report(interaction: discord.Interaction, member: discord.Member, reaso
     await send_mod_log(interaction.guild, '🚨 Member Report Submitted', f'**Reported:** {member.mention}\n**By:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}', discord.Color.red(), [('Details', reason, False)], content='@here')
     await interaction.response.send_message('✅ Your report has been privately sent to the moderation team.', ephemeral=True)
 
-@bot.tree.command(name='afk', description='Set an away message that appears when someone mentions you.')
+utility_group = app_commands.Group(name='utility', description='Everyday community utilities.', guild_only=True)
+
+@utility_group.command(name='afk', description='Set an away message that appears when someone mentions you.')
 async def afk(interaction: discord.Interaction, reason: str='AFK'):
     gcfg(interaction.guild.id)['afk_users'][str(interaction.user.id)] = {'reason': reason[:150], 'since': int(time.time())}
     save_config(config)
@@ -2886,7 +2881,8 @@ async def logging_setup(interaction: discord.Interaction, channel: discord.TextC
 # been attached. Keeping the roots together also makes the per-guild command
 # snapshot deterministic.
 for _group in (tickets_group, roles_group, moderation_group, automod_group,
-               events_group, voice_group, security_group, welcome_group, logging_group):
+               events_group, voice_group, security_group, welcome_group, logging_group,
+               settings_group, utility_group):
     bot.tree.add_command(_group)
 
 # Snapshot the module's complete command tree after every command and group

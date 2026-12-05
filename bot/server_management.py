@@ -961,6 +961,41 @@ async def ticket_add(interaction: discord.Interaction, member: discord.Member):
         return
     await interaction.response.send_message(f'✅ Granted {member.mention} access to this ticket — they can now view and send messages.', ephemeral=False)
 
+@tickets_group.command(name='remove', description='Remove a member from the ticket you are viewing.')
+async def ticket_remove(interaction: discord.Interaction, member: discord.Member):
+    cfg = gcfg(interaction.guild.id)
+    ticket = cfg.get('active_tickets', {}).get(str(interaction.channel.id))
+    staff_rid = cfg.get('ticket_config', {}).get('staff_role_id')
+    is_staff = is_admin(interaction.user) or interaction.user.guild_permissions.manage_channels or (staff_rid and any(role.id == int(staff_rid) for role in interaction.user.roles))
+    if not ticket or not is_staff:
+        return await interaction.response.send_message('Use this inside an active ticket as a ticket staff member.', ephemeral=True)
+    if member.id == int(ticket.get('opener_id') or ticket.get('creator_id') or 0):
+        return await interaction.response.send_message('The ticket opener cannot be removed from their own ticket.', ephemeral=True)
+    try:
+        await interaction.channel.set_permissions(member, overwrite=None, reason=f'Ticket access removed by {interaction.user}')
+    except discord.Forbidden:
+        return await interaction.response.send_message('I need Manage Channels permission to update ticket access.', ephemeral=True)
+    await interaction.response.send_message(f'Removed {member.mention} from this ticket.')
+    await send_mod_log(interaction.guild, 'Ticket Access Removed', f'**Ticket:** {interaction.channel.mention}\n**Member:** {member.mention}\n**Staff:** {interaction.user.mention}', discord.Color.orange())
+
+@tickets_group.command(name='rename', description='Rename the ticket channel you are viewing.')
+async def ticket_rename(interaction: discord.Interaction, name: app_commands.Range[str, 2, 80]):
+    cfg = gcfg(interaction.guild.id)
+    ticket = cfg.get('active_tickets', {}).get(str(interaction.channel.id))
+    staff_rid = cfg.get('ticket_config', {}).get('staff_role_id')
+    is_staff = is_admin(interaction.user) or interaction.user.guild_permissions.manage_channels or (staff_rid and any(role.id == int(staff_rid) for role in interaction.user.roles))
+    if not ticket or not is_staff:
+        return await interaction.response.send_message('Use this inside an active ticket as a ticket staff member.', ephemeral=True)
+    clean = re.sub(r'[^a-zA-Z0-9-]+', '-', name.strip().lower()).strip('-')[:90]
+    if not clean:
+        return await interaction.response.send_message('Choose a name containing letters or numbers.', ephemeral=True)
+    try:
+        await interaction.channel.edit(name=clean, reason=f'Ticket renamed by {interaction.user}')
+    except discord.Forbidden:
+        return await interaction.response.send_message('I need Manage Channels permission to rename this ticket.', ephemeral=True)
+    await interaction.response.send_message(f'Ticket renamed to **{clean}**.')
+    await send_mod_log(interaction.guild, 'Ticket Renamed', f'**New channel:** {interaction.channel.mention}\n**Staff:** {interaction.user.mention}', discord.Color.blurple())
+
 @tasks.loop(minutes=1)
 async def background_scheduler():
     """Deliver scheduled server events; no retired game or roleplay timers."""

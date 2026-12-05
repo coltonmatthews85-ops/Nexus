@@ -84,6 +84,17 @@ function setModuleUi(enabled){
 }
 function populate(data){
   const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{};
+  const serverName=data.guild?.name||"Your server";
+  $("sidebar-server-name").textContent=serverName;
+  $("server-avatar").textContent=serverName.slice(0,1).toUpperCase();
+  $("overview-server-title").textContent=serverName;
+  $("overview-automod").textContent=am.enabled?"Protection enabled":"Not enabled";
+  $("overview-tickets").textContent=tk.enabled?"Ticket system enabled":"Not enabled";
+  $("overview-welcome").textContent=wl.channel_id?"Welcome channel configured":"Not configured";
+  $("overview-logs").textContent=(data.logs||{}).channel_id?"Log channel configured":"Not configured";
+  $("overview-module-state").textContent=(data.modules||{}).server_management
+    ? "SERVER MANAGEMENT is enabled. Its commands should be available in this server."
+    : "SERVER MANAGEMENT is disabled. Only /help is available in this server.";
   $("module-server_management").checked=!!(data.modules||{}).server_management;
   setModuleUi(!!(data.modules||{}).server_management);
   for(const key of boolIds){const el=$(`am-${key}`);if(el)el.checked=!!am[key];}
@@ -149,10 +160,12 @@ async function save(section){
     }
   }catch(error){status.textContent="";toast(error.message);}
 }
-document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>{
-  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===button));
-  document.querySelectorAll(".tab-panel").forEach(x=>x.classList.toggle("hidden",x.id!==`tab-${button.dataset.tab}`));
-}));
+function openTab(name){
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===name));
+  document.querySelectorAll(".tab-panel").forEach(x=>x.classList.toggle("hidden",x.id!==`tab-${name}`));
+}
+document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>openTab(button.dataset.tab)));
+document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openTab(button.dataset.go)));
 document.querySelectorAll(".save").forEach(button=>button.addEventListener("click",()=>save(button.dataset.save)));
 $("module-server_management").addEventListener("change",async()=>{
   if(moduleToggleBusy)return;

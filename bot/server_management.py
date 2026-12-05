@@ -1379,9 +1379,6 @@ async def lock_command(interaction: discord.Interaction, action: app_commands.Ch
         await interaction.response.send_message(message, ephemeral=True)
         return
 
-roles_group = app_commands.Group(name='roles', description='Manage server roles and self-assignable role panels.', guild_only=True)
-
-@roles_group.command(name='manage', description='Add or remove a role from a member.')
 @app_commands.choices(action=[app_commands.Choice(name='Give role', value='add'), app_commands.Choice(name='Remove role', value='remove')])
 @app_commands.checks.has_permissions(manage_roles=True)
 async def roles_manage(interaction: discord.Interaction, action: app_commands.Choice[str], member: discord.Member, role: discord.Role, reason: str=''):
@@ -1409,7 +1406,6 @@ async def roles_manage(interaction: discord.Interaction, action: app_commands.Ch
     await interaction.response.send_message('Role update complete: ' + result)
     await send_mod_log(interaction.guild, 'Member Role Updated', f'**Member:** {member.mention}\n**Role:** {role.mention}\n**Action:** {action.name}\n**By:** {interaction.user.mention}\n**Reason:** {reason or "Not provided"}', discord.Color.blurple())
 
-@roles_group.command(name='members', description='List members who currently have a selected role.')
 async def roles_members(interaction: discord.Interaction, role: discord.Role):
     members = list(role.members)
     members.sort(key=lambda member: member.display_name.casefold())
@@ -1421,7 +1417,6 @@ async def roles_members(interaction: discord.Interaction, role: discord.Role):
     embed.set_footer(text=f'{len(members)} member(s) · Role ID: {role.id}')
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
-@roles_group.command(name='mass', description='Give a role to members who are missing one or more required roles.')
 @app_commands.describe(grant_role='Choose the role to give to members who meet the requirements.', exclude_role_1='Do not give the role to members who already have this role.', exclude_role_2='Optional: also skip members who have this second role.', include_bots='Choose whether bot accounts should also receive the role.')
 @admin_or_owner_check()
 async def mass_role_cmd(interaction: discord.Interaction, grant_role: discord.Role, exclude_role_1: discord.Role | None=None, exclude_role_2: discord.Role | None=None, include_bots: bool=False):
@@ -2117,11 +2112,172 @@ class RoleButtonWizardView(discord.ui.View):
             item.disabled = True
         await interaction.edit_original_response(content=f'✅ **Role Panel Posted in {self.target_channel.mention}!**', embed=self.build_embed(), view=self)
 
-@roles_group.command(name='panel', description='Create a menu that lets members choose their own roles.')
 @app_commands.checks.has_permissions(manage_roles=True)
 async def role_button(interaction: discord.Interaction, channel: discord.TextChannel):
     wizard = RoleButtonWizardView(author_id=interaction.user.id, target_channel=channel)
     await interaction.response.send_message(embed=wizard.build_embed(), view=wizard, ephemeral=True)
+
+class RolesActionSelect(discord.ui.Select):
+    def __init__(self, panel):
+        self.panel = panel
+        options = [
+            discord.SelectOption(label='Give role to member', value='give', emoji='➕'),
+            discord.SelectOption(label='Remove role from member', value='remove', emoji='➖'),
+            discord.SelectOption(label='List members with role', value='members', emoji='👥'),
+            discord.SelectOption(label='Add role to join auto-roles', value='auto_add', emoji='🆕'),
+            discord.SelectOption(label='Remove role from join auto-roles', value='auto_remove', emoji='🧹'),
+            discord.SelectOption(label='View join auto-roles', value='auto_list', emoji='📋'),
+            discord.SelectOption(label='Create self-role panel', value='self_panel', emoji='🎭'),
+        ]
+        super().__init__(placeholder='Choose what you want to do…', min_values=1, max_values=1, options=options, row=0)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.panel.action = self.values[0]
+        await interaction.response.edit_message(embed=self.panel.make_embed(), view=self.panel)
+
+
+class RolesTargetSelect(discord.ui.RoleSelect):
+    def __init__(self, panel):
+        self.panel = panel
+        super().__init__(placeholder='Select the role to manage…', min_values=0, max_values=1, row=1)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.panel.role = next(iter(self.values), None)
+        await interaction.response.edit_message(embed=self.panel.make_embed(), view=self.panel)
+
+
+class RolesMemberSelect(discord.ui.UserSelect):
+    def __init__(self, panel):
+        self.panel = panel
+        super().__init__(placeholder='Select a member (for give/remove)…', min_values=0, max_values=1, row=2)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.panel.member = next(iter(self.values), None)
+        await interaction.response.edit_message(embed=self.panel.make_embed(), view=self.panel)
+
+
+class RolesChannelSelect(discord.ui.ChannelSelect):
+    def __init__(self, panel):
+        self.panel = panel
+        super().__init__(placeholder='Select a text channel (for self-role panel)…', channel_types=[discord.ChannelType.text], min_values=0, max_values=1, row=3)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.panel.channel = next(iter(self.values), None)
+        await interaction.response.edit_message(embed=self.panel.make_embed(), view=self.panel)
+
+
+class RolesControlView(discord.ui.View):
+    def __init__(self, owner_id: int, guild: discord.Guild):
+        super().__init__(timeout=300)
+        self.owner_id = owner_id
+        self.guild = guild
+        self.action = 'give'
+        self.role = None
+        self.member = None
+        self.channel = None
+        self.add_item(RolesActionSelect(self))
+        self.add_item(RolesTargetSelect(self))
+        self.add_item(RolesMemberSelect(self))
+        self.add_item(RolesChannelSelect(self))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if not isinstance(interaction.user, discord.Member) or not (
+            interaction.user.guild_permissions.manage_roles or interaction.user.guild_permissions.manage_guild or interaction.user.id == interaction.guild.owner_id
+        ):
+            await interaction.response.send_message('Manage Roles or Manage Server permission is required to use this panel.', ephemeral=True)
+            return False
+        return True
+
+    def make_embed(self):
+        role = self.role.mention if self.role else 'Not selected'
+        member = self.member.mention if self.member else 'Not selected'
+        channel = self.channel.mention if self.channel else 'Not selected'
+        labels = {
+            'give': 'Give a role to a member',
+            'remove': 'Remove a role from a member',
+            'members': 'List everyone with a role',
+            'auto_add': 'Add a role to automatic join roles',
+            'auto_remove': 'Remove a role from automatic join roles',
+            'auto_list': 'View automatic join roles',
+            'self_panel': 'Build a self-assignable role panel',
+        }
+        embed = discord.Embed(title='🎭 NEXUS Role Control Panel', description='Choose an action, select the relevant role/member/channel, then press Apply. All changes are checked against Discord role hierarchy.', color=discord.Color.blurple())
+        embed.add_field(name='Selected action', value=labels[self.action], inline=False)
+        embed.add_field(name='Role', value=role, inline=True)
+        embed.add_field(name='Member', value=member, inline=True)
+        embed.add_field(name='Panel channel', value=channel, inline=True)
+        embed.set_footer(text='Automatic join roles are assigned when a new member joins.')
+        return embed
+
+    @discord.ui.button(label='Apply', style=discord.ButtonStyle.success, row=4)
+    async def apply(self, interaction: discord.Interaction, button: discord.ui.Button):
+        action = self.action
+        if action == 'auto_list':
+            ids = gcfg(self.guild.id).get('auto_role_ids', [])
+            roles = [self.guild.get_role(int(x)) for x in ids if str(x).isdigit()]
+            roles = [role for role in roles if role]
+            return await interaction.response.send_message('**Automatic join roles**\n' + ('\n'.join(role.mention for role in roles) or 'None configured.'), ephemeral=True)
+        if action == 'self_panel':
+            if not isinstance(self.channel, discord.TextChannel):
+                return await interaction.response.send_message('Select a text channel first.', ephemeral=True)
+            wizard = RoleButtonWizardView(author_id=interaction.user.id, target_channel=self.channel)
+            return await interaction.response.send_message(embed=wizard.build_embed(), view=wizard, ephemeral=True)
+        if self.role is None:
+            return await interaction.response.send_message('Select a role first.', ephemeral=True)
+        role = self.role
+        if role.is_default() or role.managed or role >= self.guild.me.top_role:
+            return await interaction.response.send_message('That role cannot be managed by NEXUS. Check its type and move it below the NEXUS role.', ephemeral=True)
+        cfg = gcfg(self.guild.id)
+        if action in {'auto_add', 'auto_remove'}:
+            if not (interaction.user.guild_permissions.manage_guild or interaction.user.id == self.guild.owner_id):
+                return await interaction.response.send_message('Manage Server permission is required to change automatic join roles.', ephemeral=True)
+            ids = cfg.setdefault('auto_role_ids', [])
+            if action == 'auto_add':
+                if role.id not in ids:
+                    ids.append(role.id)
+                result = f'{role.mention} will be assigned to new members.'
+            else:
+                cfg['auto_role_ids'] = [int(x) for x in ids if str(x).isdigit() and int(x) != role.id]
+                result = f'{role.mention} was removed from automatic join roles.'
+            save_config(config)
+            return await interaction.response.send_message(result, ephemeral=True)
+        if action == 'members':
+            members = sorted(role.members, key=lambda item: item.display_name.casefold())
+            lines = [f'• {member.mention} — {discord.utils.escape_markdown(member.display_name)}' for member in members[:40]]
+            if len(members) > 40:
+                lines.append(f'…and {len(members) - 40} more.')
+            embed = discord.Embed(title=f'Members with {role.name}', description='\n'.join(lines) or 'No members currently have this role.', color=role.color if role.color.value else discord.Color.blurple())
+            embed.set_footer(text=f'{len(members)} member(s)')
+            return await interaction.response.send_message(embed=embed, ephemeral=True)
+        if self.member is None or not isinstance(self.member, discord.Member):
+            return await interaction.response.send_message('Select a server member first.', ephemeral=True)
+        member = self.guild.get_member(self.member.id)
+        if member is None:
+            return await interaction.response.send_message('That member is no longer in this server.', ephemeral=True)
+        if role >= interaction.user.top_role and interaction.user.id != self.guild.owner_id:
+            return await interaction.response.send_message('You cannot manage a role at or above your highest role.', ephemeral=True)
+        if member.id == self.guild.owner_id or (interaction.user.id != self.guild.owner_id and member.top_role >= interaction.user.top_role):
+            return await interaction.response.send_message('You cannot manage roles for that member because of role hierarchy.', ephemeral=True)
+        try:
+            if action == 'give':
+                await member.add_roles(role, reason=f'Role granted from NEXUS panel by {interaction.user}')
+                result = f'Added {role.mention} to {member.mention}.'
+            else:
+                await member.remove_roles(role, reason=f'Role removed from NEXUS panel by {interaction.user}')
+                result = f'Removed {role.mention} from {member.mention}.'
+        except discord.Forbidden:
+            return await interaction.response.send_message('NEXUS lacks permission to manage that role.', ephemeral=True)
+        await send_mod_log(self.guild, 'Member Role Updated', f'**Member:** {member.mention}\n**Role:** {role.mention}\n**Action:** {action}\n**By:** {interaction.user.mention}', discord.Color.blurple())
+        await interaction.response.send_message(result, ephemeral=True)
+
+
+@app_commands.command(name='roles', description='Open the complete role management control panel.')
+@app_commands.guild_only()
+@admin_or_owner_check()
+async def roles_control_panel(interaction: discord.Interaction):
+    view = RolesControlView(interaction.user.id, interaction.guild)
+    await interaction.response.send_message(embed=view.make_embed(), view=view, ephemeral=True)
+
 
 voice_group = app_commands.Group(name='voice', description='Configure temporary voice rooms.', guild_only=True)
 
@@ -3037,9 +3193,6 @@ async def _apply_join_roles(member: discord.Member):
             await member.add_roles(*auto_roles, reason='NEXUS configured automatic member roles')
         print(f'[AUTO ROLE] Member {member.id}: assigned {len(auto_roles)} configured role(s)', flush=True)
 
-autorole_group = app_commands.Group(name='autorole', description='Configure roles automatically assigned to new members.', guild_only=True)
-
-@autorole_group.command(name='add', description='Add a role to the new-member auto-role list')
 @app_commands.checks.has_permissions(manage_guild=True)
 async def autorole_add(interaction: discord.Interaction, role: discord.Role):
     if interaction.guild is None:
@@ -3055,7 +3208,6 @@ async def autorole_add(interaction: discord.Interaction, role: discord.Role):
         save_config(config)
     await interaction.response.send_message(f'{role.mention} will be assigned automatically to new members.', ephemeral=True)
 
-@autorole_group.command(name='remove', description='Remove a role from the new-member auto-role list')
 @app_commands.checks.has_permissions(manage_guild=True)
 async def autorole_remove(interaction: discord.Interaction, role: discord.Role):
     if interaction.guild is None:
@@ -3066,7 +3218,6 @@ async def autorole_remove(interaction: discord.Interaction, role: discord.Role):
     save_config(config)
     await interaction.response.send_message(f'Removed {role.mention} from the new-member auto-role list.', ephemeral=True)
 
-@autorole_group.command(name='list', description='Show configured new-member auto-roles')
 @app_commands.checks.has_permissions(manage_guild=True)
 async def autorole_list(interaction: discord.Interaction):
     if interaction.guild is None:
@@ -3076,7 +3227,6 @@ async def autorole_list(interaction: discord.Interaction):
     roles = [interaction.guild.get_role(int(x)) for x in cfg.get('auto_role_ids', []) if str(x).isdigit()]
     roles = [r for r in roles if r]
     await interaction.response.send_message('**Automatic new-member roles:**\n' + ('\n'.join((r.mention for r in roles)) or 'None configured'), ephemeral=True)
-roles_group.add_command(autorole_group)
 
 logging_group = app_commands.Group(name='logging', description='Configure NEXUS moderation and server logs.', guild_only=True)
 @logging_group.command(name='status', description='Show the configured server logging destination.')
@@ -3306,9 +3456,9 @@ async def community_review(
     )
 
 
-for _group in (tickets_group, roles_group, moderation_group, automod_group,
+for _group in (tickets_group, moderation_group,
                events_group, voice_group, security_group, welcome_group, logging_group,
-               settings_group, utility_group, community_group):
+               settings_group, utility_group, community_group, automod_control_panel, roles_control_panel):
     bot.tree.add_command(_group)
 
 # Snapshot the module's complete command tree after every command and group

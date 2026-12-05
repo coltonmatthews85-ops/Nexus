@@ -58,6 +58,14 @@
             <div id="module-status" class="status-line">Loading module status…</div>
           </div>
           <label class="switch"><input id="module-server_management" type="checkbox"><span></span> Enabled</label>
+          <div class="module-identity">
+            <div><div class="eyebrow">MODULE IDENTITY</div><h3>Server Management profile</h3><p class="hint">Set the name and picture used on Server Management messages. This is separate from the NEXUS directory identity.</p></div>
+            <div class="identity-fields">
+              <label>Display name<input id="sm-display-name" maxlength="80" placeholder="BOB"></label>
+              <label>Profile picture URL<input id="sm-avatar-url" type="url" placeholder="https://example.com/bob.png"><span class="hint">Direct image URL. Server nickname and branded channel messages use this identity.</span></label>
+              <div class="actions"><button class="primary-button" id="sm-save-identity" type="button">Save module identity</button><span id="sm-identity-status" class="save-status"></span></div>
+            </div>
+          </div>
         </section>
         <section class="tab-panel overview-panel" id="tab-overview">
           <div class="section-title"><div><div class="eyebrow">SERVER OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>Manage the tools connected to this community.</p></div></div>
@@ -103,8 +111,14 @@
           </details>
           <details class="automod-group"><summary>Exemptions and blocked words</summary>
             <div class="settings-grid controls">
-              <label>Exempt roles<select id="am-exempt_role_ids" multiple size="5"></select><span class="hint">Hold Ctrl to select more than one.</span></label>
-              <label>Exempt channels<select id="am-exempt_channel_ids" multiple size="5"></select><span class="hint">Hold Ctrl to select more than one.</span></label>
+              <label>Exempt roles
+                <details class="multi-select"><summary id="am-exempt_role_ids-summary">Choose...</summary><div class="multi-select-options" id="am-exempt_role_ids-options"></div></details>
+                <select id="am-exempt_role_ids" multiple hidden></select>
+              </label>
+              <label>Exempt channels
+                <details class="multi-select"><summary id="am-exempt_channel_ids-summary">Choose...</summary><div class="multi-select-options" id="am-exempt_channel_ids-options"></div></details>
+                <select id="am-exempt_channel_ids" multiple hidden></select>
+              </label>
               <label>Blacklisted words<textarea id="am-blacklist_words" rows="5" placeholder="One word or phrase per line"></textarea></label>
             </div>
           </details>

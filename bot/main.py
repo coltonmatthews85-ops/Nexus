@@ -450,6 +450,28 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
         return JSONResponse({"detail": "Could not load this server's settings."}, status_code=502)
 
 
+@app.post("/api/dashboard/guilds/{guild_id}/resources", include_in_schema=False)
+async def dashboard_create_guild_resource(request: Request, guild_id: str, response: Response):
+    session_data = await _session(request, response)
+    if not session_data:
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    if not _same_origin(request):
+        return JSONResponse({"detail": "Request origin could not be verified."}, status_code=403)
+    try:
+        if not await _verify_guild_access(session_data, guild_id):
+            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
+        body = await request.json()
+        if not isinstance(body, dict):
+            return JSONResponse({"detail": "Expected a resource type."}, status_code=400)
+        status, payload = await _management_request(
+            "POST", f"/api/guilds/{guild_id}/resources", payload=body
+        )
+        return JSONResponse(payload, status_code=status)
+    except Exception:
+        log.exception("Dashboard resource creation failed")
+        return JSONResponse({"detail": "Could not create this server resource."}, status_code=502)
+
+
 @app.patch("/api/dashboard/guilds/{guild_id}/config", include_in_schema=False)
 async def dashboard_update_guild_config(request: Request, guild_id: str, response: Response):
     session_data = await _session(request, response)

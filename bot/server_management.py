@@ -16,7 +16,7 @@ import aiohttp
 from aiohttp import web
 import discord
 from discord import app_commands
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from discord.ext import commands, tasks
 import urllib.request
 import urllib.parse
@@ -369,6 +369,7 @@ _module_webhook_cache: dict[tuple[int, int], discord.Webhook] = {}
 _module_webhook_identity_cache: dict[tuple[int, int], tuple[str, str | None]] = {}
 
 async def _download_webhook_avatar(url: str | None) -> bytes | None:
+    """Download and normalize a webhook avatar without cropping away its edges."""
     if not url:
         return None
     timeout = aiohttp.ClientTimeout(total=15)
@@ -382,7 +383,24 @@ async def _download_webhook_avatar(url: str | None) -> bytes | None:
             data = await response.content.read(8 * 1024 * 1024 + 1)
             if not data or len(data) > 8 * 1024 * 1024:
                 raise RuntimeError('The Server Management profile picture must be smaller than 8 MB.')
-            return data
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            # Correct camera orientation, flatten animated formats to their first
+            # frame, and re-encode as PNG so Discord receives a predictable format.
+            source.seek(0)
+            image = source.convert('RGBA')
+            image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+            # Keep the entire source visible in Discord's square avatar canvas.
+            # Transparent padding avoids stretching or chopping off wide/tall art.
+            canvas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+            x = (1024 - image.width) // 2
+            y = (1024 - image.height) // 2
+            canvas.alpha_composite(image, (x, y))
+            output = io.BytesIO()
+            canvas.save(output, format='PNG', optimize=True)
+            return output.getvalue()
+    except Exception as exc:
+        raise RuntimeError('The profile picture could not be decoded as a supported image. Try a PNG or JPG image.') from exc
 
 async def send_module_message(channel: discord.abc.Messageable, **kwargs):
     """Send through a per-server webhook whose actual Discord profile has the configured name and avatar."""

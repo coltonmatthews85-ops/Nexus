@@ -175,24 +175,47 @@ $("module-server_management").addEventListener("change",async()=>{
   toggle.disabled=true;
   $("module-status").textContent="Updating Discord commands…";
   try{
-    const result=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
+    await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
       method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested}})
     });
     setModuleUi(requested);
-    const count=Number(result.commands_synced||0);
     $("module-status").textContent=requested
-      ? `Enabled. Discord confirmed ${count} server command(s) published.`
-      : "Disabled. Discord confirmed the module commands were removed.";
+      ? "Enabled in settings. Publishing commands to Discord in the background…"
+      : "Disabled in settings. Removing commands from Discord in the background…";
     toast(requested
-      ? (count ? `SERVER MANAGEMENT enabled. ${count} commands published in this server.` : "Enabled, but Discord published 0 commands. Check the Render logs.")
-      : "SERVER MANAGEMENT disabled; its commands were removed.");
+      ? "SERVER MANAGEMENT enabled. Discord command publishing is running in the background."
+      : "SERVER MANAGEMENT disabled. Discord command removal is running in the background.");
+    const guildAtStart=selectedGuild;
+    let syncResult=null;
+    for(let attempt=0;attempt<75;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,800));
+      if(selectedGuild!==guildAtStart)break;
+      const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtStart)}/config`);
+      currentConfig=refreshed;
+      syncResult=refreshed.module_sync||{};
+      if(syncResult.state==="complete"){
+        const count=Number(syncResult.commands_synced||0);
+        $("module-status").textContent=requested
+          ? `Enabled. Discord confirmed ${count} server command(s) published.`
+          : "Disabled. Discord confirmed the module commands were removed.";
+        break;
+      }
+      if(syncResult.state==="failed"){
+        populate(refreshed);
+        throw new Error(syncResult.error||"Discord command sync failed. The previous module setting was restored.");
+      }
+    }
+    if(selectedGuild===guildAtStart && syncResult?.state!=="complete" && syncResult?.state!=="failed"){
+      $("module-status").textContent="Settings saved. Discord is still processing the command update; this page will show the final result when you refresh.";
+    }
   }catch(error){
     toggle.checked=!requested;
     setModuleUi(!requested);
     toast(error.message);
   }finally{
     moduleToggleBusy=false;
-    toggle.disabled=false;
+    const pending=currentConfig?.module_sync?.state==="pending";
+    toggle.disabled=!!pending;
   }
 });
 $("logout").addEventListener("click",async()=>{await fetch("/auth/discord/logout",{method:"POST",credentials:"same-origin"});location.reload();});

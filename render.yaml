@@ -18,5 +18,3 @@ services:
         sync: false
       - key: NEXUS_SESSION_ENCRYPTION_KEY
         sync: false
-      - key: SERVER_MANAGEMENT_CLIENT_ID
-        sync: false

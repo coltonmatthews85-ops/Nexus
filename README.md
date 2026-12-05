@@ -1,15 +1,14 @@
 # NEXUS
 
-The official directory bot and website for the NEXUS Discord ecosystem.
-
-NEXUS is intentionally simple: its Discord bot has one command, `/help`, which privately sends the public directory. The same Render web service serves the public website and runs the Discord bot.
+NEXUS is the public directory and the single Discord application for the NEXUS ecosystem. SERVER MANAGEMENT is an internal module in the same bot process; it is not a second bot or a separate Render service.
 
 ## What's included
 
-- **Website:** responsive public landing page and directory in `website/`.
-- **Discord bot:** a single `/help` slash command in `bot/main.py`.
-- **Health check:** `/health` returns a small JSON status response for hosting checks.
-- **One-service deployment:** FastAPI serves the site while the Discord client runs in the same process.
+- **Public website:** directory and service information in `website/`.
+- **Discord directory:** global `/help` is the only global slash command.
+- **SERVER MANAGEMENT:** per-server slash-command groups, moderation, AutoMod, tickets, welcome cards, logging, roles, voice tools, events, and security.
+- **Dashboard:** Discord OAuth sign-in and per-server settings at `/server-management`.
+- **One-service deployment:** FastAPI serves the website while the Discord client and internal module API run in the same Render web service.
 
 ## Run locally
 
@@ -24,11 +23,17 @@ pip install -r requirements.txt
 
 Set the environment variables before starting:
 
-- `NEXUS_TOKEN`: your Discord bot token. Keep it secret; never commit it.
-- `SITE_URL`: the public website URL (optional locally; set it after deploying).
-- `PORT`: web port (defaults to `10000`).
+- `NEXUS_TOKEN` — the single NEXUS Discord bot token.
+- `SITE_URL` — public website URL (optional locally).
+- `DISCORD_OAUTH_CLIENT_ID` and `DISCORD_OAUTH_CLIENT_SECRET` — Discord OAuth application credentials.
+- `DISCORD_OAUTH_REDIRECT_URI` — exact callback URL registered in the Discord Developer Portal; defaults to `SITE_URL/auth/discord/callback`.
+- `NEXUS_SESSION_ENCRYPTION_KEY` — Fernet-compatible key used to encrypt the browser session cookie.
+- `FIREBASE_URL` — recommended persistent configuration store. Without it, local JSON is used; Render's free filesystem is not durable across all restarts/redeploys.
+- `BOT_OWNER_IDS` — optional comma-separated Discord user IDs with owner-level access.
 
-Then run:
+Never commit tokens, OAuth secrets, encryption keys, or Firebase credentials.
+
+Start the app:
 
 ```bash
 python -m bot.main
@@ -36,51 +41,31 @@ python -m bot.main
 
 Open `http://localhost:10000`.
 
-## Deploy on Render (free web service)
+## Deploy on Render
 
-1. In Render, choose **New → Blueprint** and connect this repository.
-2. Render reads `render.yaml` and creates the `nexus` web service.
-3. In the service's Environment settings, add `NEXUS_TOKEN` using the bot token from Discord Developer Portal. Do not put the token in GitHub or send it in chat.
-4. After Render assigns the service URL (for example, `https://your-service-name.onrender.com`), add `SITE_URL` with that exact URL.
-5. Deploy. Visit the service URL and `/health` to check the website and health endpoint.
+1. Create a Blueprint from this repository. Render reads `render.yaml` and creates one free web service.
+2. Set the environment variables listed above in the Render service.
+3. In the Discord Developer Portal, enable Guild Install and the `bot` plus `applications.commands` scopes. Enable the Server Members and Message Content privileged intents for the server-management features that need them.
+4. Give the bot only the permissions its enabled features need. Typical features require Manage Channels, Manage Roles, Manage Webhooks, Manage Messages, Moderate Members, View Audit Log, and the relevant voice permissions. Keep the bot role above roles it must manage.
+5. Set the exact OAuth redirect URI to `https://YOUR-SERVICE.onrender.com/auth/discord/callback`.
+6. Deploy and check `/health`.
 
-The free web service may spin down after inactivity and take a little time to wake up. When it is asleep, the bot will also be offline because the website and bot share one free service. This setup avoids a paid second service, but it does not provide 24/7 uptime.
+The free Render service can spin down after inactivity. When it sleeps, the website and bot are both temporarily unavailable. This single-service design avoids paying for a second host, but does not promise 24/7 uptime.
 
-## Discord setup
+## Discord command behavior
 
-The application should have Guild Install enabled, User Install disabled, and the `bot` plus `applications.commands` scopes. NEXUS only needs the non-privileged `guilds` gateway intent; privileged intents stay off.
+- `/help` is the NEXUS directory command and is globally available.
+- SERVER MANAGEMENT command groups are published to a server only when that server's SERVER MANAGEMENT module is enabled in the dashboard.
+- Turning that module off removes its server-specific slash commands; it does not uninstall NEXUS from the server.
+- Individual systems such as AutoMod, Tickets, Welcome, and Logging have their own settings and switches.
 
-The bot currently lists Server Management, ECHO, GAME, and ARCHIVE as in-development services. Add their real invite URLs to the directory once those bots are ready.
+## Webhook identity
 
-## Security
+SERVER MANAGEMENT can send public channel messages through per-server webhooks. Configure its display name and direct image URL in the dashboard's SERVER MANAGEMENT profile settings. The bot needs **Manage Webhooks** in each channel where it must create or edit its webhook. Slash-command interaction replies still use the NEXUS Discord application identity; Discord does not let one application change its native avatar per server.
 
-- Never commit `.env` or a Discord token.
-- Rotate the bot token immediately if it is accidentally exposed.
-- Keep secrets in Render Environment settings.
+## Security and privacy
 
-
-## Discord dashboard sign-in
-
-The SERVER MANAGEMENT dashboard redirects visitors to Discord automatically when no valid NEXUS session exists. After the first approval, NEXUS keeps an encrypted, HttpOnly, Secure browser cookie for up to 30 days and refreshes the Discord access token when needed. A revoked or expired Discord refresh token requires signing in again.
-
-Configure these private environment variables on the NEXUS Render service:
-
-- `DISCORD_OAUTH_CLIENT_ID`
-- `DISCORD_OAUTH_CLIENT_SECRET`
-- `DISCORD_OAUTH_REDIRECT_URI` (must exactly match the Discord Developer Portal redirect)
-- `NEXUS_SESSION_ENCRYPTION_KEY` (Fernet-compatible 32-byte URL-safe Base64 key)
-
-Generate the encryption key locally with Python; never commit it or share it in chat:
-
-```powershell
-python -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
-```
-
-If the key is changed, existing remembered sessions become invalid and users must sign in again. NEXUS uses Discord only for identity and server-list access; it is an independent third-party service and is not affiliated with Discord.
-
-
-## Unified NEXUS architecture
-
-NEXUS is the only Discord application installed in a server. SERVER MANAGEMENT runs as an internal module in the NEXUS process and shares the NEXUS Discord client, command tree, token, and per-server configuration store. The module API binds to loopback only; it is not a second public service. The NEXUS dashboard lists servers where the NEXUS bot is installed and the signed-in Discord user is the owner or has Manage Server/Administrator permission.
-
-The old standalone SERVER MANAGEMENT Render service and its Discord token are not used by this unified branch. Do not deploy both bot processes with the same Discord application token. Keep the existing Firebase configuration URL so retained server-management settings can continue to load. This consolidation needs live Discord and Render testing before production use.
+- Keep Discord tokens, OAuth secrets, Firebase URLs with credentials, and the session encryption key private.
+- Rotate a token immediately if it is exposed.
+- Dashboard writes require a valid encrypted Discord session and a fresh check that the signed-in user owns the server or has Manage Server/Administrator permission.
+- NEXUS uses Discord OAuth for identity and server-list access. It is an independent third-party service and is not affiliated with Discord.

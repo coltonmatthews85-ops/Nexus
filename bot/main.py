@@ -56,6 +56,13 @@ def directory_embed() -> discord.Embed:
     return embed
 
 
+# The embedded management module may already have registered a /help command.
+# NEXUS owns the public directory command, so replace any existing registration
+# before adding the single canonical /help entry.
+_existing_help = tree.get_command("help")
+if _existing_help is not None:
+    tree.remove_command("help")
+
 @tree.command(name="help", description="Get the NEXUS bot directory in your DMs.")
 async def help_command(interaction: discord.Interaction) -> None:
     try:

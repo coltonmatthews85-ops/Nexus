@@ -51,7 +51,7 @@ async function init(){
       const opt=document.createElement("option");opt.value=guild.id;opt.textContent=guild.name;select.append(opt);
     }
     select.addEventListener("change",()=>selectGuild(select.value,data.guilds));
-    $( "guild-status" ).textContent = "Found " + data.guilds.length + " server(s) with SERVER MANAGEMENT installed.";
+    $( "guild-status" ).textContent = "Found " + data.guilds.length + " server(s) where NEXUS is installed.";
     await selectGuild(select.value,data.guilds);
   }catch(error){
     if(error.message!=="Please sign in with Discord."){

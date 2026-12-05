@@ -5,6 +5,7 @@ import os
 import secrets
 import json
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
@@ -296,6 +297,12 @@ async def _verify_guild_access(session_data: dict, guild_id: str) -> bool:
     return any(g["id"] == str(guild_id) for g in guilds)
 
 
+_management_api_metrics = {
+    "total": 0, "success": 0, "client_errors": 0, "server_errors": 0,
+    "rate_limited": 0, "last_status": None, "last_at": None,
+    "recent": deque(maxlen=20),
+}
+
 async def _management_request(method: str, path: str, *, params=None, payload=None):
     if not MANAGEMENT_API_URL:
         return 503, {"detail": "NEXUS internal module API is not available."}
@@ -317,7 +324,24 @@ async def _management_request(method: str, path: str, *, params=None, payload=No
                     data = {"detail": raw_body.strip()[:500]}
             if not isinstance(data, (dict, list)):
                 data = {"detail": str(data)[:500]}
-            return response.status, data
+            status = response.status
+            metrics = _management_api_metrics
+            metrics["total"] += 1
+            metrics["last_status"] = status
+            metrics["last_at"] = int(time.time())
+            if 200 <= status < 400:
+                metrics["success"] += 1
+            elif status == 429:
+                metrics["rate_limited"] += 1
+            elif status >= 500:
+                metrics["server_errors"] += 1
+            else:
+                metrics["client_errors"] += 1
+            metrics["recent"].appendleft({
+                "method": method.upper(), "route": path.split("?", 1)[0],
+                "status": status, "at": int(time.time()),
+            })
+            return status, data
 
 
 @app.get("/", include_in_schema=False)
@@ -330,7 +354,7 @@ async def server_management_page():
     return FileResponse(WEBSITE / "server-management.html")
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok", "service": "nexus"}
 
@@ -428,6 +452,26 @@ async def discord_logout(request: Request):
     response = JSONResponse({"ok": True})
     response.delete_cookie("nexus_session", path="/")
     return response
+
+
+@app.get("/api/dashboard/system-status", include_in_schema=False)
+async def dashboard_system_status(request: Request, response: Response, guild_id: str):
+    session_data = await _session(request, response)
+    if not session_data:
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    try:
+        if not await _verify_guild_access(session_data, guild_id):
+            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
+    except Exception:
+        return JSONResponse({"detail": "Could not verify server access."}, status_code=502)
+    metrics = _management_api_metrics
+    return {
+        "scope": "NEXUS dashboard-to-module API",
+        "total": metrics["total"], "success": metrics["success"],
+        "client_errors": metrics["client_errors"], "server_errors": metrics["server_errors"],
+        "rate_limited": metrics["rate_limited"], "last_status": metrics["last_status"],
+        "last_at": metrics["last_at"], "recent": list(metrics["recent"]),
+    }
 
 
 @app.get("/api/dashboard/me", include_in_schema=False)

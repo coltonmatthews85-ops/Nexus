@@ -3649,6 +3649,21 @@ async def community_review(
 
 # Interactive command hubs: keep the Discord command list short while retaining
 # the existing command callbacks and their permission checks.
+_PANEL_FIELD_LABELS = {
+    'in_time': 'Starts in',
+    'channel': 'Post in channel',
+    'role': 'Role',
+    'member': 'Member',
+    'user': 'Member',
+    'reason': 'Reason',
+    'duration': 'Duration',
+    'title': 'Title',
+    'description': 'Description',
+    'message_id': 'Message ID',
+    'note': 'Staff note',
+}
+
+
 class _GroupActionModal(discord.ui.Modal):
     def __init__(self, command, author_id: int, preset_values: dict | None = None):
         self.command = command
@@ -3666,8 +3681,8 @@ class _GroupActionModal(discord.ui.Modal):
                 continue
             if len(self.inputs) >= 5:
                 break
-            label = parameter.name.replace('_', ' ').title()[:45]
-            description = (parameter.description or f'Enter {parameter.name.replace("_", " ")}.')[:100]
+            label = _PANEL_FIELD_LABELS.get(parameter.name, parameter.name.replace('_', ' ').title())[:45]
+            description = (parameter.description or f'Enter {label.lower()}.')[:100]
             required = bool(parameter.required)
             max_length = 4000 if parameter.type == discord.AppCommandOptionType.string else 100
             field = discord.ui.TextInput(

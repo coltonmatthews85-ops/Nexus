@@ -42,18 +42,74 @@ tree = client.tree
 
 
 def directory_embed() -> discord.Embed:
+    """Build the full DM guide for getting started with NEXUS."""
     embed = discord.Embed(
-        title="NEXUS | Bot Directory",
-        description="Your control center for running a Discord community with NEXUS.",
+        title="NEXUS | Your server, organized.",
+        description=(
+            "NEXUS is one Discord bot with tools you can enable for each server. "
+            "The website is where you configure features; Discord slash commands "
+            "are for using those features day to day."
+        ),
         color=discord.Color.from_rgb(105, 125, 255),
     )
-    embed.add_field(name="NEXUS", value="The public directory. Use `/help` to receive this guide.", inline=False)
-    embed.add_field(name="SERVER MANAGEMENT", value="Tools for configuring, organizing, and managing Discord communities.", inline=False)
-    embed.add_field(name="SERVER TOOLS", value="Moderation, AutoMod, tickets, roles, welcome images, logging, security, and everyday server utilities.", inline=False)
-    embed.add_field(name="Website", value=f"[Visit NEXUS]({SITE_URL}/)", inline=False)
-    embed.set_footer(text="NEXUS • One bot for your server.")
+    embed.add_field(
+        name="01 · Get started",
+        value=(
+            f"1. Open the [NEXUS dashboard]({SITE_URL}/) and sign in with Discord.\n"
+            "2. Select a server where NEXUS is installed.\n"
+            "3. Open **Modules** and turn on **Server Management**.\n"
+            "4. Configure the features you want in the dashboard."
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="02 · What belongs on the website?",
+        value=(
+            "Use the dashboard for setup and saved settings: AutoMod rules, ticket panels, "
+            "welcome messages and images, logging destinations, suggestion channel, "
+            "automatic roles, temporary voice-room channel, security alert destination, "
+            "and server-wide access restrictions."
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="03 · What belongs in Discord?",
+        value=(
+            "**Moderation** — warn, timeout, kick, ban, purge and review moderation history.\n"
+            "**AutoMod** — inspect and test configured protection.\n"
+            "**Tickets** — manage open tickets and staff actions.\n"
+            "**Welcome** — preview and test welcome messages.\n"
+            "**Logging** — check status and send a test log.\n"
+            "**Roles** — give/remove roles and use role tools.\n"
+            "**Community** — collect suggestions, run polls, post announcements and review suggestions.\n"
+            "**Events** — schedule, view and cancel server events.\n"
+            "**Voice** — check temporary-room status and manage rooms.\n"
+            "**Security** — check protection and alert status.\n"
+            "**Utility** — AFK and server/member information.\n"
+            "**Settings** — check access status and manage command/channel locks."
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="04 · Where are my slash commands?",
+        value=(
+            "NEXUS keeps '/help' available globally. Server Management commands are published "
+            "inside a server after that module is enabled. If you just enabled it, allow a short "
+            "moment for Discord to refresh the command list. Make sure NEXUS is still in the "
+            "server and has the permissions it requested."
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="Need help?",
+        value=(
+            f"[Open the dashboard]({SITE_URL}/) · "
+            "[NEXUS project on GitHub](https://github.com/coltonmatthews85-ops/Nexus)"
+        ),
+        inline=False,
+    )
+    embed.set_footer(text="NEXUS • Configure on the web. Use it in Discord.")
     return embed
-
 
 # The embedded management module may already have registered a /help command.
 # NEXUS owns the public directory command, so replace any existing registration
@@ -72,7 +128,7 @@ async def help_command(interaction: discord.Interaction) -> None:
             f"Website: {SITE_URL}/", ephemeral=True
         )
     else:
-        await interaction.response.send_message("I've sent you the NEXUS directory in a DM!", ephemeral=True)
+        await interaction.response.send_message("I sent you the full NEXUS guide in DMs. It explains what to configure on the website, what to do with Discord commands, and how to enable Server Management.", ephemeral=True)
 
 
 # SERVER MANAGEMENT commands are registered only in guilds where the module is enabled.

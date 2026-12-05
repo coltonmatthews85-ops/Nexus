@@ -253,6 +253,7 @@ function populate(data){
   renderMultiSelect("gn-allowed_bot_roles");
   renderMultiSelect("rl-auto_role_ids");
   renderSetupChecklist(data);
+  renderBotPermissions(data);
 }
 function renderSetupChecklist(data){
   const host=$("setup-checklist-items"),progress=$("setup-progress");
@@ -279,6 +280,36 @@ function renderSetupChecklist(data){
     const go=document.createElement("button");go.type="button";go.className="setup-check-go";go.textContent="Open";
     go.addEventListener("click",()=>openTab(task.tab));
     row.append(go);host.append(row);
+  }
+}
+function renderBotPermissions(data){
+  const host=$("bot-permissions-list"),progress=$("permission-progress");
+  if(!host||!progress)return;
+  const permissions=data.bot_permissions||{};
+  const definitions=[
+    ["view_channel","View channels","Lets NEXUS see the channels where it is configured."],
+    ["send_messages","Send messages","Needed for welcome posts, logs, ticket panels, and announcements."],
+    ["read_message_history","Read message history","Needed to review context and create ticket transcripts."],
+    ["manage_webhooks","Manage webhooks","Lets Server Management use its own display name and profile picture."],
+    ["manage_channels","Manage channels","Needed to create and remove private ticket and temporary voice channels."],
+    ["manage_roles","Manage roles","Needed for automatic roles and role-based tools. NEXUS must be above roles it assigns."],
+    ["manage_messages","Manage messages","Needed for message cleanup and moderation actions."],
+    ["moderate_members","Timeout members","Needed for timeout actions and some AutoMod responses."],
+    ["kick_members","Kick members","Needed for kick actions."],
+    ["ban_members","Ban members","Needed for ban actions."],
+    ["manage_events","Manage events","Needed for creating and managing scheduled server events."],
+    ["manage_guild","Manage server settings","Needed for some server-level configuration and event features."]
+  ];
+  const granted=definitions.filter(([key])=>permissions[key]).length;
+  progress.textContent=`${granted} / ${definitions.length} available`;
+  host.replaceChildren();
+  for(const [key,title,description] of definitions){
+    const ok=!!permissions[key],row=document.createElement("div");
+    row.className="permission-item "+(ok?"granted":"missing");
+    const state=document.createElement("span");state.className="permission-state";state.textContent=ok?"✓":"!";
+    const copy=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");
+    name.textContent=title;detail.textContent=ok?"Available to NEXUS. "+description:description;
+    copy.append(name,detail);row.append(state,copy);host.append(row);
   }
 }
 function value(id){return $(id).value;}
@@ -373,6 +404,7 @@ async function save(section){
           currentConfig=refreshed;
           refreshResourceDropdowns(refreshed);
           renderSetupChecklist(refreshed);
+          renderBotPermissions(refreshed);
           $("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
           $("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
           $("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
@@ -522,6 +554,7 @@ $("module-server_management").addEventListener("change",async()=>{
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtStart)}/config`);
       currentConfig=refreshed;
       renderSetupChecklist(refreshed);
+      renderBotPermissions(refreshed);
       $("overview-module-state").textContent=refreshed.modules?.server_management
         ? "SERVER MANAGEMENT is enabled. Its commands are being synchronized with Discord."
         : "SERVER MANAGEMENT is disabled. Only /help is available in this server.";

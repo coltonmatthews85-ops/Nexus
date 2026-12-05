@@ -95,8 +95,18 @@ function populate(data){
   $("overview-module-state").textContent=(data.modules||{}).server_management
     ? "SERVER MANAGEMENT is enabled. Its commands should be available in this server."
     : "SERVER MANAGEMENT is disabled. Only /help is available in this server.";
-  $("module-server_management").checked=!!(data.modules||{}).server_management;
-  setModuleUi(!!(data.modules||{}).server_management);
+  const moduleToggle=$("module-server_management");
+  moduleToggle.checked=!!(data.modules||{}).server_management;
+  setModuleUi(moduleToggle.checked);
+  const moduleSync=data.module_sync||{};
+  moduleToggle.disabled=moduleSync.state==="pending";
+  if(moduleSync.state==="pending"){
+    $("module-status").textContent=moduleSync.enabled
+      ? "Enabled in settings. Discord is still publishing commands…"
+      : "Disabled in settings. Discord is still removing commands…";
+  }else if(moduleSync.state==="failed"){
+    $("module-status").textContent="The last Discord command update failed. Check the Render logs.";
+  }
   for(const key of boolIds){const el=$(`am-${key}`);if(el)el.checked=!!am[key];}
   for(const key of numberIds){const el=$(`am-${key}`);if(el)el.value=am[key]??"";}
   $("am-action").value=am.action||"delete_warn";

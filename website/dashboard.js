@@ -235,9 +235,7 @@ function populate(data){
   $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";
   setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);
   setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);
-  registerResourceDropdown("gn-allowed_bot_roles","role");
   renderMultiSelect("gn-allowed_bot_roles");
-  registerResourceDropdown("rl-auto_role_ids","role");
   renderMultiSelect("rl-auto_role_ids");
 }
 function value(id){return $(id).value;}

@@ -219,6 +219,8 @@ def track_created_role(guild_id: int, role_id: int):
 _channel_webhook_locks: dict[int, asyncio.Lock] = {}
 _channel_webhook_cache: dict[int, int] = {}
 _automod_message_times: dict[tuple[int, int], list[tuple[float, str]]] = {}
+_module_sync_status: dict[int, dict] = {}
+_module_sync_tasks: dict[int, asyncio.Task] = {}
 _automod_notice_last: dict[tuple[int, int], float] = {}
 raid_tracker: dict[str, dict[tuple[int, int], list[float]]] = {'ban': {}, 'channel': {}, 'everyone': {}}
 
@@ -4572,6 +4574,7 @@ async def api_guild_config(request: web.Request):
     return web.json_response({
         'guild': {'id': str(guild.id), 'name': guild.name},
         'modules': copy.deepcopy(cfg.get('enabled_modules', {'server_management': False})),
+        'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle'})),
         'automod': automod,
         'tickets': {
             **tickets,
@@ -4617,6 +4620,41 @@ async def api_guild_resources(request: web.Request):
         'ticket_types': list(cfg.get('ticket_config', {}).get('topics', ['General Support']))
     })
 
+async def _finish_module_toggle(guild: discord.Guild, enabled: bool, previous: bool) -> None:
+    """Publish module commands in the background so dashboard toggles return immediately."""
+    try:
+        count = await sync_guild_module_commands(guild)
+        _module_sync_status[guild.id] = {
+            'state': 'complete', 'enabled': enabled,
+            'commands_synced': count, 'error': None
+        }
+        print(
+            f'NEXUS module toggle complete: guild={guild.id} enabled={enabled} commands_synced={count}',
+            flush=True,
+        )
+    except Exception as exc:
+        print(
+            f'NEXUS module toggle failed: guild={guild.id} enabled={enabled} '
+            f'error={type(exc).__name__}: {exc}',
+            flush=True,
+        )
+        gcfg(guild.id).setdefault('enabled_modules', {})['server_management'] = previous
+        save_config(config)
+        _module_sync_status[guild.id] = {
+            'state': 'failed', 'enabled': previous,
+            'commands_synced': None,
+            'error': f'{type(exc).__name__}: {exc}'
+        }
+        try:
+            await sync_guild_module_commands(guild)
+        except Exception as restore_exc:
+            print(
+                f'NEXUS module command restore failed: guild={guild.id} '
+                f'error={type(restore_exc).__name__}: {restore_exc}',
+                flush=True,
+            )
+
+
 async def api_update_modules(request: web.Request):
     guild, cfg = await _api_guild(request)
     try:
@@ -4630,21 +4668,20 @@ async def api_update_modules(request: web.Request):
         raise web.HTTPBadRequest(text='server_management must be true or false')
     modules = cfg.setdefault('enabled_modules', {})
     previous = bool(modules.get('server_management', False))
+    if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
+        raise web.HTTPConflict(text='A SERVER MANAGEMENT command update is already in progress.')
     modules['server_management'] = enabled
-    print(f'NEXUS module toggle requested: guild={guild.id} enabled={enabled}', flush=True)
-    try:
-        count = await sync_guild_module_commands(guild)
-    except Exception as exc:
-        print(f'NEXUS module toggle failed: guild={guild.id} enabled={enabled} error={type(exc).__name__}: {exc}', flush=True)
-        modules['server_management'] = previous
-        try:
-            await sync_guild_module_commands(guild)
-        except Exception:
-            pass
-        raise web.HTTPBadGateway(text=f'Discord command sync failed; the previous module setting was kept: {type(exc).__name__}')
+    _module_sync_status[guild.id] = {
+        'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None
+    }
     save_config(config)
-    print(f'NEXUS module toggle saved: guild={guild.id} enabled={enabled} commands_synced={count}', flush=True)
-    return web.json_response({'ok': True, 'modules': modules, 'commands_synced': count})
+    print(f'NEXUS module toggle queued: guild={guild.id} enabled={enabled}', flush=True)
+    task = asyncio.create_task(_finish_module_toggle(guild, enabled, previous))
+    _module_sync_tasks[guild.id] = task
+    return web.json_response({
+        'ok': True, 'modules': copy.deepcopy(modules),
+        'sync_pending': True, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
+    })
 
 
 async def api_update_automod(request: web.Request):

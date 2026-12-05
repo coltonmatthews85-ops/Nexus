@@ -135,6 +135,11 @@ def _session_cipher():
         return None
 
 
+def _cookie_secure(request: Request) -> bool:
+    forwarded = request.headers.get('x-forwarded-proto', '').split(',', 1)[0].strip().lower()
+    return request.url.scheme == 'https' or forwarded == 'https'
+
+
 def _seal_session(session_data: dict) -> str:
     cipher = _session_cipher()
     if cipher is None:
@@ -178,7 +183,7 @@ async def _session(request: Request, response: Response) -> dict | None:
             session_data["refresh_token"] = refreshed.get("refresh_token", session_data["refresh_token"])
             session_data["expires_at"] = time.time() + int(refreshed.get("expires_in", 3600))
             response.set_cookie(
-                "nexus_session", _seal_session(session_data), httponly=True, secure=True,
+                "nexus_session", _seal_session(session_data), httponly=True, secure=_cookie_secure(request),
                 samesite="lax", max_age=SESSION_MAX_AGE, path="/"
             )
         except Exception:
@@ -299,7 +304,7 @@ async def _management_request(method: str, path: str, *, params=None, payload=No
         async with session.request(
             method, f"{MANAGEMENT_API_URL}{path}", params=params, json=payload,
             headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
-            timeout=aiohttp.ClientTimeout(total=20),
+            timeout=aiohttp.ClientTimeout(total=60),
         ) as response:
             data = await response.json(content_type=None)
             return response.status, data
@@ -324,8 +329,12 @@ async def health():
 async def discord_login():
     if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET or _session_cipher() is None:
         return JSONResponse({"detail": "Discord sign-in is not fully configured. Check the OAuth credentials and NEXUS_SESSION_ENCRYPTION_KEY in the NEXUS service environment."}, status_code=503)
+    now = time.time()
+    for expired_state, expiry in list(oauth_states.items()):
+        if expiry < now:
+            oauth_states.pop(expired_state, None)
     state = secrets.token_urlsafe(32)
-    oauth_states[state] = time.time() + 600
+    oauth_states[state] = now + 600
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
         "redirect_uri": OAUTH_REDIRECT_URI,
@@ -335,7 +344,7 @@ async def discord_login():
         "prompt": "consent",
     })
     response = RedirectResponse(url, status_code=302)
-    response.set_cookie("nexus_oauth_state", state, httponly=True, secure=True, samesite="lax", max_age=600)
+    response.set_cookie("nexus_oauth_state", state, httponly=True, secure=_cookie_secure(request), samesite="lax", max_age=600, path="/")
     return response
 
 
@@ -391,9 +400,9 @@ async def discord_callback(request: Request):
             "expires_at": time.time() + int(token_data.get("expires_in", 3600)),
         }
         response = RedirectResponse("/server-management", status_code=303)
-        response.delete_cookie("nexus_oauth_state", path="/")
+        response.delete_cookie("nexus_oauth_state", path="/", secure=_cookie_secure(request), httponly=True, samesite="lax")
         response.set_cookie(
-            "nexus_session", _seal_session(session_data), httponly=True, secure=True,
+            "nexus_session", _seal_session(session_data), httponly=True, secure=_cookie_secure(request),
             samesite="lax", max_age=SESSION_MAX_AGE, path="/"
         )
         return response

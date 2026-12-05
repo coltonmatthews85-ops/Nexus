@@ -161,6 +161,11 @@
           <div class="settings-grid controls">
             <label>Welcome channel<select id="wl-channel_id"></select></label>
           </div>
+          <label class="wide-field">Helpful channels shown on the welcome card
+            <details class="multi-select"><summary id="wl-pinned_channel_ids-summary">Choose channels…</summary><div class="multi-select-options" id="wl-pinned_channel_ids-options"></div></details>
+            <select id="wl-pinned_channel_ids" multiple hidden></select>
+            <span class="hint">Select up to 10 text channels, such as rules, introductions, or announcements. They appear as clickable channel mentions on the welcome card.</span>
+          </label>
           <label class="wide-field">Welcome message<textarea id="wl-message" rows="3" maxlength="1500"></textarea><span class="hint">Placeholders: {user}, {username}, {server}, {count}</span></label>
           <label class="wide-field">Custom welcome image URL<input id="wl-banner_url" type="url" placeholder="https://example.com/your-image.png"><span class="hint">Paste a direct link to any image or GIF. When set, this image is used instead of the member's profile picture.</span></label>
           <label class="check-field"><input id="wl-image_enabled" type="checkbox" checked> Generate a personalized image with the member's profile picture (only used when no custom image URL is set)</label>

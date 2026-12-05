@@ -39,13 +39,37 @@
           </div>
           <label class="switch"><input id="module-server_management" type="checkbox"><span></span> Enabled</label>
         </section>
-        <nav class="tabs" aria-label="Dashboard sections">
-          <button class="tab active" data-tab="automod">AutoMod</button>
-          <button class="tab" data-tab="tickets">Tickets</button>
-          <button class="tab" data-tab="welcome">Welcome</button>
-          <button class="tab" data-tab="logs">Logs</button>
-        </nav>
-        <section class="tab-panel" id="tab-automod">
+        <aside class="dashboard-sidebar" aria-label="Server dashboard navigation">
+          <div class="sidebar-server"><span class="server-avatar" id="server-avatar">N</span><span><strong id="sidebar-server-name">Your server</strong><small>Server dashboard</small></span></div>
+          <div class="sidebar-label">GENERAL</div>
+          <nav class="tabs" aria-label="Dashboard sections">
+            <button class="tab active" data-tab="overview"><span class="nav-icon">⌂</span>Overview</button>
+          </nav>
+          <div class="sidebar-label">SERVER MANAGEMENT</div>
+          <nav class="tabs" aria-label="Server management">
+            <button class="tab" data-tab="automod"><span class="nav-icon">◈</span>AutoMod</button>
+            <button class="tab" data-tab="tickets"><span class="nav-icon">▤</span>Tickets</button>
+            <button class="tab" data-tab="welcome"><span class="nav-icon">✳</span>Welcome</button>
+            <button class="tab" data-tab="logs"><span class="nav-icon">≡</span>Logging</button>
+          </nav>
+          <div class="sidebar-label">MORE TOOLS</div>
+          <div class="sidebar-coming"><span>Roles &amp; Menus</span><small>Planned</small></div>
+          <div class="sidebar-coming"><span>Custom Commands</span><small>Planned</small></div>
+          <div class="sidebar-coming"><span>Analytics</span><small>Planned</small></div>
+          <div class="sidebar-footer">NEXUS <span>SERVER CONTROL</span></div>
+        </aside>
+        <div class="dashboard-main">
+        <section class="tab-panel overview-panel" id="tab-overview">
+          <div class="section-title"><div><div class="eyebrow">SERVER OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>Manage the tools connected to this community.</p></div></div>
+          <div class="overview-cards">
+            <article class="overview-card"><span class="overview-icon">◈</span><div><strong>AutoMod</strong><small id="overview-automod">Loading status</small></div><button class="text-action" data-go="automod">Configure</button></article>
+            <article class="overview-card"><span class="overview-icon">▤</span><div><strong>Tickets</strong><small id="overview-tickets">Loading status</small></div><button class="text-action" data-go="tickets">Configure</button></article>
+            <article class="overview-card"><span class="overview-icon">✳</span><div><strong>Welcome</strong><small id="overview-welcome">Loading status</small></div><button class="text-action" data-go="welcome">Configure</button></article>
+            <article class="overview-card"><span class="overview-icon">≡</span><div><strong>Logging</strong><small id="overview-logs">Loading status</small></div><button class="text-action" data-go="logs">Configure</button></article>
+          </div>
+          <div class="overview-note"><strong>Module access</strong><p id="overview-module-state">Loading module status…</p></div>
+        </section>
+        <section class="tab-panel hidden" id="tab-automod">
           <div class="section-title"><div><div class="eyebrow">PROTECTION</div><h2>AutoMod</h2><p>Choose what gets filtered and how the bot responds.</p></div><label class="switch"><input id="am-enabled" type="checkbox"><span></span> Enabled</label></div>
           <div class="settings-grid">
             <label class="setting"><span>Discord invite links</span><input id="am-invite_links" type="checkbox"></label>
@@ -109,7 +133,8 @@
           <div class="settings-grid controls"><label>Log channel<select id="lg-channel_id"></select></label></div>
           <div class="actions"><button class="primary-button save" data-save="logs">Save log channel</button><span class="save-status" id="logs-status"></span></div>
         </section>
-      </div>
+        </div><!-- /.dashboard-main -->
+      </div><!-- /#dashboard-content -->
     </section>
     <div id="toast" role="status" aria-live="polite"></div>
   </main>

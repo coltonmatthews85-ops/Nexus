@@ -4,3 +4,47 @@
 @media(max-width:850px){.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.server-picker{grid-template-columns:1fr 2fr}.server-picker .primary-button{grid-column:1/-1;justify-self:start}.page-heading{align-items:flex-start;gap:18px;flex-direction:column}}
 @media(max-width:520px){.shell{width:calc(100% - 28px);padding-top:30px}.topbar{padding:0 15px}.settings-grid{grid-template-columns:1fr}.server-picker{grid-template-columns:1fr}.section-title{align-items:flex-start;gap:18px;flex-direction:column}.page-heading h1{font-size:40px}.welcome{margin:50px auto}.welcome h1{font-size:54px}}
 .module-control{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:24px}.module-control h2{font-size:20px;margin:7px 0}.module-control p{max-width:700px;line-height:1.6}.module-control .switch{white-space:nowrap}.tab:disabled,.save:disabled{opacity:.35;cursor:not-allowed}.tab-panel.module-disabled{opacity:.45;pointer-events:none;user-select:none}@media(max-width:600px){.module-control{align-items:flex-start;flex-direction:column}}
+
+
+/* Compact control-panel layout: clearer hierarchy, less oversized whitespace. */
+.shell{width:min(1320px,calc(100% - 48px));padding:30px 0 56px}
+.topbar{height:64px;padding:0 max(24px,calc((100% - 1320px)/2))}
+.page-heading{margin-bottom:18px}
+.page-heading h1{font-size:34px;letter-spacing:-.045em;margin:6px 0}
+.page-heading .muted{margin:0}
+.server-picker{padding:14px 18px;grid-template-columns:175px minmax(220px,1fr) minmax(170px,auto);gap:12px}
+.panel{border-radius:9px}
+#dashboard-content{display:grid;grid-template-columns:190px minmax(0,1fr);grid-template-areas:"module module" "nav content";column-gap:24px;align-items:start;margin-top:20px}
+.module-control{grid-area:module;margin:0;padding:16px 18px;background:#111827;border-color:#29344a}
+.module-control h2{font-size:16px;letter-spacing:.02em;margin:5px 0}
+.module-control p{font-size:12px;margin:5px 0 0;max-width:760px}
+#module-status{margin-top:7px;font-size:11px}
+.tabs{grid-area:nav;display:flex;flex-direction:column;gap:4px;margin:0;padding:8px;border:1px solid var(--line);border-radius:9px;background:#0e1420;position:sticky;top:16px;overflow:visible}
+.tab{text-align:left;border:0;border-radius:6px;padding:11px 12px;font-size:12px}
+.tab.active{background:#202b42;color:#f2f4fb;border-color:transparent}
+.tab-panel{grid-area:content;min-width:0;padding:0 0 26px}
+.tab-panel:not(.hidden){display:block}
+.section-title{margin:0 0 16px;padding:0 0 13px;border-bottom:1px solid var(--line)}
+.section-title h2{font-size:22px;margin:4px 0}
+.section-title p{font-size:11px}
+.settings-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:10px 0}
+.setting{padding:11px 12px;min-height:46px;font-size:11px}
+.controls label{font-size:11px}
+select,input,textarea{padding:9px 10px;font-size:12px}
+.actions{margin-top:16px}
+.primary-button{padding:10px 14px}
+.module-control .switch{font-size:12px}
+.tab-panel.module-disabled{opacity:.42}
+#toast{z-index:10}
+@media(max-width:850px){
+  #dashboard-content{grid-template-columns:1fr;grid-template-areas:"module" "nav" "content";row-gap:14px}
+  .tabs{position:static;flex-direction:row;overflow-x:auto}
+  .tab{flex:0 0 auto}
+  .settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  .shell{width:calc(100% - 28px);padding-top:22px}
+  .server-picker{grid-template-columns:1fr}
+  .settings-grid{grid-template-columns:1fr}
+  .module-control{padding:14px}
+}

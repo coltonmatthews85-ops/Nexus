@@ -252,6 +252,34 @@ function populate(data){
   setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);
   renderMultiSelect("gn-allowed_bot_roles");
   renderMultiSelect("rl-auto_role_ids");
+  renderSetupChecklist(data);
+}
+function renderSetupChecklist(data){
+  const host=$("setup-checklist-items"),progress=$("setup-progress");
+  if(!host||!progress)return;
+  const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{},logs=data.logs||{};
+  const moduleOn=!!data.modules?.server_management;
+  const tasks=[
+    {title:"Turn on Server Management",description:"Publish this module's server commands so its tools are available in Discord.",done:moduleOn,tab:"overview",doneText:"Module is enabled."},
+    {title:"Choose AutoMod protection",description:am.enabled?"AutoMod is active. Review its filters and exemptions.":"Enable AutoMod when you're ready to filter spam, links, and unwanted messages.",done:!!am.enabled,tab:"automod",doneText:"AutoMod is enabled."},
+    {title:"Finish ticket routing",description:!tk.enabled?"Ticket support is currently off; enable it when your team is ready.":tk.panel_channel_id?"Ticket panel destination is selected.":"Choose the channel where members should open support tickets.",done:!tk.enabled||!!tk.panel_channel_id,tab:"tickets",doneText:tk.enabled?"Ticket destination is configured.":"Ticket system is optional and currently off."},
+    {title:"Set the welcome destination",description:!wl.enabled?"Welcome messages are off; enable them when you want to greet new members.":wl.channel_id?"New members have a welcome destination.":"Choose where NEXUS should greet new members.",done:!wl.enabled||!!wl.channel_id,tab:"welcome",doneText:wl.enabled?"Welcome channel is configured.":"Welcome messages are optional and currently off."},
+    {title:"Choose a log channel",description:!logs.enabled?"Server logging is off; enable it when you want an event record.":logs.channel_id?"Server events have a log destination.":"Choose where moderation and server events should be recorded.",done:!logs.enabled||!!logs.channel_id,tab:"logs",doneText:logs.enabled?"Log channel is configured.":"Logging is optional and currently off."}
+  ];
+  const completed=tasks.filter(task=>task.done).length;
+  progress.textContent=`${completed} / ${tasks.length} ready`;
+  host.replaceChildren();
+  for(const task of tasks){
+    const row=document.createElement("div");row.className="setup-check-item"+(task.done?" complete":"");
+    const mark=document.createElement("span");mark.className="setup-check-mark";mark.textContent=task.done?"✓":"•";
+    const copy=document.createElement("div");copy.className="setup-check-copy";
+    const title=document.createElement("strong");title.textContent=task.title;
+    const description=document.createElement("small");description.textContent=task.done?task.doneText:task.description;
+    copy.append(title,description);row.append(mark,copy);
+    const go=document.createElement("button");go.type="button";go.className="setup-check-go";go.textContent="Open";
+    go.addEventListener("click",()=>openTab(task.tab));
+    row.append(go);host.append(row);
+  }
 }
 function value(id){return $(id).value;}
 function checked(id){return $(id).checked;}
@@ -343,6 +371,11 @@ async function save(section){
       if(selectedGuild===guildAtSave){
         currentConfig=refreshed;
         refreshResourceDropdowns(refreshed);
+        renderSetupChecklist(refreshed);
+        $("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
+        $("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
+        $("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
+        $("overview-logs").textContent=refreshed.logs?.channel_id?"Log channel configured":"Not configured";
       }
     }
   }catch(error){

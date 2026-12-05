@@ -3789,18 +3789,20 @@ class _GroupEntitySelectView(discord.ui.View):
             if parameter.type == discord.AppCommandOptionType.role:
                 control = discord.ui.RoleSelect(placeholder=placeholder, min_values=minimum, max_values=1)
             elif parameter.type == discord.AppCommandOptionType.channel:
-                control = discord.ui.ChannelSelect(placeholder=placeholder, min_values=minimum, max_values=1)
+                allowed_types = getattr(parameter, 'channel_types', None)
+                select_kwargs = {'placeholder': placeholder, 'min_values': minimum, 'max_values': 1}
+                if allowed_types:
+                    select_kwargs['channel_types'] = allowed_types
+                control = discord.ui.ChannelSelect(**select_kwargs)
             else:
                 control = discord.ui.UserSelect(placeholder=placeholder, min_values=minimum, max_values=1)
-            control.callback = self._make_select_callback(parameter.name)
+            control.callback = self._make_select_callback(parameter.name, control)
             self.add_item(control)
         self.add_item(_GroupEntityContinueButton(self))
 
-    def _make_select_callback(self, name):
+    def _make_select_callback(self, name, control):
         async def callback(interaction: discord.Interaction):
-            control = interaction.data
-            selected = next((item for item in self.children if getattr(item, 'custom_id', None) == control.get('custom_id')), None)
-            values = getattr(selected, 'values', []) if selected else []
+            values = getattr(control, 'values', [])
             if values:
                 self.selected_values[name] = values[0]
             else:

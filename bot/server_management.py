@@ -1,4 +1,5 @@
 import os
+import logging
 import re
 import io
 import base64
@@ -4144,7 +4145,7 @@ class _WelcomeActionSelect(discord.ui.Select):
             discord.SelectOption(label='Clear helpful channels', value='clear_channels', description='Remove every helpful channel link', emoji='🧹'),
             discord.SelectOption(label='Preview welcome card', value='preview', description='Preview the current design privately', emoji='👁️'),
             discord.SelectOption(label='Send test welcome', value='test', description='Send a test to the configured welcome channel', emoji='📨'),
-            discord.SelectOption(label='Disable welcome messages', value='disable', description='Turn off welcome messages for this server', emoji='⏻'),
+            discord.SelectOption(label='Disable welcome messages', value='disable', description='Turn off welcome messages for this server', emoji='🚫'),
         ]
         super().__init__(placeholder='Choose what you want to manage…', min_values=1, max_values=1, options=options)
 

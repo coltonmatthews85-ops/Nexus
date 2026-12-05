@@ -3410,59 +3410,68 @@ async def api_update_tickets(request: web.Request):
     panel_warning = None
     panel_id = current.get('panel_channel_id')
     if panel_id:
-        panel_channel = guild.get_channel(int(panel_id))
-        if not isinstance(panel_channel, discord.TextChannel):
-            panel_warning = 'Ticket settings were saved, but the selected panel channel is no longer available.'
+        retry_after = int(current.get('_panel_retry_after', 0) or 0)
+        if retry_after > int(time.time()):
+            wait_minutes = max(1, (retry_after - int(time.time()) + 59) // 60)
+            panel_warning = (
+                'Ticket settings were saved. Discord rate limiting is still active; '
+                f'NEXUS will not retry the panel refresh for about {wait_minutes} more minutes. '
+                'Your existing panel was left in place.'
+            )
         else:
-            message_id = current.get('panel_message_id')
-            panel_message = None
-            if message_id:
-                try:
-                    panel_message = await panel_channel.fetch_message(int(message_id))
-                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                    panel_message = None
-            try:
-                if not current.get('enabled', True):
-                    sent = await send_module_message(panel_channel, content='Ticket support is currently disabled.')
-                else:
-                    panel_embed = discord.Embed(
-                        title=current.get('title', '🎫 Support Tickets'),
-                        description=current.get('description', 'Choose a support category to open a private ticket.'),
-                        color=discord.Color.blurple()
-                    )
-                    panel_view = TicketPanelView(current.get('topics', ['General Support']))
-                    sent = await send_module_message(panel_channel, embed=panel_embed, view=panel_view)
-                # Replace the previous panel only after the new message was posted.
-                if panel_message:
+            panel_channel = guild.get_channel(int(panel_id))
+            if not isinstance(panel_channel, discord.TextChannel):
+                panel_warning = 'Ticket settings were saved, but the selected panel channel is no longer available.'
+            else:
+                message_id = current.get('panel_message_id')
+                panel_message = None
+                if message_id:
                     try:
-                        await panel_message.delete()
+                        panel_message = await panel_channel.fetch_message(int(message_id))
                     except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                        pass
-                current['panel_message_id'] = sent.id
-                current.pop('_panel_retry_after', None)
-                current.pop('_panel_rate_limit_count', None)
-            except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
-                if isinstance(exc, discord.HTTPException) and getattr(exc, 'status', None) == 429:
-                    retry_count = min(6, int(current.get('_panel_rate_limit_count', 0)) + 1)
-                    cooldown_seconds = min(3600, 900 * (2 ** (retry_count - 1)))
-                    current['_panel_rate_limit_count'] = retry_count
-                    current['_panel_retry_after'] = int(time.time() + cooldown_seconds)
-                    panel_warning = (
-                        'Ticket settings were saved. Discord is temporarily rate-limiting NEXUS, '
-                        f'so panel refresh is paused for about {max(1, cooldown_seconds // 60)} minutes. '
-                        'Your existing panel was left in place. Do not keep retrying.'
+                        panel_message = None
+                try:
+                    if not current.get('enabled', True):
+                        sent = await send_module_message(panel_channel, content='Ticket support is currently disabled.')
+                    else:
+                        panel_embed = discord.Embed(
+                            title=current.get('title', '🎫 Support Tickets'),
+                            description=current.get('description', 'Choose a support category to open a private ticket.'),
+                            color=discord.Color.blurple()
+                        )
+                        panel_view = TicketPanelView(current.get('topics', ['General Support']))
+                        sent = await send_module_message(panel_channel, embed=panel_embed, view=panel_view)
+                    # Replace the previous panel only after the new message was posted.
+                    if panel_message:
+                        try:
+                            await panel_message.delete()
+                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                            pass
+                    current['panel_message_id'] = sent.id
+                    current.pop('_panel_retry_after', None)
+                    current.pop('_panel_rate_limit_count', None)
+                except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+                    if isinstance(exc, discord.HTTPException) and getattr(exc, 'status', None) == 429:
+                        retry_count = min(6, int(current.get('_panel_rate_limit_count', 0)) + 1)
+                        cooldown_seconds = min(3600, 900 * (2 ** (retry_count - 1)))
+                        current['_panel_rate_limit_count'] = retry_count
+                        current['_panel_retry_after'] = int(time.time() + cooldown_seconds)
+                        panel_warning = (
+                            'Ticket settings were saved. Discord is temporarily rate-limiting NEXUS, '
+                            f'so panel refresh is paused for about {max(1, cooldown_seconds // 60)} minutes. '
+                            'Your existing panel was left in place. Do not keep retrying.'
+                        )
+                    else:
+                        panel_warning = (
+                            'Ticket settings were saved, but NEXUS could not refresh the panel. '
+                            f'Check the panel channel settings and permissions ({type(exc).__name__}). '
+                            'Your existing panel was left in place.'
+                        )
+                    print(
+                        f'Ticket panel refresh failed: guild={guild.id} channel={panel_channel.id} '
+                        f'error={type(exc).__name__}: {exc}',
+                        flush=True,
                     )
-                else:
-                    panel_warning = (
-                        'Ticket settings were saved, but NEXUS could not refresh the panel. '
-                        f'Check the panel channel settings and permissions ({type(exc).__name__}). '
-                        'Your existing panel was left in place.'
-                    )
-                print(
-                    f'Ticket panel refresh failed: guild={guild.id} channel={panel_channel.id} '
-                    f'error={type(exc).__name__}: {exc}',
-                    flush=True,
-                )
     cloud_save = save_config(config)
     if cloud_save is not None:
         try:

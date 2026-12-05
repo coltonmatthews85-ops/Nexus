@@ -71,16 +71,19 @@
         </section>
         <section class="tab-panel hidden" id="tab-automod">
           <div class="section-title"><div><div class="eyebrow">PROTECTION</div><h2>AutoMod</h2><p>Choose what gets filtered and how the bot responds.</p></div><label class="switch"><input id="am-enabled" type="checkbox"><span></span> Enabled</label></div>
-          <div class="settings-grid">
-            <label class="setting"><span>Discord invite links</span><input id="am-invite_links" type="checkbox"></label>
-            <label class="setting"><span>All external links</span><input id="am-all_links" type="checkbox"></label>
-            <label class="setting"><span>Message spam</span><input id="am-spam" type="checkbox"></label>
-            <label class="setting"><span>Excessive mentions</span><input id="am-mention_spam" type="checkbox"></label>
-            <label class="setting"><span>Excessive capital letters</span><input id="am-excessive_caps" type="checkbox"></label>
-            <label class="setting"><span>Emoji spam</span><input id="am-emoji_spam" type="checkbox"></label>
-            <label class="setting"><span>Blacklist words</span><input id="am-blacklist_enabled" type="checkbox"></label>
-          </div>
-          <div class="settings-grid controls">
+          <details class="automod-group" open><summary>What should AutoMod catch?</summary>
+            <div class="settings-grid">
+              <label class="setting"><span>Discord invite links</span><input id="am-invite_links" type="checkbox"></label>
+              <label class="setting"><span>All external links</span><input id="am-all_links" type="checkbox"></label>
+              <label class="setting"><span>Message spam</span><input id="am-spam" type="checkbox"></label>
+              <label class="setting"><span>Excessive mentions</span><input id="am-mention_spam" type="checkbox"></label>
+              <label class="setting"><span>Excessive capital letters</span><input id="am-excessive_caps" type="checkbox"></label>
+              <label class="setting"><span>Emoji spam</span><input id="am-emoji_spam" type="checkbox"></label>
+              <label class="setting"><span>Blacklist words</span><input id="am-blacklist_enabled" type="checkbox"></label>
+            </div>
+          </details>
+          <details class="automod-group"><summary>How should AutoMod respond?</summary>
+            <div class="settings-grid controls">
             <label>Action<select id="am-action"><option value="delete_warn">Delete + warn</option><option value="delete">Delete only</option><option value="warn">Warn only</option></select></label>
             <label>Maximum mentions<input id="am-max_mentions" type="number" min="1" max="25"></label>
             <label>Caps percentage<input id="am-caps_percent" type="number" min="50" max="100"></label>
@@ -91,15 +94,21 @@
             <label>Timeout length (minutes)<input id="am-timeout_minutes" type="number" min="1" max="10080"></label>
             <label>Action log channel<select id="am-log_channel_id"></select></label>
           </div>
-          <div class="settings-grid">
-            <label class="setting"><span>Notify the member</span><input id="am-notify_user" type="checkbox"></label>
-            <label class="setting"><span>Log AutoMod actions</span><input id="am-log_actions" type="checkbox"></label>
-          </div>
-          <div class="settings-grid controls">
-            <label>Exempt roles<select id="am-exempt_role_ids" multiple size="5"></select><span class="hint">Hold Ctrl to select more than one.</span></label>
-            <label>Exempt channels<select id="am-exempt_channel_ids" multiple size="5"></select><span class="hint">Hold Ctrl to select more than one.</span></label>
-            <label>Blacklisted words<textarea id="am-blacklist_words" rows="5" placeholder="One word or phrase per line"></textarea></label>
-          </div>
+            </div>
+          </details>
+          <details class="automod-group"><summary>Notifications and action logs</summary>
+            <div class="settings-grid">
+              <label class="setting"><span>Notify the member</span><input id="am-notify_user" type="checkbox"></label>
+              <label class="setting"><span>Log AutoMod actions</span><input id="am-log_actions" type="checkbox"></label>
+            </div>
+          </details>
+          <details class="automod-group"><summary>Exemptions and blocked words</summary>
+            <div class="settings-grid controls">
+              <label>Exempt roles<select id="am-exempt_role_ids" multiple size="5"></select><span class="hint">Hold Ctrl to select more than one.</span></label>
+              <label>Exempt channels<select id="am-exempt_channel_ids" multiple size="5"></select><span class="hint">Hold Ctrl to select more than one.</span></label>
+              <label>Blacklisted words<textarea id="am-blacklist_words" rows="5" placeholder="One word or phrase per line"></textarea></label>
+            </div>
+          </details>
           <div class="actions"><button class="primary-button save" data-save="automod">Save AutoMod settings</button><span class="save-status" id="automod-status"></span></div>
         </section>
 
@@ -125,7 +134,8 @@
             <label>Welcome channel<select id="wl-channel_id"></select></label>
           </div>
           <label class="wide-field">Welcome message<textarea id="wl-message" rows="3" maxlength="1500"></textarea><span class="hint">Placeholders: {user}, {username}, {server}, {count}</span></label>
-          <label class="check-field"><input id="wl-image_enabled" type="checkbox" checked> Generate a personalized welcome image with the member avatar</label>
+          <label class="wide-field">Custom welcome image URL<input id="wl-banner_url" type="url" placeholder="https://example.com/your-image.png"><span class="hint">Paste a direct link to any image or GIF. When set, this image is used instead of the member's profile picture.</span></label>
+          <label class="check-field"><input id="wl-image_enabled" type="checkbox" checked> Generate a personalized image with the member's profile picture (only used when no custom image URL is set)</label>
           <div class="actions"><button class="primary-button save" data-save="welcome">Save welcome settings</button><span class="save-status" id="welcome-status"></span></div>
         </section>
 

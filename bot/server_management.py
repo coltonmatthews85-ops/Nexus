@@ -2913,6 +2913,53 @@ async def api_guild_config(request: web.Request):
         'active_tickets': sum(1 for t in cfg.get('active_tickets', {}).values() if t.get('status', 'open') == 'open')
     })
 
+async def api_create_guild_resource(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    if not isinstance(payload, dict):
+        raise web.HTTPBadRequest(text='Expected an object')
+    resource_type = payload.get('type')
+    if resource_type not in {'role', 'category', 'channel'}:
+        raise web.HTTPBadRequest(text='Resource type must be role, category, or channel')
+    defaults = {'role': 'Staff', 'category': 'Tickets', 'channel': 'new-channel'}
+    name = defaults[resource_type]
+    try:
+        if resource_type == 'role':
+            existing = discord.utils.get(guild.roles, name=name)
+            resource = existing or await guild.create_role(
+                name=name, colour=discord.Colour.dark_grey(),
+                reason='NEXUS dashboard: create generic role'
+            )
+            if not existing:
+                track_created_role(guild.id, resource.id)
+        elif resource_type == 'category':
+            existing = discord.utils.get(guild.categories, name=name)
+            resource = existing or await guild.create_category(
+                name=name, reason='NEXUS dashboard: create generic category'
+            )
+            if not existing:
+                track_created_channel(guild.id, resource.id)
+        else:
+            existing = discord.utils.get(guild.text_channels, name=name)
+            resource = existing or await guild.create_text_channel(
+                name=name, reason='NEXUS dashboard: create generic text channel'
+            )
+            if not existing:
+                track_created_channel(guild.id, resource.id)
+    except discord.Forbidden:
+        permission = 'Manage Roles' if resource_type == 'role' else 'Manage Channels'
+        raise web.HTTPForbidden(text=f'NEXUS needs {permission} permission and a suitable role position to create this resource')
+    except discord.HTTPException as exc:
+        raise web.HTTPBadRequest(text=f'Discord could not create this resource: {exc}')
+    return web.json_response({
+        'ok': True, 'type': resource_type,
+        'resource': {'id': str(resource.id), 'name': resource.name}
+    })
+
+
 async def api_guild_resources(request: web.Request):
     guild, cfg = await _api_guild(request)
     return web.json_response({
@@ -3208,6 +3255,7 @@ async def start_internal_api():
     app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
     app.router.add_get('/api/guilds/{guild_id}/config', api_guild_config)
     app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)
+    app.router.add_post('/api/guilds/{guild_id}/resources', api_create_guild_resource)
     app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
     app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
     app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)

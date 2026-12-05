@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import logging
 import os
 import secrets
@@ -79,7 +80,7 @@ async def help_command(interaction: discord.Interaction) -> None:
 # SERVER MANAGEMENT commands are registered only in guilds where the module is enabled.
 # Keep /help as the sole global command; the module owns per-guild command syncing.
 management.configure_module_commands(
-    [command.copy() for command in tree.get_commands() if command.name != "help"]
+    [copy.deepcopy(command) for command in tree.get_commands() if command.name != "help"]
 )
 for _command in list(tree.get_commands()):
     if _command.name != "help":

@@ -98,3 +98,5 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 .multi-select-options label:hover{background:#202b40}
 .multi-select-options input{width:15px;height:15px;flex:none}
 @media(max-width:650px){.module-identity{grid-template-columns:1fr}.identity-fields{grid-template-columns:1fr}}
+
+.module-control{flex-wrap:wrap}.module-identity{flex:1 0 100%}

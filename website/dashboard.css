@@ -81,3 +81,20 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 @media(max-width:560px){.overview-cards{grid-template-columns:1fr}.overview-card{padding:12px}.text-action{font-size:9px}}
 
 .automod-group{border:1px solid var(--border,#343746);border-radius:12px;padding:14px 16px;margin:14px 0}.automod-group summary{cursor:pointer;font-weight:650;list-style:none}.automod-group summary::-webkit-details-marker{display:none}.automod-group summary:after{content:"＋";float:right}.automod-group[open] summary:after{content:"−"}.automod-group .settings-grid{margin-top:16px}
+
+/* Module identity and checkbox multi-select controls. */
+.module-identity{grid-column:1/-1;border-top:1px solid var(--line);margin-top:16px;padding-top:15px;display:grid;grid-template-columns:minmax(190px,.8fr) minmax(280px,1.2fr);gap:20px}
+.module-identity h3{font-size:14px;margin:6px 0}
+.identity-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.identity-fields label{display:flex;flex-direction:column;gap:7px;font-size:11px;color:#aeb7cc;font-weight:700}
+.identity-fields .actions{grid-column:1/-1;margin-top:0}
+.multi-select{position:relative;border:1px solid #303950;border-radius:6px;background:#0c111b;color:var(--text);font:12px Manrope}
+.multi-select summary{list-style:none;cursor:pointer;padding:10px 12px;min-height:36px}
+.multi-select summary::-webkit-details-marker{display:none}
+.multi-select summary:after{content:"▾";float:right;color:#9ba8cf}
+.multi-select[open] summary:after{content:"▴"}
+.multi-select-options{position:absolute;z-index:8;top:calc(100% + 4px);left:0;right:0;max-height:230px;overflow:auto;padding:7px;background:#111827;border:1px solid #394660;border-radius:7px;box-shadow:0 12px 28px #0009}
+.multi-select-options label{display:flex;align-items:center;gap:9px;padding:8px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:500;color:#dce2f3}
+.multi-select-options label:hover{background:#202b40}
+.multi-select-options input{width:15px;height:15px;flex:none}
+@media(max-width:650px){.module-identity{grid-template-columns:1fr}.identity-fields{grid-template-columns:1fr}}

@@ -3046,6 +3046,7 @@ async def community_suggest(interaction: discord.Interaction, idea: str):
         icon_url=interaction.user.display_avatar.url
     )
     embed.set_footer(text=f'NEXUS_SUGGESTION|{interaction.user.id}')
+    await interaction.response.defer(ephemeral=True)
     try:
         message = await send_module_message(channel, embed=embed)
         await message.add_reaction('👍')
@@ -3056,12 +3057,12 @@ async def community_suggest(interaction: discord.Interaction, idea: str):
             f'channel={channel.id} error={type(exc).__name__}: {exc}',
             flush=True
         )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             'I could not publish that suggestion. Check my View Channel, Send Messages, Embed Links, and Add Reactions permissions.',
             ephemeral=True
         )
         return
-    await interaction.response.send_message(
+    await interaction.followup.send(
         f'✅ Your suggestion was posted in {channel.mention}.',
         ephemeral=True
     )
@@ -3130,19 +3131,20 @@ async def community_review(
     channel_id = cfg.setdefault('community_config', {}).get('suggestion_channel_id')
     channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
     if not isinstance(channel, discord.TextChannel):
-        await interaction.response.send_message('Suggestion channel is not configured.', ephemeral=True)
+        await interaction.followup.send('Suggestion channel is not configured.', ephemeral=True)
         return
+    await interaction.response.defer(ephemeral=True)
     try:
         target_id = int(message_id)
         message = await channel.fetch_message(target_id)
     except (ValueError, discord.NotFound):
-        await interaction.response.send_message('I could not find that suggestion message in the configured channel.', ephemeral=True)
+        await interaction.followup.send('I could not find that suggestion message in the configured channel.', ephemeral=True)
         return
     except discord.Forbidden:
-        await interaction.response.send_message('I need View Channel and Read Message History in the suggestion channel.', ephemeral=True)
+        await interaction.followup.send('I need View Channel and Read Message History in the suggestion channel.', ephemeral=True)
         return
     if not message.embeds or not (message.embeds[0].footer.text or '').startswith('NEXUS_SUGGESTION|'):
-        await interaction.response.send_message('That message is not a NEXUS suggestion.', ephemeral=True)
+        await interaction.followup.send('That message is not a NEXUS suggestion.', ephemeral=True)
         return
     embed = message.embeds[0].copy()
     embed.color = discord.Color.green() if action.value == 'approved' else discord.Color.red()
@@ -3155,12 +3157,12 @@ async def community_review(
     try:
         await message.edit(embed=embed)
     except discord.Forbidden:
-        await interaction.response.send_message('I need Manage Messages to update that suggestion.', ephemeral=True)
+        await interaction.followup.send('I need Manage Messages to update that suggestion.', ephemeral=True)
         return
     except discord.HTTPException:
-        await interaction.response.send_message('Discord could not update that suggestion. Try again shortly.', ephemeral=True)
+        await interaction.followup.send('Discord could not update that suggestion. Try again shortly.', ephemeral=True)
         return
-    await interaction.response.send_message(
+    await interaction.followup.send(
         f'✅ Suggestion marked **{action.value}**.',
         ephemeral=True
     )

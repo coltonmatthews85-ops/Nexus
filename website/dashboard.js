@@ -162,11 +162,17 @@ $("module-server_management").addEventListener("change",async()=>{
   toggle.disabled=true;
   $("module-status").textContent="Updating Discord commands…";
   try{
-    await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
+    const result=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
       method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested}})
     });
     setModuleUi(requested);
-    toast(requested?"SERVER MANAGEMENT enabled for this server.":"SERVER MANAGEMENT disabled; its commands were removed.");
+    const count=Number(result.commands_synced||0);
+    $("module-status").textContent=requested
+      ? `Enabled. Discord confirmed ${count} server command(s) published.`
+      : "Disabled. Discord confirmed the module commands were removed.";
+    toast(requested
+      ? (count ? `SERVER MANAGEMENT enabled. ${count} commands published in this server.` : "Enabled, but Discord published 0 commands. Check the Render logs.")
+      : "SERVER MANAGEMENT disabled; its commands were removed.");
   }catch(error){
     toggle.checked=!requested;
     setModuleUi(!requested);

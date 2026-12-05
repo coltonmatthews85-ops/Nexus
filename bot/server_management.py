@@ -1917,6 +1917,22 @@ async def automod_control_panel(interaction: discord.Interaction):
     await interaction.response.send_message(embed=view.make_embed(), view=view, ephemeral=True)
 
 
+@moderation_group.command(name='report', description='Send a private report about a member or a server issue to staff.')
+async def report(interaction: discord.Interaction, member: discord.Member, reason: str):
+    await send_mod_log(
+        interaction.guild,
+        'Member Report Submitted',
+        f'**Reported:** {member.mention}\n**By:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}',
+        discord.Color.red(),
+        [('Details', reason, False)],
+        content='@here',
+    )
+    await interaction.response.send_message(
+        'Your report has been privately sent to the moderation team.',
+        ephemeral=True,
+    )
+
+
 utility_group = app_commands.Group(name='utility', description='Everyday community utilities.', guild_only=True)
 
 @utility_group.command(name='afk', description='Set an away message that appears when someone mentions you.')

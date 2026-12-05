@@ -145,6 +145,7 @@ def default_guild_config() -> dict:
         'tempvoice_owners': {}, 'blacklist_words': [], 'warnings': {},
         'afk_users': {}, 'scheduled_events': [], 'bot_created_channels': [],
         'bot_created_roles': [],
+        'community_config': {'suggestion_channel_id': None},
         'automod_settings': {
             'invite_links': True, 'all_links': False, 'spam': True,
             'mention_spam': True, 'excessive_caps': True, 'emoji_spam': True,
@@ -2994,9 +2995,180 @@ async def logging_setup(interaction: discord.Interaction, channel: discord.TextC
 # Register the grouped module roots only after their child commands have
 # been attached. Keeping the roots together also makes the per-guild command
 # snapshot deterministic.
+
+# Community tools: suggestions and lightweight reaction polls.
+community_group = app_commands.Group(
+    name='community',
+    description='Suggestions, polls, and community participation tools.',
+    guild_only=True
+)
+
+
+@community_group.command(name='setup', description='Choose where member suggestions are posted.')
+@app_commands.checks.has_permissions(manage_guild=True)
+async def community_setup(interaction: discord.Interaction, suggestion_channel: discord.TextChannel):
+    cfg = gcfg(interaction.guild.id)
+    community = cfg.setdefault('community_config', {})
+    community['suggestion_channel_id'] = suggestion_channel.id
+    save_config(config)
+    await interaction.response.send_message(
+        f'✅ Member suggestions will be posted in {suggestion_channel.mention}.',
+        ephemeral=True
+    )
+
+
+@community_group.command(name='suggest', description='Submit an idea for the server.')
+async def community_suggest(interaction: discord.Interaction, idea: str):
+    idea = idea.strip()
+    if len(idea) < 8 or len(idea) > 1500:
+        await interaction.response.send_message(
+            'Suggestions must be between 8 and 1,500 characters.',
+            ephemeral=True
+        )
+        return
+    cfg = gcfg(interaction.guild.id)
+    channel_id = cfg.setdefault('community_config', {}).get('suggestion_channel_id')
+    channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
+    if not isinstance(channel, discord.TextChannel):
+        await interaction.response.send_message(
+            'Suggestions are not configured yet. Ask a server administrator to run /community setup.',
+            ephemeral=True
+        )
+        return
+    embed = discord.Embed(
+        title='💡 Community Suggestion',
+        description=idea,
+        color=discord.Color.blurple(),
+        timestamp=datetime.datetime.now(datetime.timezone.utc)
+    )
+    embed.set_author(
+        name=f'Submitted by {interaction.user.display_name}',
+        icon_url=interaction.user.display_avatar.url
+    )
+    embed.set_footer(text=f'NEXUS_SUGGESTION|{interaction.user.id}')
+    try:
+        message = await send_module_message(channel, embed=embed)
+        await message.add_reaction('👍')
+        await message.add_reaction('👎')
+    except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+        print(
+            f'Community suggestion delivery failed: guild={interaction.guild.id} '
+            f'channel={channel.id} error={type(exc).__name__}: {exc}',
+            flush=True
+        )
+        await interaction.response.send_message(
+            'I could not publish that suggestion. Check my View Channel, Send Messages, Embed Links, and Add Reactions permissions.',
+            ephemeral=True
+        )
+        return
+    await interaction.response.send_message(
+        f'✅ Your suggestion was posted in {channel.mention}.',
+        ephemeral=True
+    )
+
+
+@community_group.command(name='poll', description='Create a simple reaction-voting poll.')
+@app_commands.describe(
+    question='What should members vote on?',
+    options='Enter 2–5 choices separated with | (for example: Red | Blue | Green)'
+)
+async def community_poll(interaction: discord.Interaction, question: str, options: str):
+    question = question.strip()
+    choices = [part.strip() for part in options.split('|') if part.strip()]
+    if not question or len(question) > 220:
+        await interaction.response.send_message('The poll question must be 1–220 characters.', ephemeral=True)
+        return
+    if not 2 <= len(choices) <= 5 or any(len(choice) > 80 for choice in choices):
+        await interaction.response.send_message(
+            'Provide 2–5 choices, separated with |. Each choice can be up to 80 characters.',
+            ephemeral=True
+        )
+        return
+    if len({choice.casefold() for choice in choices}) != len(choices):
+        await interaction.response.send_message('Each poll choice must be different.', ephemeral=True)
+        return
+    number_emojis = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣']
+    embed = discord.Embed(
+        title=f'📊 {question}',
+        description='\n'.join(f'{number_emojis[index]}  {choice}' for index, choice in enumerate(choices)),
+        color=discord.Color.blurple(),
+        timestamp=datetime.datetime.now(datetime.timezone.utc)
+    )
+    embed.set_footer(text=f'Poll by {interaction.user.display_name} • React with one choice to vote')
+    await interaction.response.defer()
+    try:
+        message = await send_module_message(interaction.channel, embed=embed)
+        for emoji in number_emojis[:len(choices)]:
+            await message.add_reaction(emoji)
+    except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+        print(
+            f'Community poll delivery failed: guild={interaction.guild.id} '
+            f'channel={interaction.channel_id} error={type(exc).__name__}: {exc}',
+            flush=True
+        )
+        await interaction.followup.send(
+            'I could not publish the poll. Check my Send Messages, Embed Links, and Add Reactions permissions.',
+            ephemeral=True
+        )
+        return
+    await interaction.followup.send(f'📊 Poll created in {interaction.channel.mention}.')
+
+
+@community_group.command(name='review', description='Approve or decline a member suggestion.')
+@app_commands.checks.has_permissions(manage_messages=True)
+@app_commands.choices(action=[
+    app_commands.Choice(name='Approve', value='approved'),
+    app_commands.Choice(name='Decline', value='declined')
+])
+async def community_review(
+    interaction: discord.Interaction,
+    message_id: str,
+    action: app_commands.Choice[str],
+    note: str | None = None
+):
+    cfg = gcfg(interaction.guild.id)
+    channel_id = cfg.setdefault('community_config', {}).get('suggestion_channel_id')
+    channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
+    if not isinstance(channel, discord.TextChannel):
+        await interaction.response.send_message('Suggestion channel is not configured.', ephemeral=True)
+        return
+    try:
+        target_id = int(message_id)
+        message = await channel.fetch_message(target_id)
+    except (ValueError, discord.NotFound):
+        await interaction.response.send_message('I could not find that suggestion message in the configured channel.', ephemeral=True)
+        return
+    except discord.Forbidden:
+        await interaction.response.send_message('I need View Channel and Read Message History in the suggestion channel.', ephemeral=True)
+        return
+    if not message.embeds or not (message.embeds[0].footer.text or '').startswith('NEXUS_SUGGESTION|'):
+        await interaction.response.send_message('That message is not a NEXUS suggestion.', ephemeral=True)
+        return
+    embed = message.embeds[0].copy()
+    embed.color = discord.Color.green() if action.value == 'approved' else discord.Color.red()
+    embed.add_field(
+        name='Staff decision',
+        value=f'**{action.value.title()}**' + (f'\n{note[:500]}' if note else ''),
+        inline=False
+    )
+    embed.set_footer(text=f'Reviewed by {interaction.user.display_name} • NEXUS')
+    try:
+        await message.edit(embed=embed)
+    except discord.Forbidden:
+        await interaction.response.send_message('I need Manage Messages to update that suggestion.', ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.response.send_message('Discord could not update that suggestion. Try again shortly.', ephemeral=True)
+        return
+    await interaction.response.send_message(
+        f'✅ Suggestion marked **{action.value}**.',
+        ephemeral=True
+    )
+
+
 for _group in (tickets_group, roles_group, moderation_group, automod_group,
                events_group, voice_group, security_group, welcome_group, logging_group,
-               settings_group, utility_group):
+               settings_group, utility_group, community_group):
     bot.tree.add_command(_group)
 
 # Snapshot the module's complete command tree after every command and group

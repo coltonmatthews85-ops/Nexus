@@ -482,12 +482,19 @@ async def send_module_message(channel: discord.abc.Messageable, **kwargs):
         raise
 
 
-async def send_module_interaction(interaction: discord.Interaction, *, followup: bool=False, **kwargs):
+async def send_module_interaction(interaction: discord.Interaction, *args, followup: bool=False, **kwargs):
     """Route public Server Management replies through its configured persona.
 
     Private/ephemeral UI feedback remains an interaction response; public replies
     are webhook messages so Discord displays the module's configured name/avatar.
     """
+    # discord.InteractionResponse.send_message accepts content as its first
+    # positional argument. Preserve that calling convention because command
+    # callbacks throughout this module pass their response text positionally.
+    if args:
+        if len(args) > 1 or 'content' in kwargs:
+            raise TypeError('Pass response content once, either positionally or by keyword.')
+        kwargs['content'] = args[0]
     ephemeral = bool(kwargs.pop('ephemeral', False))
     response_done = interaction.response.is_done()
     if ephemeral:
@@ -522,6 +529,45 @@ async def send_module_interaction(interaction: discord.Interaction, *, followup:
         if interaction.response.is_done():
             return await interaction.followup.send(message, ephemeral=True)
         return await interaction.response.send_message(message, ephemeral=True)
+
+
+@bot.tree.error
+async def server_management_app_command_error(
+    interaction: discord.Interaction,
+    error: app_commands.AppCommandError,
+) -> None:
+    """Never leave a failed slash command without a visible acknowledgement."""
+    original = error
+    if isinstance(error, app_commands.CommandInvokeError) and error.original is not None:
+        original = error.original
+    logging.getLogger("nexus.commands").error(
+        "Slash command failed: command=%s guild=%s user=%s error=%s: %s",
+        getattr(interaction.command, "qualified_name", "unknown"),
+        interaction.guild_id,
+        interaction.user.id,
+        type(original).__name__,
+        original,
+        exc_info=(type(original), original, original.__traceback__),
+    )
+    if isinstance(error, app_commands.CheckFailure):
+        message = str(error) or "You do not have permission to use this command."
+    elif isinstance(original, discord.Forbidden):
+        message = "Discord denied that action. Check NEXUS's channel permissions and role position."
+    elif isinstance(original, discord.NotFound):
+        message = "A required server item could not be found. Check the dashboard configuration and try again."
+    else:
+        message = "That command hit an unexpected error. The error has been logged so it can be fixed."
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(message, ephemeral=True)
+        else:
+            await interaction.response.send_message(message, ephemeral=True)
+    except (discord.NotFound, discord.HTTPException):
+        logging.getLogger("nexus.commands").warning(
+            "Could not deliver slash-command error response: command=%s guild=%s",
+            getattr(interaction.command, "qualified_name", "unknown"),
+            interaction.guild_id,
+        )
 
 
 async def send_mod_log(guild: discord.Guild, title: str, description: str, color: discord.Color=discord.Color.orange(), *fields, **kwargs):

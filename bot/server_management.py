@@ -492,7 +492,7 @@ async def send_module_interaction(interaction: discord.Interaction, *, followup:
     response_done = interaction.response.is_done()
     if ephemeral:
         if response_done or followup:
-            return await send_module_interaction(interaction, followup=True, **kwargs, ephemeral=True)
+            return await interaction.followup.send(**kwargs, ephemeral=True)
         return await interaction.response.send_message(**kwargs, ephemeral=True)
 
     # DMs and unsupported channel types cannot use a guild webhook.

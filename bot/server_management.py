@@ -1029,6 +1029,29 @@ async def master_setup(interaction: discord.Interaction, ping_role: discord.Role
 
 
 
+async def _command_name_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    """Suggest registered slash commands for the /lock command option."""
+    commands = bot.tree.get_commands(guild=interaction.guild)
+    names: list[str] = []
+
+    def collect(items):
+        for item in items:
+            name = getattr(item, "qualified_name", getattr(item, "name", ""))
+            if name:
+                names.append(str(name))
+            children = getattr(item, "commands", None)
+            if children:
+                collect(children)
+
+    collect(commands)
+    query = (current or "").strip().lower()
+    matches = sorted({name for name in names if query in name.lower()})
+    return [
+        app_commands.Choice(name=name[:100], value=name[:100])
+        for name in matches[:25]
+    ]
+
+
 @bot.tree.command(name='lock', description='Manage all Mahoraga command, channel, and role access locks.')
 @app_commands.choices(action=[app_commands.Choice(name='Lock Command to Role', value='command_add'), app_commands.Choice(name='Remove Role from Command Lock', value='command_remove'), app_commands.Choice(name='Unlock Command', value='command_clear'), app_commands.Choice(name='List Command Locks', value='command_list'), app_commands.Choice(name='Allow Role to Use Bot Server-Wide', value='bot_add'), app_commands.Choice(name='Remove Server-Wide Bot Role', value='bot_remove'), app_commands.Choice(name='Clear Server-Wide Bot Lock', value='bot_clear'), app_commands.Choice(name='List Server-Wide Bot Roles', value='bot_list'), app_commands.Choice(name='Lock Channel to Roles', value='channel_set'), app_commands.Choice(name='Remove Role from Channel Lock', value='channel_remove'), app_commands.Choice(name='Unlock Channel', value='channel_clear'), app_commands.Choice(name='List Channel Locks', value='channel_list')])
 @app_commands.autocomplete(command=_command_name_autocomplete)

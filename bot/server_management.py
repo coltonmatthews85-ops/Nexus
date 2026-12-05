@@ -3404,11 +3404,19 @@ async def community_suggest(interaction: discord.Interaction, idea: str):
         )
         return
     cfg = gcfg(interaction.guild.id)
-    channel_id = cfg.setdefault('community_config', {}).get('suggestion_channel_id')
-    channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
+    community_cfg = cfg.setdefault('community_config', {})
+    channel_id = community_cfg.get('suggestion_channel_id')
+    channel = None
+    if channel_id:
+        try:
+            channel = interaction.guild.get_channel(int(channel_id))
+            if channel is None:
+                channel = await interaction.guild.fetch_channel(int(channel_id))
+        except (TypeError, ValueError, discord.NotFound, discord.Forbidden, discord.HTTPException):
+            channel = None
     if not isinstance(channel, discord.TextChannel):
         await interaction.response.send_message(
-            'Suggestions are not configured yet. Ask a server administrator to choose a suggestion channel in the NEXUS dashboard.',
+            'The suggestions channel is not configured or is no longer available. A server administrator should reselect it in the NEXUS dashboard and save.',
             ephemeral=True
         )
         return
@@ -3519,10 +3527,18 @@ async def community_review(
     note: str | None = None
 ):
     cfg = gcfg(interaction.guild.id)
-    channel_id = cfg.setdefault('community_config', {}).get('suggestion_channel_id')
-    channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
+    community_cfg = cfg.setdefault('community_config', {})
+    channel_id = community_cfg.get('suggestion_channel_id')
+    channel = None
+    if channel_id:
+        try:
+            channel = interaction.guild.get_channel(int(channel_id))
+            if channel is None:
+                channel = await interaction.guild.fetch_channel(int(channel_id))
+        except (TypeError, ValueError, discord.NotFound, discord.Forbidden, discord.HTTPException):
+            channel = None
     if not isinstance(channel, discord.TextChannel):
-        await interaction.followup.send('Suggestion channel is not configured.', ephemeral=True)
+        await interaction.response.send_message('The suggestions channel is not configured or is no longer available. Reselect it in the NEXUS dashboard and save.', ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
     try:
@@ -3873,13 +3889,19 @@ async def welcome_control_panel(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=_WelcomePanelView(interaction.user.id), ephemeral=True)
 
 
-# Publish only the compact panel commands; original callbacks remain available
-# inside their interactive panels and retain their permission checks.
-for _command in (moderation_control_panel, utility_control_panel, community_control_panel,
-                 events_control_panel, logging_control_panel, tickets_control_panel,
-                 welcome_control_panel, voice_group, security_group, settings_group,
-                 automod_control_panel, roles_control_panel):
+# Publish compact panels for systems that benefit from a guided action menu.
+# Utility and Community are command categories in the dashboard only: their
+# Discord actions are published as direct slash commands (e.g. /afk, /suggest).
+for _command in (moderation_control_panel, events_control_panel, logging_control_panel,
+                 tickets_control_panel, welcome_control_panel, voice_group, security_group,
+                 settings_group, automod_control_panel, roles_control_panel):
     bot.tree.add_command(_command)
+
+for _group in (utility_group, community_group):
+    for _child in _group.commands:
+        _flat_command = copy.deepcopy(_child)
+        _flat_command.parent = None
+        bot.tree.add_command(_flat_command)
 
 # Snapshot the module's complete command tree after every command and group
 # above has been registered. main.py later removes these from the global tree,

@@ -63,8 +63,8 @@
             <div><div class="eyebrow">MODULE IDENTITY</div><h3>Server Management profile</h3><p class="hint">Set the name and picture used on Server Management messages. This is separate from the NEXUS directory identity.</p></div>
             <div class="identity-fields">
               <label>Display name<input id="sm-display-name" maxlength="80" placeholder="BOB"></label>
-              <label>Profile picture URL<input id="sm-avatar-url" type="url" placeholder="https://example.com/bob.png"><span class="hint">Direct image URL. Give the bot Manage Webhooks so Server Management posts can use this name and picture. Discord slash-command replies still use the NEXUS application identity.</span></label>
-              <div class="actions"><button class="primary-button" id="sm-save-identity" type="button">Save module identity</button><span id="sm-identity-status" class="save-status"></span></div>
+              <label>Import profile picture from a link<input id="sm-avatar-url" type="url" placeholder="Paste an image link, including Google Images thumbnail links"><span class="hint">Paste the image link and choose Import image &amp; save. NEXUS downloads it, converts it to PNG, and stores the imported image with your server settings. Give the bot Manage Webhooks so its messages can use this identity. Discord slash-command replies still use the NEXUS application identity.</span></label>
+              <div class="actions"><button class="primary-button" id="sm-save-identity" type="button">Import image &amp; save</button><span id="sm-identity-status" class="save-status"></span></div>
             </div>
           </div>
         </section>

@@ -22,7 +22,6 @@ import urllib.request
 import urllib.parse
 if not hasattr(discord.ui, 'DynamicItem'):
     raise RuntimeError('NEXUS requires discord.py >= 2.4. Update requirements.txt and redeploy.')
-DISCORD_TOKEN = os.environ.get('NEXUS_TOKEN', '').strip()
 FIREBASE_URL = os.environ.get('FIREBASE_URL', '').strip().rstrip('/')
 BOT_OWNER_IDS = {int(x) for x in os.getenv('BOT_OWNER_IDS', '').split(',') if x.strip().isdigit()}
 CONFIG_FILE = 'bot_config.json'
@@ -408,6 +407,14 @@ def make_muffled_text(original_text: str) -> str:
     sounds = ['MMF', 'MHM', 'MHAMD', 'MUHUHMAM', 'MMMPH', 'MHHM', 'MMFGH']
     words = [random.choice(sounds) for _ in range(max(1, min(12, len(original_text.split()))))]
     return ' '.join(words) + ('!!' if '!' in original_text else '?!' if '?' in original_text else '...')
+
+def _automod_settings_for(guild_id: int) -> dict:
+    """Return this server's AutoMod settings, adding defaults to older configs."""
+    return gcfg(guild_id).setdefault(
+        'automod_settings',
+        copy.deepcopy(default_guild_config()['automod_settings'])
+    )
+
 
 def contains_blacklisted_word(guild_id: int, text: str) -> str | None:
     for w in gcfg(guild_id).get('blacklist_words', []):
@@ -3465,22 +3472,3 @@ async def start_internal_api():
     site = web.TCPSite(runner, '127.0.0.1', port)
     await site.start()
     print(f'NEXUS Server Management module API listening on 127.0.0.1:{port}', flush=True)
-
-async def _main():
-    if not DISCORD_TOKEN:
-        raise RuntimeError('Set DISCORD_TOKEN in the bot host environment before starting NEXUS.')
-    await start_keep_alive()
-    while True:
-        try:
-            if getattr(bot.http, '_HTTPClient__session', None) and bot.http._HTTPClient__session.closed:
-                bot.http._HTTPClient__session = aiohttp.ClientSession()
-            await bot.start(DISCORD_TOKEN)
-            break
-        except discord.errors.HTTPException as e:
-            if e.status == 429:
-                print('Discord shared-IP 429 rate limit hit; retrying in 120s...', flush=True)
-                await asyncio.sleep(120)
-            else:
-                raise
-if __name__ == '__main__':
-    asyncio.run(_main())

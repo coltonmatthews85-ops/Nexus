@@ -20,6 +20,71 @@ function setMultiOptions(id, items, selected=[]){
   el.innerHTML="";
   for(const item of items){const opt=document.createElement("option");opt.value=item.id;opt.textContent=item.name;opt.selected=selected.map(String).includes(String(item.id));el.append(opt);}
 }
+function registerResourceDropdown(id,type){
+  const el=$(id);if(!el)return;
+  el.dataset.createResource=type;
+  const sentinel=`__create_new_${type}__`;
+  if(![...el.options].some(option=>option.value===sentinel)){
+    const option=document.createElement("option");
+    option.value=sentinel;
+    option.textContent=`＋ Create a new ${type}`;
+    el.append(option);
+  }
+  if(el.dataset.createBound==="1")return;
+  el.dataset.createBound="1";
+  el.addEventListener("change",async()=>{
+    const multi=el.multiple;
+    const chosen=multi?[...el.selectedOptions].map(option=>option.value):[el.value];
+    if(!chosen.includes(sentinel))return;
+    const preserved=chosen.filter(value=>value!==sentinel);
+    try{
+      const created=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/resources`,{
+        method:"POST",body:JSON.stringify({type})
+      });
+      const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
+      currentConfig=refreshed;
+      refreshResourceDropdowns(refreshed);
+      const target=$(id);
+      if(target.multiple){
+        const keep=new Set([...preserved,String(created.resource.id)]);
+        [...target.options].forEach(option=>option.selected=keep.has(option.value));
+      }else{
+        target.value=String(created.resource.id);
+      }
+      toast(`Created ${type}: ${created.resource.name}`);
+    }catch(error){
+      toast(error.message);
+      if(multi){
+        [...el.options].forEach(option=>{if(option.value===sentinel)option.selected=false;});
+      }else{
+        el.value="";
+      }
+    }
+  });
+}
+function refreshResourceDropdowns(data){
+  const channels=channelOptions(data.channels||[]);
+  const categories=(data.channels||[]).filter(channel=>channel.type==="category");
+  const roles=data.roles||[];
+  const channelIds=["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id"];
+  for(const id of channelIds){
+    const el=$(id),old=el?.value;
+    setOptions(id,channels,"Select a channel",old);
+    registerResourceDropdown(id,"channel");
+  }
+  const category=$("tk-category_id"),oldCategory=category?.value;
+  setOptions("tk-category_id",categories,"Select a category",oldCategory);
+  registerResourceDropdown("tk-category_id","category");
+  const staff=$("tk-staff_role_id"),oldStaff=staff?.value;
+  setOptions("tk-staff_role_id",roles,"Select a staff role",oldStaff);
+  registerResourceDropdown("tk-staff_role_id","role");
+  for(const [id,type] of [["am-exempt_role_ids","role"],["am-exempt_channel_ids","channel"]]){
+    const el=$(id),selected=[...(el?.selectedOptions||[])].map(option=>option.value).filter(value=>!value.startsWith("__create_new_"));
+    setMultiOptions(id,type==="role"?roles:channels,selected);
+    registerResourceDropdown(id,type);
+  }
+}
+
 async function api(url, options={}){
   const response=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});
   if(response.status===401){showLogin();throw new Error("Please sign in with Discord.");}
@@ -116,14 +181,7 @@ function populate(data){
   setMultiOptions("am-exempt_role_ids",roles,am.exempt_role_ids||[]);
   setMultiOptions("am-exempt_channel_ids",channels,am.exempt_channel_ids||[]);
   $("am-blacklist_words").value=(data.blacklist_words||[]).join("\\n");
-  for(const id of ["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id"])setOptions(id,channels,"Select a channel");
-  setOptions("tk-category_id",categories,"Select a category");
-  setOptions("tk-staff_role_id",roles,"Select a staff role");
-  const staffSelect=$("tk-staff_role_id");
-  const createStaff=document.createElement("option");
-  createStaff.value="__create_staff_role__";
-  createStaff.textContent="＋ Create a new staff role";
-  staffSelect.append(createStaff);
+  refreshResourceDropdowns(data);
   $("am-log_channel_id").value=am.log_channel_id||"";
   $("tk-enabled").checked=!!tk.enabled;
   $("tk-panel_channel_id").value=tk.panel_channel_id||"";

@@ -43,7 +43,7 @@ async function init(){
     const select=$("guild-select");select.innerHTML="";
     if(!data.guilds.length){
       select.innerHTML='<option value="">No servers found</option>';
-      $("guild-status").textContent="SERVER MANAGEMENT is not installed in any server you manage yet.";
+      $("guild-status").textContent="NEXUS is not installed in any server you manage yet.";
       return;
     }
     for(const guild of data.guilds){

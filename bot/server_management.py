@@ -2895,6 +2895,7 @@ async def api_guild_config(request: web.Request):
             'log_channel_id': tickets.get('transcript_channel_id') or tickets.get('log_channel_id'),
         },
         'welcome': {
+            'enabled': bool(welcome_cfg.get('enabled', bool(welcome_cfg.get('welcome_channel')))),
             'channel_id': welcome_cfg.get('welcome_channel'),
             'message': welcome_cfg.get('message', 'Welcome {user} to {server}!'),
             'image_enabled': welcome_cfg.get('image_enabled', True)

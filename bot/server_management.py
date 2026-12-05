@@ -4531,6 +4531,13 @@ async def server_channel_link_relay(message: discord.Message):
             print(f'[SERVER LINK] Relay failed {message.guild.id}/{message.channel.id}: {type(exc).__name__}: {exc}', flush=True)
 
 
+# Register the grouped module roots only after their child commands have
+# been attached. Keeping the roots together also makes the per-guild command
+# snapshot deterministic.
+for _group in (tickets_group, roles_group, moderation_group, automod_group,
+               events_group, voice_group, security_group, welcome_group):
+    bot.tree.add_command(_group)
+
 # Snapshot the module's complete command tree after every command and group
 # above has been registered. main.py later removes these from the global tree,
 # but this independent copy remains available for per-guild publication.

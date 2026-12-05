@@ -319,6 +319,8 @@ async def send_mod_log(guild: discord.Guild, title: str, description: str, color
     if not guild:
         return
     cfg = gcfg(guild.id)
+    if not cfg.get('logging_enabled', True):
+        return
     log_id = cfg.get('log_channel')
     log_ch = guild.get_channel(log_id) if log_id else discord.utils.get(guild.text_channels, name='mod-logs')
     if not isinstance(log_ch, discord.TextChannel):
@@ -3194,35 +3196,37 @@ async def api_update_tickets(request: web.Request):
             if not isinstance(value, str) or len(value) > max_len:
                 raise web.HTTPBadRequest(text=f'{key} must be text up to {max_len} characters')
             current[key] = value
-    # Publish or refresh the configured ticket panel when the dashboard saves it.
+    # Publish, refresh, or disable the configured ticket panel.
     panel_id = current.get('panel_channel_id')
     if panel_id:
         panel_channel = guild.get_channel(int(panel_id))
         if isinstance(panel_channel, discord.TextChannel):
-            if not current.get('enabled', True):
-                message_id = current.get('panel_message_id')
-                if message_id:
-                    try:
-                        old_message = await panel_channel.fetch_message(int(message_id))
-                        await old_message.edit(content='Ticket support is currently disabled.', embed=None, view=None)
-                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                        pass
-            else:
-            panel_message = None
             message_id = current.get('panel_message_id')
+            panel_message = None
             if message_id:
                 try:
                     panel_message = await panel_channel.fetch_message(int(message_id))
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                     panel_message = None
-            panel_embed = discord.Embed(
-                title=current.get('title', '🎫 Support Tickets'),
-                description=current.get('description', 'Choose a support category to open a private ticket.'),
-                color=discord.Color.blurple()
-            )
-            panel_view = TicketPanelView(current.get('topics', ['General Support']))
-            if panel_message:
-                await panel_message.edit(embed=panel_embed, view=panel_view)
+            if not current.get('enabled', True):
+                if panel_message:
+                    try:
+                        await panel_message.edit(
+                            content='Ticket support is currently disabled.',
+                            embed=None,
+                            view=None
+                        )
+                    except (discord.Forbidden, discord.HTTPException):
+                        pass
+            else:
+                panel_embed = discord.Embed(
+                    title=current.get('title', '🎫 Support Tickets'),
+                    description=current.get('description', 'Choose a support category to open a private ticket.'),
+                    color=discord.Color.blurple()
+                )
+                panel_view = TicketPanelView(current.get('topics', ['General Support']))
+                if panel_message:
+                    await panel_message.edit(content=None, embed=panel_embed, view=panel_view)
                 else:
                     sent = await panel_channel.send(embed=panel_embed, view=panel_view)
                     current['panel_message_id'] = sent.id

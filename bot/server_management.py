@@ -4030,7 +4030,7 @@ async def api_create_guild_resource(request: web.Request):
         raise web.HTTPBadRequest(text='Expected an object')
     resource_type = payload.get('type')
     field = payload.get('field')
-    if resource_type not in {'role', 'category', 'channel'}:
+    if resource_type not in {'role', 'category', 'channel', 'voice'}:
         raise web.HTTPBadRequest(text='Resource type must be role, category, or channel')
     # Names are based on the setting being configured, not a generic resource name.
     # Add new dashboard dropdown IDs here as additional modules are introduced.
@@ -4044,6 +4044,9 @@ async def api_create_guild_resource(request: web.Request):
         'tk-log_channel_id': ('channel', 'ticket-logs'),
         'wl-channel_id': ('channel', 'welcome'),
         'lg-channel_id': ('channel', 'logs'),
+        'cm-suggestion_channel_id': ('channel', 'suggestions'),
+        'sc-alert_channel_id': ('channel', 'security-logs'),
+        'vc-hub_channel_id': ('voice', 'Create Voice'),
     }
     configured = resource_names.get(field)
     if not configured or configured[0] != resource_type:
@@ -4061,6 +4064,13 @@ async def api_create_guild_resource(request: web.Request):
         elif resource_type == 'category':
             existing = discord.utils.get(guild.categories, name=name)
             resource = existing or await guild.create_category(
+                name=name, reason=f'NEXUS dashboard: create {field}'
+            )
+            if not existing:
+                track_created_channel(guild.id, resource.id)
+        elif resource_type == 'voice':
+            existing = discord.utils.get(guild.voice_channels, name=name)
+            resource = existing or await guild.create_voice_channel(
                 name=name, reason=f'NEXUS dashboard: create {field}'
             )
             if not existing:

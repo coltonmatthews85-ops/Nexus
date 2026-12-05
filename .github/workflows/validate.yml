@@ -35,13 +35,14 @@ jobs:
           expected = {
               "tickets", "roles", "moderation", "automod",
               "events", "voice", "security", "welcome", "logging",
-              "settings", "utility", "community",
+              "settings", "afk", "avatar", "serverinfo", "roleinfo", "channelinfo", "userinfo",
+              "suggest", "poll", "announce", "review",
           }
           missing = expected - names
           assert not missing, f"Missing module commands: {sorted(missing)}"
           assert "restore" not in names, "Legacy restore command is still registered"
           assert "setup" not in names and "lock" not in names and "afk" not in names, "A utility command is still exposed at the root"
-          panel_names = {"tickets", "roles", "moderation", "automod", "events", "welcome", "logging", "utility", "community"}
+          panel_names = {"tickets", "roles", "moderation", "automod", "events", "welcome", "logging"}
           for name in panel_names:
               command = management.bot.tree.get_command(name)
               assert command is not None and not hasattr(command, "commands"), f"/{name} must be one direct panel command"

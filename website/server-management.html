@@ -32,13 +32,6 @@
         <div id="guild-status" class="status-line"></div>
       </div>
       <div id="dashboard-content" class="hidden">
-        <section class="module-control panel">
-          <div><div class="eyebrow">MODULE ACCESS</div><h2>SERVER MANAGEMENT</h2>
-            <p class="muted">Turn this module on to publish its slash commands in this server. When off, only <code>/help</code> remains available.</p>
-            <div id="module-status" class="status-line">Loading module status…</div>
-          </div>
-          <label class="switch"><input id="module-server_management" type="checkbox"><span></span> Enabled</label>
-        </section>
         <aside class="dashboard-sidebar" aria-label="Server dashboard navigation">
           <div class="sidebar-server"><span class="server-avatar" id="server-avatar">N</span><span><strong id="sidebar-server-name">Your server</strong><small>Server dashboard</small></span></div>
           <div class="sidebar-label">GENERAL</div>
@@ -59,6 +52,13 @@
           <div class="sidebar-footer">NEXUS <span>SERVER CONTROL</span></div>
         </aside>
         <div class="dashboard-main">
+        <section class="module-control panel">
+          <div><div class="eyebrow">MODULE ACCESS</div><h2>SERVER MANAGEMENT</h2>
+            <p class="muted">Turn this module on to publish its slash commands in this server. When off, only <code>/help</code> remains available.</p>
+            <div id="module-status" class="status-line">Loading module status…</div>
+          </div>
+          <label class="switch"><input id="module-server_management" type="checkbox"><span></span> Enabled</label>
+        </section>
         <section class="tab-panel overview-panel" id="tab-overview">
           <div class="section-title"><div><div class="eyebrow">SERVER OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>Manage the tools connected to this community.</p></div></div>
           <div class="overview-cards">

@@ -44,6 +44,10 @@
             <button class="tab" data-tab="tickets"><span class="nav-icon">▤</span>Tickets</button>
             <button class="tab" data-tab="welcome"><span class="nav-icon">✳</span>Welcome</button>
             <button class="tab" data-tab="logs"><span class="nav-icon">≡</span>Logging</button>
+            <button class="tab" data-tab="community"><span class="nav-icon">✦</span>Community</button>
+            <button class="tab" data-tab="roles"><span class="nav-icon">♙</span>Roles</button>
+            <button class="tab" data-tab="voice"><span class="nav-icon">♫</span>Voice</button>
+            <button class="tab" data-tab="security"><span class="nav-icon">⬡</span>Security</button>
             <button class="tab" data-tab="activity"><span class="nav-icon">⌁</span>API Activity</button>
           </nav>
           <div class="sidebar-label">MORE TOOLS</div>
@@ -159,6 +163,30 @@
           <div class="settings-grid controls"><label>Log channel<select id="lg-channel_id"></select></label></div>
           <div class="actions"><button class="primary-button save" data-save="logs">Save log channel</button><span class="save-status" id="logs-status"></span></div>
         </section>
+        <section class="tab-panel hidden" id="tab-community">
+          <div class="section-title"><div><div class="eyebrow">PARTICIPATION</div><h2>Community</h2><p>Choose where member suggestions are collected. Polls and announcements remain quick Discord actions.</p></div></div>
+          <div class="settings-grid controls"><label>Suggestion channel<select id="cm-suggestion_channel_id"></select></label></div>
+          <div class="actions"><button class="primary-button save" data-save="community">Save Community settings</button><span class="save-status" id="community-status"></span></div>
+        </section>
+        <section class="tab-panel hidden" id="tab-roles">
+          <div class="section-title"><div><div class="eyebrow">MEMBER ACCESS</div><h2>Roles</h2><p>Choose roles NEXUS automatically gives new members. Give/remove and self-role actions remain in Discord.</p></div></div>
+          <label class="wide-field">Automatic join roles
+            <details class="multi-select"><summary id="rl-auto_role_ids-summary">Choose roles…</summary><div class="multi-select-options" id="rl-auto_role_ids-options"></div></details>
+            <select id="rl-auto_role_ids" multiple hidden></select>
+            <span class="hint">Only roles below the NEXUS bot role can be assigned. Up to 20 roles.</span>
+          </label>
+          <div class="actions"><button class="primary-button save" data-save="roles_settings">Save role settings</button><span class="save-status" id="roles_settings-status"></span></div>
+        </section>
+        <section class="tab-panel hidden" id="tab-voice">
+          <div class="section-title"><div><div class="eyebrow">VOICE CHANNELS</div><h2>Temporary voice rooms</h2><p>Choose the voice channel members join to create their own temporary room.</p></div></div>
+          <div class="settings-grid controls"><label>Room creator channel<select id="vc-hub_channel_id"></select></label></div>
+          <div class="actions"><button class="primary-button save" data-save="voice">Save Voice settings</button><span class="save-status" id="voice-status"></span></div>
+        </section>
+        <section class="tab-panel hidden" id="tab-security">
+          <div class="section-title"><div><div class="eyebrow">SERVER PROTECTION</div><h2>Security alerts</h2><p>Choose where NEXUS sends anti-nuke alerts. Clearing this channel disables the current alert-based anti-nuke trigger.</p></div></div>
+          <div class="settings-grid controls"><label>Security alert channel<select id="sc-alert_channel_id"></select></label></div>
+          <div class="actions"><button class="primary-button save" data-save="security">Save Security settings</button><span class="save-status" id="security-status"></span></div>
+        </section>
         <section class="tab-panel hidden" id="tab-commands">
           <div class="section-title"><div><div class="eyebrow">NEXUS TOOLKIT</div><h2>Discord commands</h2><p>Use the website for detailed setup. Use Discord commands for day-to-day actions, quick checks, and tasks while chatting.</p></div></div>
           <div class="overview-note"><strong>Dashboard-first configuration</strong><p>The website is for full configuration of server systems. In Discord, /automod and /roles each open a single interactive control panel instead of exposing a long list of subcommands. Other commands are reserved for quick actions and day-to-day operations.</p></div>
@@ -169,14 +197,14 @@
             <article class="overview-card"><div><strong>/tickets</strong><small>Opens one interactive panel for staff actions on active tickets. Configure the ticket panel, channels, staff role, and topics on this website.</small></div></article>
             <article class="overview-card"><div><strong>/welcome</strong><small>Opens a redesigned welcome dashboard for card editing, image controls, helpful channels, previews, and test welcomes.</small></div></article>
             <article class="overview-card"><div><strong>/logging</strong><small>Opens one interactive panel for checking log destinations and sending a delivery test. Choose destinations on this website.</small></div></article>
-            <article class="overview-card"><div><strong>/community</strong><small>Member participation: submit suggestions and create polls. Staff can publish announcements and review suggestions. The suggestion destination is still configured in Discord until a Community settings page is added.</small></div></article>
+            <article class="overview-card"><div><strong>/community</strong><small>Member participation: submit suggestions and create polls. Staff can publish announcements and review suggestions. Configure the suggestion destination on the Community page; member submissions, polls, and announcements stay in Discord.</small></div></article>
             <article class="overview-card"><div><strong>/events</strong><small>Opens one interactive events panel to schedule, review, and cancel server events.</small></div></article>
             <article class="overview-card"><div><strong>/utility</strong><small>Opens one interactive utility panel for AFK, avatar, server, member, role, and channel tools.</small></div></article>
-            <article class="overview-card"><div><strong>/voice</strong><small>Temporary voice rooms. Setup remains a Discord action because the website does not have a Voice settings page yet.</small></div></article>
-            <article class="overview-card"><div><strong>/security</strong><small>Anti-nuke protection and security alerts. Setup remains in Discord until the website has a Security settings page.</small></div></article>
-            <article class="overview-card"><div><strong>/settings</strong><small>Server-wide setup wizard and command/channel access locks. The website does not yet expose these controls.</small></div></article>
+            <article class="overview-card"><div><strong>/voice</strong><small>Temporary voice rooms. Choose the room-creator channel on the Voice page.</small></div></article>
+            <article class="overview-card"><div><strong>/security</strong><small>Anti-nuke protection and alert destination. Choose the alert channel on the Security page.</small></div></article>
+            <article class="overview-card"><div><strong>/settings</strong><small>Server-wide setup wizard and command/channel access locks. Command/channel access locks still need a dedicated dashboard editor.</small></div></article>
           </div>
-          <div class="overview-note"><strong>What belongs where</strong><p>AutoMod, Tickets, Welcome, and Logging configuration lives on this website. Discord commands are for moderation and member actions, quick checks, event actions, and the few setup areas that do not have website pages yet. Those remaining setup areas are identified in the command list above; they should move here as their dashboard pages are built.</p></div>
+          <div class="overview-note"><strong>What belongs where</strong><p>AutoMod, Tickets, Welcome, Logging, Community, Roles, Voice, and Security configuration lives on this website. Discord commands are for moderation and member actions, quick checks, event actions, and the remaining access-lock controls are the only major setup area still awaiting a dashboard editor.</p></div>
           <div class="overview-note"><strong>Command visibility</strong><p>Enable Server Management for this server to publish its 12 module slash commands. Several open interactive control panels instead of exposing long subcommand lists. When the module is off, only the global /help command remains available.</p></div>
         </section>
         <section class="tab-panel hidden" id="tab-activity">

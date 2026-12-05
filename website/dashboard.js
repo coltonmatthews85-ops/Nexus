@@ -227,7 +227,7 @@ function populate(data){
   $("wl-image_enabled").checked=wl.image_enabled!==false;
   $("wl-banner_url").value=wl.banner_url||"";
   $("lg-enabled").checked=data.logs?.enabled!==false;
-  $("lg-channel_id").value=data.logs?.channel_id||"";\n  $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";\n  $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";\n  setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);\n  registerResourceDropdown("rl-auto_role_ids","role");\n  renderMultiSelect("rl-auto_role_ids");
+  $("lg-channel_id").value=data.logs?.channel_id||"";\n  $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";\n  $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";\n  setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);\n  setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);\n  registerResourceDropdown("gn-allowed_bot_roles","role");\n  renderMultiSelect("gn-allowed_bot_roles");\n  registerResourceDropdown("rl-auto_role_ids","role");\n  renderMultiSelect("rl-auto_role_ids");
 }
 function value(id){return $(id).value;}
 function checked(id){return $(id).checked;}
@@ -261,7 +261,7 @@ async function save(section){
     });
     status.textContent=result.warning?"Saved — panel needs attention":"Saved";
     toast(result.warning||"Settings saved.");
-    if(["tickets","automod","community","roles_settings","voice","security"].includes(section)){
+    if(["tickets","automod","community","roles_settings","voice","security","general"].includes(section)){
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
       populate(refreshed);currentConfig=refreshed;
     }

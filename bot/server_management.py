@@ -3336,7 +3336,7 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError):
         print(f"Prefix command error ({getattr(ctx.command, 'qualified_name', 'unknown')}): {original}", flush=True)
         message = 'Something went wrong. Try again; ask an admin if it keeps happening.'
     try:
-        await ctx.reply(message, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+        await send_module_message(ctx.channel, content=message, allowed_mentions=discord.AllowedMentions.none())
     except Exception as send_exc:
         print(f'Could not deliver prefix-command error response: {type(send_exc).__name__}: {send_exc}', flush=True)
 _join_role_locks: dict[tuple[int, int], asyncio.Lock] = {}

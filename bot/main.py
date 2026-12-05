@@ -26,7 +26,7 @@ OAUTH_CLIENT_SECRET = os.getenv("DISCORD_OAUTH_CLIENT_SECRET", "").strip()
 OAUTH_REDIRECT_URI = os.getenv("DISCORD_OAUTH_REDIRECT_URI", f"{SITE_URL}/auth/discord/callback").strip()
 SESSION_ENCRYPTION_KEY = os.getenv("NEXUS_SESSION_ENCRYPTION_KEY", "").strip()
 SESSION_MAX_AGE = 30 * 24 * 60 * 60
-MANAGEMENT_API_URL = os.getenv("SERVER_MANAGEMENT_API_URL", "").strip().rstrip("/")
+MANAGEMENT_API_URL = os.getenv("SERVER_MANAGEMENT_API_URL", "http://127.0.0.1:10001").strip().rstrip("/")
 MANAGEMENT_API_SECRET = os.getenv("SERVER_MANAGEMENT_API_SECRET", "").strip()
 MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", "").strip()
 
@@ -34,10 +34,10 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
 oauth_states: dict[str, float] = {}
 
-intents = discord.Intents.none()
-intents.guilds = True
-client = discord.Client(intents=intents)
-tree = app_commands.CommandTree(client)
+from . import server_management as management
+
+client = management.bot
+tree = client.tree
 
 
 def directory_embed() -> discord.Embed:
@@ -83,6 +83,7 @@ async def on_ready() -> None:
 async def lifespan(app: FastAPI):
     if not TOKEN:
         raise RuntimeError("Missing NEXUS_TOKEN environment variable.")
+    await management.start_internal_api()
     bot_task = asyncio.create_task(client.start(TOKEN))
     await asyncio.sleep(0)
     yield
@@ -212,34 +213,8 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
             if guild_id:
                 manageable.append(guild)
 
-    if not MANAGEMENT_API_URL or not MANAGEMENT_API_SECRET:
-        raise RuntimeError("SERVER MANAGEMENT connection is not configured on NEXUS.")
-
-    semaphore = asyncio.Semaphore(10)
-
-    async def bot_is_installed(guild_id: str) -> bool:
-        async with semaphore:
-            try:
-                async with aiohttp.ClientSession() as client_session:
-                    async with client_session.get(
-                        f"{MANAGEMENT_API_URL}/api/guilds/{guild_id}/config",
-                        headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
-                        timeout=aiohttp.ClientTimeout(total=8),
-                    ) as response:
-                        if response.status == 200:
-                            return True
-                        if response.status == 404:
-                            return False
-                        raise RuntimeError(
-                            f"SERVER MANAGEMENT returned HTTP {response.status} while checking a server."
-                        )
-            except Exception:
-                log.exception("Could not check SERVER MANAGEMENT installation in guild %s", guild_id)
-                raise
-
-    checks = await asyncio.gather(*[
-        bot_is_installed(str(guild["id"])) for guild in manageable
-    ])
+    manageable = [guild for guild in manageable if client.get_guild(int(guild["id"])) is not None]
+    checks = [True] * len(manageable)
     return [
         {
             "id": str(guild["id"]),
@@ -257,8 +232,8 @@ async def _verify_guild_access(session_data: dict, guild_id: str) -> bool:
 
 
 async def _management_request(method: str, path: str, *, params=None, payload=None):
-    if not MANAGEMENT_API_URL or not MANAGEMENT_API_SECRET:
-        return 503, {"detail": "SERVER MANAGEMENT API is not configured yet."}
+    if not MANAGEMENT_API_URL:
+        return 503, {"detail": "NEXUS internal module API is not available."}
     async with aiohttp.ClientSession() as session:
         async with session.request(
             method, f"{MANAGEMENT_API_URL}{path}", params=params, json=payload,

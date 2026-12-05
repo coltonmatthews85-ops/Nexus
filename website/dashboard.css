@@ -100,3 +100,11 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 @media(max-width:650px){.module-identity{grid-template-columns:1fr}.identity-fields{grid-template-columns:1fr}}
 
 .module-control{flex-wrap:wrap}.module-identity{flex:1 0 100%}
+
+/* API activity and reliability panel */
+.activity-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.activity-stat,.activity-note,.activity-table-wrap{border:1px solid var(--line);background:#101725;border-radius:8px;padding:14px}
+.activity-stat span,.activity-stat strong{display:block}.activity-stat span{font-size:10px;color:var(--muted)}.activity-stat strong{font-size:24px;margin-top:7px;letter-spacing:-.04em}
+.activity-note{margin:12px 0}.activity-note strong{font-size:12px}.activity-note p{font-size:10px;color:var(--muted);line-height:1.6;margin:6px 0 0}
+.activity-table{width:100%;border-collapse:collapse;font-size:10px}.activity-table th,.activity-table td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}.activity-table th{color:var(--muted);font-weight:600}.activity-table td:first-child{max-width:340px;overflow-wrap:anywhere}.activity-good{color:#80d9b1}.activity-warn{color:#e9c77e}.activity-bad{color:#f08d9a}
+@media(max-width:650px){.activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-table{font-size:9px}}

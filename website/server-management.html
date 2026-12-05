@@ -48,6 +48,7 @@
             <button class="tab" data-tab="roles"><span class="nav-icon">♙</span>Roles</button>
             <button class="tab" data-tab="voice"><span class="nav-icon">♫</span>Voice</button>
             <button class="tab" data-tab="security"><span class="nav-icon">⬡</span>Security</button>
+            <button class="tab" data-tab="general"><span class="nav-icon">⚙</span>Access</button>
             <button class="tab" data-tab="activity"><span class="nav-icon">⌁</span>API Activity</button>
           </nav>
           <div class="sidebar-label">MORE TOOLS</div>
@@ -187,6 +188,15 @@
           <div class="settings-grid controls"><label>Security alert channel<select id="sc-alert_channel_id"></select></label></div>
           <div class="actions"><button class="primary-button save" data-save="security">Save Security settings</button><span class="save-status" id="security-status"></span></div>
         </section>
+        <section class="tab-panel hidden" id="tab-general">
+          <div class="section-title"><div><div class="eyebrow">SERVER ACCESS</div><h2>Command access</h2><p>Optionally restrict NEXUS commands to selected roles. Leave empty to allow normal Discord permission checks.</p></div></div>
+          <label class="wide-field">Roles allowed to use NEXUS
+            <details class="multi-select"><summary id="gn-allowed_bot_roles-summary">No role restriction</summary><div class="multi-select-options" id="gn-allowed_bot_roles-options"></div></details>
+            <select id="gn-allowed_bot_roles" multiple hidden></select>
+            <span class="hint">When roles are selected, members need at least one selected role. Server owners and the bot creator retain access.</span>
+          </label>
+          <div class="actions"><button class="primary-button save" data-save="general">Save access settings</button><span class="save-status" id="general-status"></span></div>
+        </section>
         <section class="tab-panel hidden" id="tab-commands">
           <div class="section-title"><div><div class="eyebrow">NEXUS TOOLKIT</div><h2>Discord commands</h2><p>Use the website for detailed setup. Use Discord commands for day-to-day actions, quick checks, and tasks while chatting.</p></div></div>
           <div class="overview-note"><strong>Dashboard-first configuration</strong><p>The website is for full configuration of server systems. In Discord, /automod and /roles each open a single interactive control panel instead of exposing a long list of subcommands. Other commands are reserved for quick actions and day-to-day operations.</p></div>
@@ -202,7 +212,7 @@
             <article class="overview-card"><div><strong>/utility</strong><small>Opens one interactive utility panel for AFK, avatar, server, member, role, and channel tools.</small></div></article>
             <article class="overview-card"><div><strong>/voice</strong><small>Temporary voice rooms. Choose the room-creator channel on the Voice page.</small></div></article>
             <article class="overview-card"><div><strong>/security</strong><small>Anti-nuke protection and alert destination. Choose the alert channel on the Security page.</small></div></article>
-            <article class="overview-card"><div><strong>/settings</strong><small>Server-wide setup wizard and command/channel access locks. Command/channel access locks still need a dedicated dashboard editor.</small></div></article>
+            <article class="overview-card"><div><strong>/settings</strong><small>Server-wide setup wizard and command/channel access locks. The Access page controls the server-wide allowed-role restriction. Fine-grained command and channel locks remain available through `/settings`.</small></div></article>
           </div>
           <div class="overview-note"><strong>What belongs where</strong><p>AutoMod, Tickets, Welcome, Logging, Community, Roles, Voice, and Security configuration lives on this website. Discord commands are for moderation and member actions, quick checks, event actions, and the remaining access-lock controls are the only major setup area still awaiting a dashboard editor.</p></div>
           <div class="overview-note"><strong>Command visibility</strong><p>Enable Server Management for this server to publish its 12 module slash commands. Several open interactive control panels instead of exposing long subcommand lists. When the module is off, only the global /help command remains available.</p></div>

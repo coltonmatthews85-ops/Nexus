@@ -333,7 +333,7 @@ async def global_bot_access_check(interaction: discord.Interaction) -> bool:
     allowed_in_channel = channel_locks.get(str(lock_channel_id))
     if allowed_in_channel and (not any((r.id in allowed_in_channel for r in interaction.user.roles))):
         roles_txt = ', '.join((f'<@&{rid}>' for rid in allowed_in_channel))
-        await interaction.response.send_message(f'🔒 **Channel Bot Lock:** Only {roles_txt} can use NEXUS commands in this channel.', ephemeral=True)
+        await send_module_interaction(interaction, f'🔒 **Channel Bot Lock:** Only {roles_txt} can use NEXUS commands in this channel.', ephemeral=True)
         return False
     command = interaction.command
     if command:
@@ -480,6 +480,41 @@ async def send_module_message(channel: discord.abc.Messageable, **kwargs):
         _module_webhook_cache.pop(key, None)
         _module_webhook_identity_cache.pop(key, None)
         raise
+
+
+async def send_module_interaction(interaction: discord.Interaction, *, followup: bool=False, **kwargs):
+    """Route public Server Management replies through its configured persona.
+
+    Private/ephemeral UI feedback remains an interaction response; public replies
+    are webhook messages so Discord displays the module's configured name/avatar.
+    """
+    ephemeral = bool(kwargs.pop('ephemeral', False))
+    response_done = interaction.response.is_done()
+    if ephemeral:
+        if response_done or followup:
+            return await send_module_interaction(interaction, followup=True, **kwargs, ephemeral=True)
+        return await interaction.response.send_message(**kwargs, ephemeral=True)
+
+    # DMs and unsupported channel types cannot use a guild webhook.
+    if interaction.guild is None or interaction.channel is None:
+        if response_done or followup:
+            return await interaction.followup.send(**kwargs)
+        return await interaction.response.send_message(**kwargs)
+
+    if not response_done:
+        await interaction.response.defer(ephemeral=True)
+    try:
+        return await send_module_message(interaction.channel, **kwargs)
+    except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+        print(
+            f'Server Management reply delivery failed: guild={interaction.guild.id} '
+            f'channel={interaction.channel_id} error={type(exc).__name__}: {exc}',
+            flush=True,
+        )
+        message = 'Mahoraga could not publish that response. Check Manage Webhooks and channel permissions.'
+        if interaction.response.is_done():
+            return await interaction.followup.send(message, ephemeral=True)
+        return await interaction.response.send_message(message, ephemeral=True)
 
 
 async def send_mod_log(guild: discord.Guild, title: str, description: str, color: discord.Color=discord.Color.orange(), *fields, **kwargs):

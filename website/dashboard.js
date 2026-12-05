@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 let selectedGuild = null;
 let currentConfig = null;
 let toastTimer;
+let moduleToggleBusy = false;
 const boolIds = ["enabled","invite_links","all_links","spam","mention_spam","excessive_caps","emoji_spam","blacklist_enabled","notify_user","log_actions"];
 const numberIds = ["max_mentions","caps_percent","emoji_limit","spam_message_limit","spam_window_seconds","warning_threshold","timeout_minutes"];
 const channelOptions = (channels, includeCategories=false) => channels.filter(c => c.type === "text" || (includeCategories && c.type === "category"));
@@ -74,8 +75,17 @@ async function selectGuild(id, guilds){
     $("dashboard-content").classList.remove("hidden");
   }catch(error){$("guild-status").textContent=error.message;toast(error.message);}
 }
+function setModuleUi(enabled){
+  document.querySelectorAll(".tab,.save").forEach(el=>{el.disabled=!enabled;});
+  document.querySelectorAll(".tab-panel").forEach(el=>el.classList.toggle("module-disabled",!enabled));
+  $("module-status").textContent=enabled
+    ? "SERVER MANAGEMENT is active. Its slash commands are available in this server."
+    : "SERVER MANAGEMENT is off. Only /help is available in this server.";
+}
 function populate(data){
   const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{};
+  $("module-server_management").checked=!!(data.modules||{}).server_management;
+  setModuleUi(!!(data.modules||{}).server_management);
   for(const key of boolIds){const el=$(`am-${key}`);if(el)el.checked=!!am[key];}
   for(const key of numberIds){const el=$(`am-${key}`);if(el)el.value=am[key]??"";}
   $("am-action").value=am.action||"delete_warn";
@@ -144,5 +154,27 @@ document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click
   document.querySelectorAll(".tab-panel").forEach(x=>x.classList.toggle("hidden",x.id!==`tab-${button.dataset.tab}`));
 }));
 document.querySelectorAll(".save").forEach(button=>button.addEventListener("click",()=>save(button.dataset.save)));
+$("module-server_management").addEventListener("change",async()=>{
+  if(moduleToggleBusy)return;
+  moduleToggleBusy=true;
+  const toggle=$("module-server_management");
+  const requested=toggle.checked;
+  toggle.disabled=true;
+  $("module-status").textContent="Updating Discord commands…";
+  try{
+    await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
+      method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested}})
+    });
+    setModuleUi(requested);
+    toast(requested?"SERVER MANAGEMENT enabled for this server.":"SERVER MANAGEMENT disabled; its commands were removed.");
+  }catch(error){
+    toggle.checked=!requested;
+    setModuleUi(!requested);
+    toast(error.message);
+  }finally{
+    moduleToggleBusy=false;
+    toggle.disabled=false;
+  }
+});
 $("logout").addEventListener("click",async()=>{await fetch("/auth/discord/logout",{method:"POST",credentials:"same-origin"});location.reload();});
 init();

@@ -3764,7 +3764,7 @@ class _WelcomeEditModal(discord.ui.Modal, title='Edit welcome card'):
                 channel = None
             if not isinstance(channel, discord.TextChannel):
                 return await interaction.response.send_message('Choose a valid text-channel ID.', ephemeral=True)
-        await welcome_command(interaction, 'edit', welcome_channel=channel,
+        await welcome_command.callback(interaction, 'edit', welcome_channel=channel,
             message=self.message.value or None, footer=self.footer.value or None,
             banner_url=self.banner_url.value or None, hex_color=self.hex_color.value or None)
 
@@ -3786,7 +3786,7 @@ class _WelcomeChannelModal(discord.ui.Modal):
             channel = None
         if not isinstance(channel, discord.TextChannel):
             return await interaction.response.send_message('Choose a valid text-channel ID.', ephemeral=True)
-        await welcome_command(interaction, self.action, pinned_channel=channel)
+        await welcome_command.callback(interaction, self.action, pinned_channel=channel)
 
 
 class _WelcomeActionSelect(discord.ui.Select):
@@ -3811,7 +3811,7 @@ class _WelcomeActionSelect(discord.ui.Select):
             return await interaction.response.send_modal(_WelcomeEditModal(view.owner_id))
         if action in {'add_channel', 'remove_channel'}:
             return await interaction.response.send_modal(_WelcomeChannelModal(view.owner_id, action))
-        await welcome_command(interaction, action)
+        await welcome_command.callback(interaction, action)
 
 
 class _WelcomePanelView(discord.ui.View):

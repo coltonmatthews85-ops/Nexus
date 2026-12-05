@@ -113,10 +113,23 @@ function refreshResourceDropdowns(data){
 }
 
 async function api(url, options={}){
-  const response=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});
-  if(response.status===401){showLogin();throw new Error("Please sign in with Discord.");}
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.detail||data.error||`Request failed (${response.status})`);
+  let response;
+  try{
+    response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+  }catch(error){
+    throw new Error("NEXUS could not reach the dashboard service. Check your connection and try again.");
+  }
+  if(response.status===401){showLogin();throw new Error("Your sign-in expired. Sign in with Discord again.");}
+  const raw=await response.text();
+  let data={};
+  if(raw){
+    try{data=JSON.parse(raw);}
+    catch{data={detail:raw.slice(0,240)};}
+  }
+  if(!response.ok){
+    const detail=data.detail||data.error||`Request failed (${response.status})`;
+    throw new Error(typeof detail==="string"?detail:`Request failed (${response.status})`);
+  }
   return data;
 }
 function showLogin(){
@@ -161,7 +174,9 @@ async function selectGuild(id, guilds){
   if(!guild)return;
   $("guild-status").textContent="Loading server settings…";
   try{
-    currentConfig=await api(`/api/dashboard/guilds/${encodeURIComponent(id)}/config`);
+    const loaded=await api(`/api/dashboard/guilds/${encodeURIComponent(id)}/config`);
+    if(selectedGuild!==id)return;
+    currentConfig=loaded;
     $("guild-status").textContent=`Connected to ${currentConfig.guild.name}`;
     populate(currentConfig);
     $("dashboard-content").classList.remove("hidden");
@@ -212,7 +227,7 @@ function populate(data){
   const roles=data.roles||[];
   setMultiOptions("am-exempt_role_ids",roles,am.exempt_role_ids||[]);
   setMultiOptions("am-exempt_channel_ids",channels,am.exempt_channel_ids||[]);
-  $("am-blacklist_words").value=(data.blacklist_words||[]).join("\\n");
+  $("am-blacklist_words").value=(data.blacklist_words||[]).join("\n");
   refreshResourceDropdowns(data);
   $("am-log_channel_id").value=am.log_channel_id||"";
   $("tk-enabled").checked=!!tk.enabled;
@@ -240,8 +255,47 @@ function populate(data){
 }
 function value(id){return $(id).value;}
 function checked(id){return $(id).checked;}
+function validateSection(section, values){
+  const fail=(id,message)=>{
+    const field=$(id);
+    if(field){field.setCustomValidity(message);field.reportValidity();field.addEventListener("input",()=>field.setCustomValidity(""),{once:true});field.addEventListener("change",()=>field.setCustomValidity(""),{once:true});field.focus();}
+    throw new Error(message);
+  };
+  if(section==="automod"){
+    const limits={max_mentions:[1,25],caps_percent:[50,100],emoji_limit:[3,50],spam_message_limit:[3,30],spam_window_seconds:[2,60],warning_threshold:[2,20],timeout_minutes:[1,10080]};
+    for(const [key,[min,max]] of Object.entries(limits)){
+      const field=$(`am-${key}`),raw=field.value.trim(),number=Number(raw);
+      if(!raw||!Number.isInteger(number)||number<min||number>max)fail(field.id,`${key.replaceAll("_"," ")} must be a whole number from ${min} to ${max}.`);
+      values[key]=number;
+    }
+    if(values.blacklist_words.length>200)fail("am-blacklist_words","AutoMod can store up to 200 blocked phrases.");
+    if(values.blacklist_words.some(word=>word.length>80))fail("am-blacklist_words","Each blocked phrase must be 80 characters or fewer.");
+  }
+  if(section==="tickets"){
+    if(!values.title.trim())fail("tk-title","Give the ticket panel a title.");
+    if(values.title.length>100)fail("tk-title","The ticket title must be 100 characters or fewer.");
+    if(values.description.length>1000)fail("tk-description","The ticket description must be 1,000 characters or fewer.");
+    if(!Number.isInteger(values.max_open_per_user)||values.max_open_per_user<1||values.max_open_per_user>10)fail("tk-max_open_per_user","Choose between 1 and 10 open tickets per member.");
+    if(values.topics.length<1||values.topics.length>25)fail("tk-topics","Add between 1 and 25 ticket topics.");
+    if(values.topics.some(topic=>topic.length>80))fail("tk-topics","Each ticket topic must be 80 characters or fewer.");
+    if(new Set(values.topics.map(topic=>topic.toLocaleLowerCase())).size!==values.topics.length)fail("tk-topics","Remove duplicate ticket topics.");
+  }
+  if(section==="welcome"){
+    if(!values.message.trim())fail("wl-message","Add a welcome message, or enter a short greeting.");
+    if(values.banner_url){
+      try{const url=new URL(values.banner_url);if(!["https:","http:"].includes(url.protocol))throw new Error();}
+      catch{fail("wl-banner_url","Enter a complete image link beginning with https:// or http://.");}
+    }
+  }
+  return values;
+}
 async function save(section){
-  const status=$(`${section}-status`);status.textContent="Saving…";
+  if(!selectedGuild){toast("Choose a server before saving.");return;}
+  const status=$(`${section}-status`);
+  const button=document.querySelector(`[data-save="${section}"]`);
+  if(button?.disabled)return;
+  if(button){button.disabled=true;button.dataset.originalText=button.textContent;button.textContent="Saving…";}
+  if(status)status.textContent="Checking your settings…";
   let values={};
   if(section==="automod"){
     for(const key of boolIds)values[key]=checked(`am-${key}`);
@@ -250,7 +304,7 @@ async function save(section){
     values.log_channel_id=value("am-log_channel_id")||null;
     values.exempt_role_ids=[...$("am-exempt_role_ids").selectedOptions].map(o=>o.value);
     values.exempt_channel_ids=[...$("am-exempt_channel_ids").selectedOptions].map(o=>o.value);
-    values.blacklist_words=$("am-blacklist_words").value.split("\\n").map(x=>x.trim()).filter(Boolean);
+    values.blacklist_words=$("am-blacklist_words").value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
   }else if(section==="tickets"){
     values={
       enabled:checked("tk-enabled"),panel_channel_id:value("tk-panel_channel_id")||null,
@@ -275,16 +329,28 @@ async function save(section){
     values={allowed_bot_roles:[...$("gn-allowed_bot_roles").selectedOptions].map(option=>option.value)};
   }
   try{
+    validateSection(section,values);
+    if(status)status.textContent="Saving…";
     const result=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
       method:"PATCH",body:JSON.stringify({section,values})
     });
-    status.textContent=result.warning?"Saved — panel needs attention":"Saved";
-    toast(result.warning||"Settings saved.");
+    if(status)status.textContent=result.warning?"Saved, but one follow-up needs attention":"All changes saved.";
+    toast(result.warning||"Your settings were saved successfully.");
+    currentConfig={...(currentConfig||{})};
     if(["tickets","automod","community","roles_settings","voice","security","general"].includes(section)){
-      const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
-      populate(refreshed);currentConfig=refreshed;
+      const guildAtSave=selectedGuild;
+      const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtSave)}/config`);
+      if(selectedGuild===guildAtSave){
+        currentConfig=refreshed;
+        refreshResourceDropdowns(refreshed);
+      }
     }
-  }catch(error){status.textContent="";toast(error.message);}
+  }catch(error){
+    if(status)status.textContent="Not saved — "+error.message;
+    toast(error.message);
+  }finally{
+    if(button){button.disabled=false;button.textContent=button.dataset.originalText||"Save settings";}
+  }
 }
 async function saveModuleToggle(section,id){
   const toggle=$(id),status=$(`${section}-status`);

@@ -1,9 +1,11 @@
 # NEXUS dashboard setup
 
-The SERVER MANAGEMENT dashboard is served at `/server-management`.
+The SERVER MANAGEMENT dashboard is served by the NEXUS application at `/server-management`.
 
-Configure the Discord OAuth2 application with the redirect URL:
+Configure Discord OAuth2 with the redirect URI:
 
-`https://nexus-ddby.onrender.com/auth/discord/callback`
+`https://YOUR-SERVICE.onrender.com/auth/discord/callback`
 
-Add the OAuth client ID and secret to the NEXUS Render environment. Set `SERVER_MANAGEMENT_API_URL`, `SERVER_MANAGEMENT_API_SECRET`, and `SERVER_MANAGEMENT_CLIENT_ID` as described in `SERVER_MANAGEMENT_SETUP.md` in the SERVER MANAGEMENT repository. Never commit either Discord secret or the shared API secret.
+Set `DISCORD_OAUTH_CLIENT_ID`, `DISCORD_OAUTH_CLIENT_SECRET`, `DISCORD_OAUTH_REDIRECT_URI`, and `NEXUS_SESSION_ENCRYPTION_KEY` on the same Render service as `NEXUS_TOKEN`.
+
+Set `FIREBASE_URL` if you want server settings to persist outside Render's temporary filesystem. The dashboard and SERVER MANAGEMENT API are part of the same process; no second bot service or public module API secret is needed.

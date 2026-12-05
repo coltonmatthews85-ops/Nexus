@@ -196,6 +196,7 @@ function populate(data){
   $("wl-channel_id").value=wl.channel_id||"";
   $("wl-message").value=wl.message||"Welcome {user} to {server}!";
   $("wl-image_enabled").checked=wl.image_enabled!==false;
+  $("wl-banner_url").value=wl.banner_url||"";
   $("lg-enabled").checked=data.logs?.enabled!==false;
   $("lg-channel_id").value=data.logs?.channel_id||"";
 }
@@ -221,7 +222,7 @@ async function save(section){
       topics:value("tk-topics").split("\n").map(x=>x.trim()).filter(Boolean)
     };
   }else if(section==="welcome"){
-    values={enabled:checked("wl-enabled"),channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled")};
+    values={enabled:checked("wl-enabled"),channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled"),banner_url:value("wl-banner_url").trim()||null};
   }else if(section==="logs"){
     values={enabled:checked("lg-enabled"),channel_id:value("lg-channel_id")||null};
   }
@@ -243,7 +244,7 @@ async function saveModuleToggle(section,id){
   if(status)status.textContent="Saving module state…";
   let values={enabled:requested};
   if(section==="welcome"){
-    values={enabled:requested,channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled")};
+    values={enabled:requested,channel_id:value("wl-channel_id")||null,message:value("wl-message"),image_enabled:checked("wl-image_enabled"),banner_url:value("wl-banner_url").trim()||null};
   }else if(section==="logs"){
     values={enabled:requested,channel_id:value("lg-channel_id")||null};
   }

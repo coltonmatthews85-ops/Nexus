@@ -52,9 +52,9 @@
           </div>
           <div class="settings-grid controls">
             <label>Action<select id="am-action"><option value="delete_warn">Delete + warn</option><option value="delete">Delete only</option><option value="warn">Warn only</option><option value="timeout">Delete + timeout</option></select></label>
-            <label>Maximum mentions<input id="am-max_mentions" type="number" min="1" max="30"></label>
-            <label>Caps percentage<input id="am-caps_percent" type="number" min="1" max="100"></label>
-            <label>Emoji limit<input id="am-emoji_limit" type="number" min="0" max="100"></label>
+            <label>Maximum mentions<input id="am-max_mentions" type="number" min="1" max="25"></label>
+            <label>Caps percentage<input id="am-caps_percent" type="number" min="50" max="100"></label>
+            <label>Emoji limit<input id="am-emoji_limit" type="number" min="3" max="50"></label>
             <label>Messages per spam window<input id="am-spam_message_limit" type="number" min="3" max="30"></label>
             <label>Spam window (seconds)<input id="am-spam_window_seconds" type="number" min="2" max="60"></label>
             <label>Warnings before timeout<input id="am-warning_threshold" type="number" min="2" max="20"></label>
@@ -81,9 +81,9 @@
             <label>Staff role<select id="tk-staff_role_id"></select></label>
             <label>Transcript channel<select id="tk-log_channel_id"></select></label>
             <label>Open tickets per member<input id="tk-max_open_per_user" type="number" min="1" max="10"></label>
-            <label>Panel title<input id="tk-title" maxlength="250"></label>
+            <label>Panel title<input id="tk-title" maxlength="100"></label>
           </div>
-          <label class="wide-field">Panel description<textarea id="tk-description" rows="3" maxlength="2000"></textarea></label>
+          <label class="wide-field">Panel description<textarea id="tk-description" rows="3" maxlength="1000"></textarea></label>
           <label class="wide-field">Ticket topics <span class="hint">One topic per line, up to 25</span><textarea id="tk-topics" rows="4" placeholder="General Support&#10;Report a User&#10;Other"></textarea></label>
           <div class="actions"><button class="primary-button save" data-save="tickets">Save ticket settings</button><span class="save-status" id="tickets-status"></span></div>
           <p class="hint">After saving, run <code>/ticket_setup</code> once in Discord to publish or refresh the ticket panel.</p>

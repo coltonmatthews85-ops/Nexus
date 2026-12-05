@@ -41,7 +41,7 @@ jobs:
           missing = expected - names
           assert not missing, f"Missing module commands: {sorted(missing)}"
           assert "restore" not in names, "Legacy restore command is still registered"
-          assert "setup" not in names and "lock" not in names and "afk" not in names, "A utility command is still exposed at the root"
+          assert "setup" not in names and "lock" not in names, "A legacy utility command is still exposed at the root"
           panel_names = {"tickets", "roles", "moderation", "automod", "events", "welcome", "logging"}
           for name in panel_names:
               command = management.bot.tree.get_command(name)

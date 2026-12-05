@@ -409,7 +409,7 @@ async def _download_webhook_avatar(url: str | None) -> bytes | None:
     timeout = aiohttp.ClientTimeout(total=20)
     async with aiohttp.ClientSession(timeout=timeout, headers={
         'User-Agent': 'NEXUS-Discord-Bot/1.0 (+image import)',
-        'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+        'Accept': 'image/png,image/jpeg,image/gif,image/webp,image/*;q=0.8,*/*;q=0.5',
     }, trust_env=False) as session:
         for redirect_count in range(6):
             current_url = _validate_public_image_url(current_url)

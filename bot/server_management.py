@@ -1,6 +1,9 @@
 import os
 import re
 import io
+import base64
+import ipaddress
+import socket
 import hmac
 import json
 import math
@@ -368,39 +371,62 @@ def setup_error_hint(error: Exception) -> str:
 _module_webhook_cache: dict[tuple[int, int], discord.Webhook] = {}
 _module_webhook_identity_cache: dict[tuple[int, int], tuple[str, str | None]] = {}
 
-async def _download_webhook_avatar(url: str | None) -> bytes | None:
-    """Download and normalize a webhook avatar without cropping away its edges."""
-    if not url:
-        return None
-    timeout = aiohttp.ClientTimeout(total=15)
-    async with aiohttp.ClientSession(timeout=timeout) as session:
-        async with session.get(url, allow_redirects=True) as response:
-            if response.status != 200:
-                raise RuntimeError(f'The Server Management profile picture URL returned HTTP {response.status}.')
-            content_type = response.headers.get('Content-Type', '').split(';', 1)[0].lower()
-            if not content_type.startswith('image/'):
-                raise RuntimeError('The Server Management profile picture URL must point directly to an image.')
-            data = await response.content.read(8 * 1024 * 1024 + 1)
-            if not data or len(data) > 8 * 1024 * 1024:
-                raise RuntimeError('The Server Management profile picture must be smaller than 8 MB.')
+def _normalize_webhook_avatar(data: bytes) -> bytes:
+    """Convert a downloaded image into a Discord-ready, uncropped PNG."""
     try:
         with Image.open(io.BytesIO(data)) as source:
-            # Correct camera orientation, flatten animated formats to their first
-            # frame, and re-encode as PNG so Discord receives a predictable format.
             source.seek(0)
             image = ImageOps.exif_transpose(source).convert('RGBA')
             image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-            # Keep the entire source visible in Discord's square avatar canvas.
-            # Transparent padding avoids stretching or chopping off wide/tall art.
             canvas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-            x = (1024 - image.width) // 2
-            y = (1024 - image.height) // 2
-            canvas.alpha_composite(image, (x, y))
+            canvas.alpha_composite(image, ((1024 - image.width) // 2, (1024 - image.height) // 2))
             output = io.BytesIO()
             canvas.save(output, format='PNG', optimize=True)
             return output.getvalue()
     except Exception as exc:
-        raise RuntimeError('The profile picture could not be decoded as a supported image. Try a PNG or JPG image.') from exc
+        raise RuntimeError('NEXUS received the link, but its image format could not be decoded. Try a PNG, JPG, or GIF image link.') from exc
+
+
+def _validate_public_image_url(url: str) -> str:
+    """Reject local/private network targets before NEXUS fetches an image URL."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+        raise RuntimeError('Use a public HTTPS image link.')
+    try:
+        addresses = socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise RuntimeError('NEXUS could not find that image host.') from exc
+    if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
+        raise RuntimeError('That image link points to a restricted network address.')
+    return url
+
+
+async def _download_webhook_avatar(url: str | None) -> bytes | None:
+    """Import an image from a public URL, follow safe redirects, and normalize it."""
+    if not url:
+        return None
+    current_url = url
+    timeout = aiohttp.ClientTimeout(total=20)
+    async with aiohttp.ClientSession(timeout=timeout, headers={
+        'User-Agent': 'NEXUS-Discord-Bot/1.0 (+image import)',
+        'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+    }, trust_env=False) as session:
+        for redirect_count in range(6):
+            current_url = _validate_public_image_url(current_url)
+            async with session.get(current_url, allow_redirects=False) as response:
+                if response.status in {301, 302, 303, 307, 308}:
+                    location = response.headers.get('Location')
+                    if not location or redirect_count >= 5:
+                        raise RuntimeError('The image host redirected too many times.')
+                    current_url = urllib.parse.urljoin(current_url, location)
+                    continue
+                if response.status != 200:
+                    raise RuntimeError(f'The image link returned HTTP {response.status}.')
+                data = await response.content.read(8 * 1024 * 1024 + 1)
+                if not data or len(data) > 8 * 1024 * 1024:
+                    raise RuntimeError('The image must be smaller than 8 MB.')
+                return _normalize_webhook_avatar(data)
+    raise RuntimeError('NEXUS could not follow the image link.');
 
 async def send_module_message(channel: discord.abc.Messageable, **kwargs):
     """Send through a per-server webhook whose actual Discord profile has the configured name and avatar."""
@@ -423,7 +449,7 @@ async def send_module_message(channel: discord.abc.Messageable, **kwargs):
     identity_key = (username, avatar_url)
     if _module_webhook_identity_cache.get(key) != identity_key:
         try:
-            avatar_bytes = await _download_webhook_avatar(avatar_url)
+            avatar_bytes = (base64.b64decode(avatar_url.split(',', 1)[1], validate=True) if isinstance(avatar_url, str) and avatar_url.startswith('data:image/png;base64,') else await _download_webhook_avatar(avatar_url))
         except RuntimeError as exc:
             # A broken custom avatar must never prevent ticket panels, logs, or
             # moderation notices from being delivered. Keep the current webhook
@@ -3275,8 +3301,17 @@ async def api_update_identity(request: web.Request):
         raise web.HTTPBadRequest(text='Display name must be 1–80 characters')
     if avatar_url in ('', None):
         avatar_url = None
-    elif not isinstance(avatar_url, str) or len(avatar_url) > 1000 or urllib.parse.urlparse(avatar_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(avatar_url).netloc:
-        raise web.HTTPBadRequest(text='Profile picture must be a valid http or https image URL')
+    elif not isinstance(avatar_url, str) or len(avatar_url) > 2000 or urllib.parse.urlparse(avatar_url).scheme != 'https' or not urllib.parse.urlparse(avatar_url).netloc:
+        raise web.HTTPBadRequest(text='Paste a public HTTPS image link')
+    if avatar_url:
+        try:
+            imported = await _download_webhook_avatar(avatar_url)
+        except RuntimeError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        if not imported:
+            raise web.HTTPBadRequest(text='NEXUS could not import an image from that link.')
+        # Store the normalized PNG in Firebase, not a fragile third-party thumbnail URL.
+        avatar_url = 'data:image/png;base64,' + base64.b64encode(imported).decode('ascii')
     cfg['server_management_identity'] = {'display_name': name.strip(), 'avatar_url': avatar_url}
     cloud_save = save_config(config)
     if cloud_save is not None:

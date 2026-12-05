@@ -122,7 +122,8 @@ def save_config(data: dict):
                 except OSError:
                     pass
         if FIREBASE_URL:
-            _CLOUD_SAVE_EXECUTOR.submit(_cloud_push, raw)
+            return _CLOUD_SAVE_EXECUTOR.submit(_cloud_push, raw)
+    return None
 
 def _cloud_load() -> dict | None:
     if not FIREBASE_URL:
@@ -559,6 +560,7 @@ class TicketControlView(discord.ui.View):
         ticket_cfg = cfg.get('ticket_config', {})
         transcript_id = ticket_cfg.get('transcript_channel_id') or ticket_cfg.get('log_channel_id') or cfg.get('log_channel')
         log_channel = guild.get_channel(int(transcript_id)) if transcript_id else discord.utils.get(guild.text_channels, name='mod-logs')
+        transcript_logged = False
         if log_channel:
             embed = discord.Embed(
                 title='🎫 Ticket Archived',
@@ -567,9 +569,28 @@ class TicketControlView(discord.ui.View):
             )
             try:
                 await log_channel.send(embed=embed, file=transcript_file)
-            except (discord.Forbidden, discord.HTTPException):
-                await interaction.followup.send('Ticket was closed, but I could not upload the transcript. Check the transcript channel permissions.', ephemeral=True)
-        await interaction.followup.send('🔒 Ticket closed and archived. The transcript was sent to the configured transcript/log channel when available.', ephemeral=True)
+                transcript_logged = True
+            except (discord.Forbidden, discord.HTTPException) as exc:
+                await interaction.followup.send(
+                    f'Ticket is closed, but the transcript could not be logged ({type(exc).__name__}). The channel was kept so the transcript is not lost.',
+                    ephemeral=True
+                )
+        if transcript_logged:
+            cfg.get('active_tickets', {}).pop(str(channel.id), None)
+            save_config(config)
+            try:
+                await channel.delete(reason='Ticket transcript successfully logged; auto-delete closed ticket')
+                await interaction.followup.send('🔒 Transcript logged successfully. The closed ticket channel has been deleted.', ephemeral=True)
+            except (discord.Forbidden, discord.HTTPException) as exc:
+                await interaction.followup.send(
+                    f'Transcript logged successfully, but I could not delete the ticket channel ({type(exc).__name__}).',
+                    ephemeral=True
+                )
+        else:
+            await interaction.followup.send(
+                'Ticket closed, but no transcript channel is configured or available. The channel was kept so the conversation is not lost. Set a transcript/log channel to enable automatic deletion.',
+                ephemeral=True
+            )
 
     @discord.ui.button(label='Reopen Ticket', style=discord.ButtonStyle.success, emoji='🔓', custom_id='ticket_reopen_btn')
     async def reopen_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2898,7 +2919,8 @@ async def api_guild_config(request: web.Request):
             'enabled': bool(welcome_cfg.get('enabled', bool(welcome_cfg.get('welcome_channel')))),
             'channel_id': welcome_cfg.get('welcome_channel'),
             'message': welcome_cfg.get('message', 'Welcome {user} to {server}!'),
-            'image_enabled': welcome_cfg.get('image_enabled', True)
+            'image_enabled': welcome_cfg.get('image_enabled', True),
+            'banner_url': welcome_cfg.get('banner_url')
         },
         'logs': {'enabled': bool(cfg.get('logging_enabled', True)), 'channel_id': cfg.get('log_channel')},
         'blacklist_words': list(cfg.get('blacklist_words', [])),
@@ -3052,7 +3074,15 @@ async def api_update_modules(request: web.Request):
     _module_sync_status[guild.id] = {
         'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None
     }
-    save_config(config)
+    # Do not acknowledge the master toggle until its latest snapshot has reached Firebase.
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            modules['server_management'] = previous
+            save_config(config)
+            raise web.HTTPBadGateway(text=f'Could not persist SERVER MANAGEMENT settings: {type(exc).__name__}')
     print(f'NEXUS module toggle queued: guild={guild.id} enabled={enabled}', flush=True)
     task = asyncio.create_task(_finish_module_toggle(guild, enabled, previous))
     _module_sync_tasks[guild.id] = task
@@ -3258,7 +3288,12 @@ async def api_update_welcome(request: web.Request):
     image_enabled = payload.get('image_enabled', current.get('image_enabled', True))
     if not isinstance(image_enabled, bool):
         raise web.HTTPBadRequest(text='image_enabled must be true or false')
-    current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled})
+    banner_url = payload.get('banner_url', current.get('banner_url'))
+    if banner_url in ('', None):
+        banner_url = None
+    elif not isinstance(banner_url, str) or len(banner_url) > 1000 or urllib.parse.urlparse(banner_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(banner_url).netloc:
+        raise web.HTTPBadRequest(text='Custom image must be a valid http or https image URL')
+    current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled, 'banner_url': banner_url})
     cfg['welcome'] = current
     save_config(config)
     return web.json_response({'ok': True})

@@ -55,6 +55,8 @@ _CLOUD_SAVE_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix='mah
 
 def default_guild_config() -> dict:
     return {
+        # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
+        'enabled_modules': {'server_management': False},
         'honeypot_channel': None, 'log_channel': None, 'welcome': None, 'jail': None,
         'jailed_users': {}, 'staff_access_roles': {'jail': [], 'punish': []},
         'allowed_bot_roles': [], 'command_locks': {}, 'channel_locks': {},
@@ -978,14 +980,7 @@ async def setup_hook():
                 scheduler.start()
         except Exception as exc:
             print(f'Scheduler startup failed ({scheduler.coro.__name__}): {type(exc).__name__}: {exc}', flush=True)
-    if not getattr(bot, '_synced_once', False):
-        try:
-            synced = await bot.tree.sync()
-            bot._synced_once = True
-            print(f'Discord slash-command sync complete: {len(synced)} top-level commands.', flush=True)
-        except Exception as exc:
-            bot._synced_once = False
-            print(f'Slash-command sync failed during setup: {type(exc).__name__}: {exc}', flush=True)
+    # NEXUS main.py owns slash-command synchronization. Module commands are not globally synced here.
 
 async def ensure_mahoraga_role(guild: discord.Guild) -> str:
     white = discord.Color.from_rgb(255, 255, 255)
@@ -2533,14 +2528,7 @@ class UnifiedSetupWizard(discord.ui.View):
 @bot.listen('on_ready')
 async def _mahoraga_command_health_check():
     user = bot.user
-    print(f"Mahoraga connected: user={getattr(user, 'id', 'unknown')} guilds={len(bot.guilds)} commands={len(bot.tree.get_commands())} latency_ms={(round(bot.latency * 1000) if bot.latency is not None else 'unknown')}", flush=True)
-    if not getattr(bot, '_synced_once', False):
-        try:
-            synced = await bot.tree.sync()
-            bot._synced_once = True
-            print(f'Discord slash-command sync retry succeeded: {len(synced)} top-level commands.', flush=True)
-        except Exception as exc:
-            print(f'Discord slash-command sync retry failed: {type(exc).__name__}: {exc}', flush=True)
+    print(f"NEXUS management module connected: user={getattr(user, 'id', 'unknown')} guilds={len(bot.guilds)} latency_ms={(round(bot.latency * 1000) if bot.latency is not None else 'unknown')}", flush=True)
 import math
 
 
@@ -4485,6 +4473,46 @@ async def server_channel_link_relay(message: discord.Message):
             print(f'[SERVER LINK] Relay failed {message.guild.id}/{message.channel.id}: {type(exc).__name__}: {exc}', flush=True)
 bot.tree.add_command(restore_group)
 
+# Populated by NEXUS main.py after this module has finished registering commands.
+_module_command_templates: list = []
+
+
+def configure_module_commands(commands_to_register: list) -> None:
+    global _module_command_templates
+    _module_command_templates = list(commands_to_register)
+
+
+async def _server_management_command_check(interaction: discord.Interaction) -> bool:
+    if interaction.guild_id is None:
+        return False
+    enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('server_management', False)
+    if not enabled:
+        raise app_commands.CheckFailure('SERVER MANAGEMENT is disabled for this server. Enable it from the NEXUS website.')
+    return True
+
+
+async def sync_guild_module_commands(guild: discord.Guild) -> int:
+    # Clear old guild commands first. This also removes stale registrations on disable.
+    bot.tree.clear_commands(guild=guild)
+    enabled = gcfg(guild.id).get('enabled_modules', {}).get('server_management', False)
+    if enabled:
+        for template in _module_command_templates:
+            command = template.copy()
+            command.add_check(_server_management_command_check)
+            bot.tree.add_command(command, guild=guild)
+    synced = await bot.tree.sync(guild=guild)
+    print(f'NEXUS guild command sync: guild={guild.id} enabled={bool(enabled)} commands={len(synced)}', flush=True)
+    return len(synced)
+
+
+async def sync_all_guild_module_commands() -> None:
+    for guild in list(bot.guilds):
+        try:
+            await sync_guild_module_commands(guild)
+        except Exception as exc:
+            print(f'Guild command sync failed for {guild.id}: {type(exc).__name__}: {exc}', flush=True)
+
+
 async def _api_authorized(request: web.Request) -> bool:
     if request.remote in {'127.0.0.1', '::1'}:
         return True
@@ -4511,6 +4539,7 @@ async def api_guild_config(request: web.Request):
     welcome_cfg = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else {}
     return web.json_response({
         'guild': {'id': str(guild.id), 'name': guild.name},
+        'modules': copy.deepcopy(cfg.get('enabled_modules', {'server_management': False})),
         'automod': automod,
         'tickets': {
             **tickets,
@@ -4555,6 +4584,33 @@ async def api_guild_resources(request: web.Request):
         ],
         'ticket_types': list(cfg.get('ticket_config', {}).get('topics', ['General Support']))
     })
+
+async def api_update_modules(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    if not isinstance(payload, dict) or set(payload) != {'server_management'}:
+        raise web.HTTPBadRequest(text='Expected the server_management module setting')
+    enabled = payload.get('server_management')
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='server_management must be true or false')
+    modules = cfg.setdefault('enabled_modules', {})
+    previous = bool(modules.get('server_management', False))
+    modules['server_management'] = enabled
+    try:
+        count = await sync_guild_module_commands(guild)
+    except Exception as exc:
+        modules['server_management'] = previous
+        try:
+            await sync_guild_module_commands(guild)
+        except Exception:
+            pass
+        raise web.HTTPBadGateway(text=f'Discord command sync failed; the previous module setting was kept: {type(exc).__name__}')
+    save_config(config)
+    return web.json_response({'ok': True, 'modules': modules, 'commands_synced': count})
+
 
 async def api_update_automod(request: web.Request):
     guild, cfg = await _api_guild(request)
@@ -4747,6 +4803,7 @@ async def start_internal_api():
     app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
     app.router.add_get('/api/guilds/{guild_id}/config', api_guild_config)
     app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)
+    app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
     app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
     app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)
     app.router.add_put('/api/guilds/{guild_id}/welcome', api_update_welcome)

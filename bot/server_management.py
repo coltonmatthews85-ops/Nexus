@@ -3342,7 +3342,7 @@ async def logging_test(interaction: discord.Interaction):
     channel_id = cfg.get('log_channel')
     channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
     if not isinstance(channel, discord.TextChannel):
-        return await interaction.response.send_message('Set a logging channel first with the logging setup command.', ephemeral=True)
+        return await interaction.response.send_message('Set the logging channel in the NEXUS website dashboard first.', ephemeral=True)
     try:
         await send_module_message(channel, embed=discord.Embed(title='NEXUS logging test', description=f'Log delivery is working. Requested by {interaction.user.mention}.', color=discord.Color.green(), timestamp=datetime.datetime.now(datetime.timezone.utc)))
     except (discord.Forbidden, discord.HTTPException) as exc:
@@ -3361,6 +3361,12 @@ async def logging_setup(interaction: discord.Interaction, channel: discord.TextC
     gcfg(interaction.guild.id)['log_channel'] = channel.id
     save_config(config)
     await interaction.followup.send(f'📋 Moderation logs will be sent to {channel.mention}.', ephemeral=True)
+
+# Ticket setup is handled by the NEXUS website dashboard.
+tickets_group.remove_command('setup')
+
+# Logging destination setup is handled by the NEXUS website dashboard.
+logging_group.remove_command('setup')
 
 # Register the grouped module roots only after their child commands have
 # been attached. Keeping the roots together also makes the per-guild command
@@ -3602,29 +3608,41 @@ class _GroupActionModal(discord.ui.Modal):
                     else:
                         values[parameter.name] = raw
                 elif kind == discord.AppCommandOptionType.integer:
-                    values[parameter.name] = int(raw)
+                    try:
+                        values[parameter.name] = int(raw)
+                    except ValueError:
+                        raise ValueError(f'{label} must be a whole number.')
                 elif kind == discord.AppCommandOptionType.number:
-                    values[parameter.name] = float(raw)
+                    try:
+                        values[parameter.name] = float(raw)
+                    except ValueError:
+                        raise ValueError(f'{label} must be a number.')
                 elif kind == discord.AppCommandOptionType.boolean:
                     if raw.casefold() not in {'true', 'false', 'yes', 'no', '1', '0'}:
                         raise ValueError(f'{parameter.name} must be true or false.')
                     values[parameter.name] = raw.casefold() in {'true', 'yes', '1'}
-                elif kind == discord.AppCommandOptionType.user:
-                    ident = int(re.sub(r'\D', '', raw))
-                    member = interaction.guild.get_member(ident) if interaction.guild else None
-                    values[parameter.name] = member or await interaction.guild.fetch_member(ident)
-                elif kind == discord.AppCommandOptionType.role:
-                    ident = int(re.sub(r'\D', '', raw))
-                    role = interaction.guild.get_role(ident) if interaction.guild else None
-                    if role is None:
-                        raise ValueError(f'Could not find role ID {ident}.')
-                    values[parameter.name] = role
-                elif kind == discord.AppCommandOptionType.channel:
-                    ident = int(re.sub(r'\D', '', raw))
-                    channel = interaction.guild.get_channel(ident) if interaction.guild else None
-                    if channel is None:
-                        raise ValueError(f'Could not find channel ID {ident}.')
-                    values[parameter.name] = channel
+                elif kind in {discord.AppCommandOptionType.user, discord.AppCommandOptionType.role, discord.AppCommandOptionType.channel}:
+                    digits = re.sub(r'\D', '', raw)
+                    if not digits:
+                        raise ValueError(f'{label} must be a valid Discord mention or ID.')
+                    ident = int(digits)
+                    if kind == discord.AppCommandOptionType.user:
+                        member = interaction.guild.get_member(ident) if interaction.guild else None
+                        if member is None and interaction.guild:
+                            member = await interaction.guild.fetch_member(ident)
+                        if member is None:
+                            raise ValueError(f'Could not find member ID {ident}.')
+                        values[parameter.name] = member
+                    elif kind == discord.AppCommandOptionType.role:
+                        role = interaction.guild.get_role(ident) if interaction.guild else None
+                        if role is None:
+                            raise ValueError(f'Could not find role ID {ident}.')
+                        values[parameter.name] = role
+                    else:
+                        channel = interaction.guild.get_channel(ident) if interaction.guild else None
+                        if channel is None:
+                            raise ValueError(f'Could not find channel ID {ident}.')
+                        values[parameter.name] = channel
                 else:
                     values[parameter.name] = raw
         except (ValueError, TypeError, discord.NotFound, discord.HTTPException) as exc:
@@ -3733,12 +3751,12 @@ async def events_control_panel(interaction: discord.Interaction):
 @app_commands.command(name='logging', description='Open the server logging panel.')
 @app_commands.guild_only()
 async def logging_control_panel(interaction: discord.Interaction):
-    await _open_group_panel(interaction, logging_group, 'Logging', 'Configure destinations, inspect status, and test log delivery.')
+    await _open_group_panel(interaction, logging_group, 'Logging', 'Check the configured destinations and send a test entry. Set destinations in the NEXUS website dashboard.')
 
 @app_commands.command(name='tickets', description='Open the support ticket control panel.')
 @app_commands.guild_only()
 async def tickets_control_panel(interaction: discord.Interaction):
-    await _open_group_panel(interaction, tickets_group, 'Tickets', 'Set up the ticket system and manage access or names from inside active tickets.')
+    await _open_group_panel(interaction, tickets_group, 'Tickets', 'Manage active tickets and staff access. Configure the ticket panel and its settings in the NEXUS website dashboard.')
 
 
 class _WelcomeEditModal(discord.ui.Modal, title='Edit welcome card'):

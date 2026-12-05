@@ -636,16 +636,20 @@ class TicketControlView(discord.ui.View):
                     ephemeral=True
                 )
         if transcript_logged:
-            cfg.get('active_tickets', {}).pop(str(channel.id), None)
-            save_config(config)
             try:
                 await channel.delete(reason='Ticket transcript successfully logged; auto-delete closed ticket')
-                await interaction.followup.send('🔒 Transcript logged successfully. The closed ticket channel has been deleted.', ephemeral=True)
             except (discord.Forbidden, discord.HTTPException) as exc:
+                # Keep the closed-ticket record if deletion fails so staff can still
+                # find and manage the channel instead of leaving an orphan behind.
+                save_config(config)
                 await interaction.followup.send(
-                    f'Transcript logged successfully, but I could not delete the ticket channel ({type(exc).__name__}).',
+                    f'Transcript logged successfully, but I could not delete the ticket channel ({type(exc).__name__}). The closed ticket remains tracked.',
                     ephemeral=True
                 )
+            else:
+                cfg.get('active_tickets', {}).pop(str(channel.id), None)
+                save_config(config)
+                await interaction.followup.send('🔒 Transcript logged successfully. The closed ticket channel has been deleted.', ephemeral=True)
         else:
             await interaction.followup.send(
                 'Ticket closed, but no transcript channel is configured or available. The channel was kept so the conversation is not lost. Set a transcript/log channel to enable automatic deletion.',
@@ -2396,6 +2400,8 @@ async def _send_audit_log(guild: discord.Guild, embed: discord.Embed):
     if not guild:
         return
     cfg = gcfg(guild.id)
+    if not cfg.get('logging_enabled', True):
+        return
     log_id = cfg.get('log_channel')
     log_ch = guild.get_channel(log_id) if log_id else discord.utils.get(guild.text_channels, name='mod-logs')
     if isinstance(log_ch, discord.TextChannel):
@@ -2681,7 +2687,7 @@ class UnifiedSetupWizard(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         guild = interaction.guild
         cfg = gcfg(guild.id)
-        await ensure_mahoraga_role(guild)
+        await ensure_nexus_role(guild)
 
         async def _get_or_make_role(skey: str, default_name: str, color: discord.Color=discord.Color.default(), mentionable: bool=False) -> discord.Role:
             if skey in self.role_binds and guild.get_role(self.role_binds[skey]):

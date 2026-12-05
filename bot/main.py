@@ -76,14 +76,33 @@ async def help_command(interaction: discord.Interaction) -> None:
         await interaction.response.send_message("I've sent you the NEXUS directory in a DM!", ephemeral=True)
 
 
+# SERVER MANAGEMENT commands are registered only in guilds where the module is enabled.
+# Keep /help as the sole global command; the module owns per-guild command syncing.
+management.configure_module_commands(
+    [command.copy() for command in tree.get_commands() if command.name != "help"]
+)
+for _command in list(tree.get_commands()):
+    if _command.name != "help":
+        tree.remove_command(_command.name)
+
+
 @client.event
 async def on_ready() -> None:
     try:
         synced = await tree.sync()
-        log.info("Synced %s application command(s).", len(synced))
+        log.info("Synced %s global command(s) (NEXUS /help only).", len(synced))
+        await management.sync_all_guild_module_commands()
     except Exception:
-        log.exception("Could not sync application commands.")
+        log.exception("Could not sync NEXUS commands.")
     log.info("NEXUS logged in as %s", client.user)
+
+
+@client.event
+async def on_guild_join(guild: discord.Guild) -> None:
+    try:
+        await management.sync_guild_module_commands(guild)
+    except Exception:
+        log.exception("Could not initialize commands for guild %s.", guild.id)
 
 
 @asynccontextmanager
@@ -407,7 +426,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         if not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         body = await request.json()
-        if not isinstance(body, dict) or body.get("section") not in {"automod", "tickets", "welcome", "logs"}:
+        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
         values = body.get("values")
         if not isinstance(values, dict):

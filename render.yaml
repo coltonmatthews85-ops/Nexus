@@ -20,5 +20,7 @@ services:
         sync: false
       - key: FIREBASE_URL
         sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: BOT_OWNER_IDS
         sync: false

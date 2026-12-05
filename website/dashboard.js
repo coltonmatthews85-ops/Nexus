@@ -336,6 +336,7 @@ $("sm-save-identity").addEventListener("click",async()=>{
     });
     status.textContent=result.server_management_identity?.avatar_url?.startsWith("data:image/")?"Image imported and saved. New module messages will use it.":"Identity saved. New module messages will use it.";
     currentConfig.server_management_identity=result.server_management_identity;
+    $("sm-avatar-url").value="";
     toast(result.server_management_identity?.avatar_url?.startsWith("data:image/")?"Webhook image imported and saved.":"SERVER MANAGEMENT identity saved.");
   }catch(error){status.textContent="Could not save";toast(error.message);}
   finally{button.disabled=false;}

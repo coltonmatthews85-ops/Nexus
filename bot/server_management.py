@@ -4263,10 +4263,23 @@ async def _api_guild(request: web.Request):
 async def api_guild_config(request: web.Request):
     guild, cfg = await _api_guild(request)
     automod = copy.deepcopy(cfg.get('automod_settings', {}))
+    bot_member = guild.me
+    bot_perms = bot_member.guild_permissions if bot_member else discord.Permissions.none()
+    permission_names = (
+        'view_channel', 'send_messages', 'read_message_history',
+        'manage_webhooks', 'manage_channels', 'manage_roles',
+        'manage_messages', 'moderate_members', 'ban_members',
+        'kick_members', 'manage_events', 'manage_guild',
+    )
+    bot_permissions = {
+        name: bool(bot_perms.administrator or getattr(bot_perms, name, False))
+        for name in permission_names
+    }
     tickets = copy.deepcopy(cfg.get('ticket_config', {}))
     welcome_cfg = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else {}
     return web.json_response({
         'guild': {'id': str(guild.id), 'name': guild.name},
+        'bot_permissions': bot_permissions,
         'modules': copy.deepcopy(cfg.get('enabled_modules', {'server_management': False})),
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle'})),

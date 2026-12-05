@@ -11,7 +11,6 @@ from urllib.parse import urlencode
 
 import aiohttp
 import discord
-from discord import app_commands
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 import uvicorn
@@ -326,7 +325,7 @@ async def health():
 
 
 @app.get("/auth/discord/login", include_in_schema=False)
-async def discord_login():
+async def discord_login(request: Request):
     if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET or _session_cipher() is None:
         return JSONResponse({"detail": "Discord sign-in is not fully configured. Check the OAuth credentials and NEXUS_SESSION_ENCRYPTION_KEY in the NEXUS service environment."}, status_code=503)
     now = time.time()

@@ -3674,7 +3674,7 @@ class _GroupActionSelect(discord.ui.Select):
     def __init__(self, group, page: int = 0):
         self.group = group
         self.page = page
-        actions = list(group.commands)
+        # Setup belongs in the website dashboard; Discord panels expose actions only.\n        actions = [cmd for cmd in group.commands if cmd.name != 'setup']
         self.pages = max(1, math.ceil(len(actions) / 25))
         subset = actions[page * 25:(page + 1) * 25]
         options = [
@@ -3687,7 +3687,7 @@ class _GroupActionSelect(discord.ui.Select):
         super().__init__(placeholder=f'Choose an action • Page {page + 1}/{self.pages}', min_values=1, max_values=1, options=options)
 
     async def callback(self, interaction: discord.Interaction):
-        command = next((cmd for cmd in self.group.commands if cmd.name == self.values[0]), None)
+        command = next((cmd for cmd in self.group.commands if cmd.name == self.values[0] and cmd.name != 'setup'), None)
         if command is None:
             return await interaction.response.send_message('That action is no longer available. Reopen the panel.', ephemeral=True)
         if len(command.parameters) == 0:

@@ -7,14 +7,14 @@ from pathlib import Path
 import discord
 from discord import app_commands
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 import uvicorn
 
 ROOT = Path(__file__).resolve().parent.parent
 WEBSITE = ROOT / "website"
 TOKEN = os.getenv("NEXUS_TOKEN")
 PORT = int(os.getenv("PORT", "10000"))
-SITE_URL = os.getenv("SITE_URL", "").strip()
+SITE_URL = os.getenv("SITE_URL", "https://nexus-ddby.onrender.com/").strip()
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
@@ -124,7 +124,7 @@ async def health():
 async def assets(asset_path: str):
     candidate = (WEBSITE / asset_path).resolve()
     if not candidate.is_relative_to(WEBSITE.resolve()) or not candidate.is_file():
-        return FileResponse(WEBSITE / "index.html")
+        return JSONResponse({"detail": "Not found"}, status_code=404)
     return FileResponse(candidate)
 
 

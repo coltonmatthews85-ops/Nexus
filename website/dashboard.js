@@ -176,8 +176,9 @@ function populate(data){
   const serverName=data.guild?.name||"Your server";
   const identity=data.server_management_identity||{};
   if($("sm-display-name"))$("sm-display-name").value=identity.display_name||"Server Management";
-  if($("sm-avatar-url"))$("sm-avatar-url").value=(identity.avatar_url||"").startsWith("data:image/")?"":(identity.avatar_url||"");
-  if($("sm-identity-status")&&(identity.avatar_url||"").startsWith("data:image/"))$("sm-identity-status").textContent="An imported image is saved. Paste a new link to replace it.";
+  if($("sm-avatar-file"))$("sm-avatar-file").value="";
+  if($("sm-avatar-preview")){$("sm-avatar-preview").hidden=true;$("sm-avatar-preview").removeAttribute("src");}
+  if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=(identity.avatar_url||"")?"A profile picture is saved. Choose a file to replace it.":"No profile picture saved.";
   $("sidebar-server-name").textContent=serverName;
   $("server-avatar").textContent=serverName.slice(0,1).toUpperCase();
   $("overview-server-title").textContent=serverName;
@@ -324,20 +325,46 @@ function openTab(name){
 document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>openTab(button.dataset.tab)));
 $("activity-refresh").addEventListener("click",refreshActivity);
 $("am-enabled").addEventListener("change",()=>saveModuleToggle("automod","am-enabled"));
+let selectedAvatarData=null;
+$("sm-avatar-file").addEventListener("change",async()=>{
+  const file=$("sm-avatar-file").files?.[0];
+  selectedAvatarData=null;
+  if(!file){$("sm-avatar-preview").hidden=true;$("sm-avatar-placeholder").textContent="No new image selected";return;}
+  if(!file.type.startsWith("image/")){toast("Choose an image file.");$("sm-avatar-file").value="";return;}
+  if(file.size>10*1024*1024){toast("Choose an image smaller than 10 MB.");$("sm-avatar-file").value="";return;}
+  try{
+    const source=await createImageBitmap(file);
+    const scale=Math.min(1,384/Math.max(source.width,source.height));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(source.width*scale));
+    canvas.height=Math.max(1,Math.round(source.height*scale));
+    const ctx=canvas.getContext("2d");
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(source,0,0,canvas.width,canvas.height);
+    source.close?.();
+    selectedAvatarData=canvas.toDataURL("image/png");
+    if(selectedAvatarData.length>950000)throw new Error("That image is too detailed to store. Choose a smaller image.");
+    $("sm-avatar-preview").src=selectedAvatarData;
+    $("sm-avatar-preview").hidden=false;
+    $("sm-avatar-placeholder").textContent=file.name;
+    $("sm-identity-status").textContent="Image ready to save.";
+  }catch(error){selectedAvatarData=null;$("sm-avatar-file").value="";toast(error.message||"Could not read that image.");}
+});
 $("sm-save-identity").addEventListener("click",async()=>{
   const button=$("sm-save-identity"),status=$("sm-identity-status");
   button.disabled=true;status.textContent="Saving identity…";
   try{
     const identityValues={display_name:value("sm-display-name").trim()};
-    const enteredAvatar=value("sm-avatar-url").trim();
-    if(enteredAvatar)identityValues.avatar_url=enteredAvatar;
+    if(selectedAvatarData)identityValues.avatar_url=selectedAvatarData;
     const result=await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{
       method:"PATCH",body:JSON.stringify({section:"identity",values:identityValues})
     });
-    status.textContent=result.server_management_identity?.avatar_url?.startsWith("data:image/")?"Image imported and saved. New module messages will use it.":"Identity saved. New module messages will use it.";
+    status.textContent=selectedAvatarData?"Profile picture uploaded and saved. New module messages will use it.":"Identity saved.";
     currentConfig.server_management_identity=result.server_management_identity;
-    $("sm-avatar-url").value="";
-    toast(result.server_management_identity?.avatar_url?.startsWith("data:image/")?"Webhook image imported and saved.":"SERVER MANAGEMENT identity saved.");
+    selectedAvatarData=null;
+    $("sm-avatar-file").value="";
+    $("sm-avatar-placeholder").textContent="A profile picture is saved. Choose a file to replace it.";
+    toast("SERVER MANAGEMENT identity saved.");
   }catch(error){status.textContent="Could not save";toast(error.message);}
   finally{button.disabled=false;}
 });

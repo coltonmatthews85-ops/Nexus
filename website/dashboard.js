@@ -43,15 +43,23 @@ async function init(){
     const select=$("guild-select");select.innerHTML="";
     if(!data.guilds.length){
       select.innerHTML='<option value="">No servers found</option>';
-      $("guild-status").textContent="SERVER MANAGEMENT is not installed in any server you manage yet.";
+      $("guild-status").textContent="NEXUS is not installed in any server you manage yet.";
       return;
     }
     for(const guild of data.guilds){
       const opt=document.createElement("option");opt.value=guild.id;opt.textContent=guild.name;select.append(opt);
     }
     select.addEventListener("change",()=>selectGuild(select.value,data.guilds));
+    $( "guild-status" ).textContent = "Found " + data.guilds.length + " server(s) with SERVER MANAGEMENT installed.";
     await selectGuild(select.value,data.guilds);
-  }catch(error){if(error.message!=="Please sign in with Discord.")toast(error.message);}
+  }catch(error){
+    if(error.message!=="Please sign in with Discord."){
+      $("guild-status").textContent = "Could not load servers: " + error.message;
+      const select=$("guild-select");
+      if(select)select.innerHTML='<option value="">Server list unavailable</option>';
+      toast(error.message);
+    }
+  }
 }
 async function selectGuild(id, guilds){
   selectedGuild=id;currentConfig=null;

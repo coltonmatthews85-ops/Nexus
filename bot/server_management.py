@@ -3552,10 +3552,208 @@ async def community_review(
     )
 
 
-for _group in (tickets_group, moderation_group,
-               events_group, voice_group, security_group, welcome_group, logging_group,
-               settings_group, utility_group, community_group, automod_control_panel, roles_control_panel):
-    bot.tree.add_command(_group)
+
+
+# Interactive command hubs: keep the Discord command list short while retaining
+# the existing command callbacks and their permission checks.
+class _GroupActionModal(discord.ui.Modal):
+    def __init__(self, command, author_id: int):
+        self.command = command
+        self.author_id = author_id
+        self.inputs = {}
+        super().__init__(title=(command.name.replace('_', ' ').title() + ' • NEXUS')[:45], timeout=300)
+        for parameter in command.parameters:
+            if len(self.inputs) >= 5:
+                break
+            label = (parameter.name.replace('_', ' ').title())[:45]
+            description = (parameter.description or f'Enter {parameter.name}.')[:100]
+            required = bool(parameter.required)
+            max_length = 4000 if parameter.type == discord.AppCommandOptionType.string else 100
+            field = discord.ui.TextInput(
+                label=label, placeholder=description, required=required,
+                max_length=max_length, style=discord.TextStyle.paragraph
+                if parameter.type == discord.AppCommandOptionType.string and max_length > 500
+                else discord.TextStyle.short
+            )
+            self.inputs[parameter.name] = field
+            self.add_item(field)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.author_id:
+            return await interaction.response.send_message('This panel belongs to another user. Run the command again to open your own.', ephemeral=True)
+        if len(self.inputs) != len(self.command.parameters):
+            return await interaction.response.send_message('This action has too many inputs for the quick panel. Use the website dashboard for its full setup.', ephemeral=True)
+        values = {}
+        try:
+            for parameter in self.command.parameters:
+                raw = str(self.inputs[parameter.name].value).strip()
+                if not raw:
+                    if parameter.required:
+                        raise ValueError(f'{parameter.name.replace("_", " ").title()} is required.')
+                    continue
+                kind = parameter.type
+                if kind == discord.AppCommandOptionType.string:
+                    if parameter.choices:
+                        choice = next((c for c in parameter.choices if raw.casefold() in {str(c.name).casefold(), str(c.value).casefold()}), None)
+                        if choice is None:
+                            allowed = ', '.join(c.name for c in parameter.choices)
+                            raise ValueError(f'{parameter.name}: choose one of {allowed}.')
+                        values[parameter.name] = choice
+                    else:
+                        values[parameter.name] = raw
+                elif kind == discord.AppCommandOptionType.integer:
+                    values[parameter.name] = int(raw)
+                elif kind == discord.AppCommandOptionType.number:
+                    values[parameter.name] = float(raw)
+                elif kind == discord.AppCommandOptionType.boolean:
+                    if raw.casefold() not in {'true', 'false', 'yes', 'no', '1', '0'}:
+                        raise ValueError(f'{parameter.name} must be true or false.')
+                    values[parameter.name] = raw.casefold() in {'true', 'yes', '1'}
+                elif kind == discord.AppCommandOptionType.user:
+                    ident = int(re.sub(r'\D', '', raw))
+                    member = interaction.guild.get_member(ident) if interaction.guild else None
+                    values[parameter.name] = member or await interaction.guild.fetch_member(ident)
+                elif kind == discord.AppCommandOptionType.role:
+                    ident = int(re.sub(r'\D', '', raw))
+                    role = interaction.guild.get_role(ident) if interaction.guild else None
+                    if role is None:
+                        raise ValueError(f'Could not find role ID {ident}.')
+                    values[parameter.name] = role
+                elif kind == discord.AppCommandOptionType.channel:
+                    ident = int(re.sub(r'\D', '', raw))
+                    channel = interaction.guild.get_channel(ident) if interaction.guild else None
+                    if channel is None:
+                        raise ValueError(f'Could not find channel ID {ident}.')
+                    values[parameter.name] = channel
+                else:
+                    values[parameter.name] = raw
+        except (ValueError, TypeError, discord.NotFound, discord.HTTPException) as exc:
+            return await interaction.response.send_message(f'Please check the values: {exc}', ephemeral=True)
+
+        for check in self.command.checks:
+            try:
+                passed = await discord.utils.maybe_coroutine(check, interaction)
+            except Exception:
+                passed = False
+            if not passed:
+                return await interaction.response.send_message('You do not have permission to use this action.', ephemeral=True)
+        try:
+            await self.command.callback(interaction, **values)
+        except discord.app_commands.AppCommandError as exc:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f'This action could not run: {exc}', ephemeral=True)
+            else:
+                await interaction.followup.send(f'This action could not run: {exc}', ephemeral=True)
+        except Exception as exc:
+            print(f'NEXUS panel action failed ({self.command.name}): {type(exc).__name__}: {exc}', flush=True)
+            if not interaction.response.is_done():
+                await interaction.response.send_message('Something went wrong while running that action. Check the bot logs for details.', ephemeral=True)
+            else:
+                await interaction.followup.send('Something went wrong while running that action. Check the bot logs for details.', ephemeral=True)
+
+
+class _GroupActionSelect(discord.ui.Select):
+    def __init__(self, group, page: int = 0):
+        self.group = group
+        self.page = page
+        actions = list(group.commands)
+        self.pages = max(1, math.ceil(len(actions) / 25))
+        subset = actions[page * 25:(page + 1) * 25]
+        options = [
+            discord.SelectOption(
+                label=cmd.name.replace('_', ' ').title()[:100],
+                value=cmd.name,
+                description=(cmd.description or 'Open this action')[:100]
+            ) for cmd in subset
+        ]
+        super().__init__(placeholder=f'Choose an action • Page {page + 1}/{self.pages}', min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        command = next((cmd for cmd in self.group.commands if cmd.name == self.values[0]), None)
+        if command is None:
+            return await interaction.response.send_message('That action is no longer available. Reopen the panel.', ephemeral=True)
+        if len(command.parameters) == 0:
+            for check in command.checks:
+                passed = await discord.utils.maybe_coroutine(check, interaction)
+                if not passed:
+                    return await interaction.response.send_message('You do not have permission to use this action.', ephemeral=True)
+            try:
+                await command.callback(interaction)
+            except Exception as exc:
+                print(f'NEXUS panel action failed ({command.name}): {type(exc).__name__}: {exc}', flush=True)
+                if not interaction.response.is_done():
+                    await interaction.response.send_message('That action failed. Check the bot logs for details.', ephemeral=True)
+                else:
+                    await interaction.followup.send('That action failed. Check the bot logs for details.', ephemeral=True)
+            return
+        await interaction.response.send_modal(_GroupActionModal(command, interaction.user.id))
+
+
+class _GroupPanelView(discord.ui.View):
+    def __init__(self, group, owner_id: int):
+        super().__init__(timeout=300)
+        self.group = group
+        self.owner_id = owner_id
+        self.page = 0
+        self.add_item(_GroupActionSelect(group, self.page))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message('This control panel belongs to another user. Run the command again to open your own.', ephemeral=True)
+            return False
+        return True
+
+
+async def _open_group_panel(interaction: discord.Interaction, group, title: str, description: str):
+    embed = discord.Embed(title=f'✦ {title}', description=description, color=discord.Color.blurple())
+    embed.set_footer(text='Select an action below • Configuration changes are permission-checked')
+    await interaction.response.send_message(embed=embed, view=_GroupPanelView(group, interaction.user.id), ephemeral=True)
+
+
+@app_commands.command(name='moderation', description='Open the moderation action panel.')
+@app_commands.guild_only()
+async def moderation_control_panel(interaction: discord.Interaction):
+    await _open_group_panel(interaction, moderation_group, 'Moderation', 'Warnings, member actions, channel controls, staff notes, and reports.')
+
+@app_commands.command(name='utility', description='Open the server utility panel.')
+@app_commands.guild_only()
+async def utility_control_panel(interaction: discord.Interaction):
+    await _open_group_panel(interaction, utility_group, 'Utilities', 'Quick member, role, channel, and server information tools.')
+
+@app_commands.command(name='community', description='Open the community tools panel.')
+@app_commands.guild_only()
+async def community_control_panel(interaction: discord.Interaction):
+    await _open_group_panel(interaction, community_group, 'Community', 'Suggestions, polls, announcements, and staff review tools.')
+
+@app_commands.command(name='events', description='Open the server events panel.')
+@app_commands.guild_only()
+async def events_control_panel(interaction: discord.Interaction):
+    await _open_group_panel(interaction, events_group, 'Events', 'Schedule, review, and cancel server events.')
+
+@app_commands.command(name='logging', description='Open the server logging panel.')
+@app_commands.guild_only()
+async def logging_control_panel(interaction: discord.Interaction):
+    await _open_group_panel(interaction, logging_group, 'Logging', 'Configure destinations, inspect status, and test log delivery.')
+
+@app_commands.command(name='tickets', description='Open the support ticket control panel.')
+@app_commands.guild_only()
+async def tickets_control_panel(interaction: discord.Interaction):
+    await _open_group_panel(interaction, tickets_group, 'Tickets', 'Set up the ticket system and manage access or names from inside active tickets.')
+
+@app_commands.command(name='welcome', description='Open the welcome system control panel.')
+@app_commands.guild_only()
+@app_commands.checks.has_permissions(manage_guild=True)
+async def welcome_control_panel(interaction: discord.Interaction):
+    await _open_group_panel(interaction, welcome_group, 'Welcome', 'Edit the welcome card, manage helpful channels, preview the design, send a test, or disable welcomes.')
+
+
+# Publish only the compact panel commands; original callbacks remain available
+# inside their interactive panels and retain their permission checks.
+for _command in (moderation_control_panel, utility_control_panel, community_control_panel,
+                 events_control_panel, logging_control_panel, tickets_control_panel,
+                 welcome_control_panel, voice_group, security_group, settings_group,
+                 automod_control_panel, roles_control_panel):
+    bot.tree.add_command(_command)
 
 # Snapshot the module's complete command tree after every command and group
 # above has been registered. main.py later removes these from the global tree,

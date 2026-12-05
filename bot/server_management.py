@@ -2740,7 +2740,7 @@ async def welcome_command(interaction: discord.Interaction, action: str, welcome
         await interaction.response.send_message(content=f'✅ Welcome card saved for {target.mention}. Preview:', embed=preview_embed, file=preview_file, ephemeral=True)
         return
     if not w_cfg:
-        await interaction.response.send_message('Set up the welcome card first with `/welcome manage` → **Edit Welcome Card**.', ephemeral=True)
+        await interaction.response.send_message('Set up the welcome card first with `/welcome` → **Edit welcome card**.', ephemeral=True)
         return
     if action == 'add_channel':
         if pinned_channel is None:

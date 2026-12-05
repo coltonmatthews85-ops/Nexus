@@ -1760,6 +1760,12 @@ class AutoModDashboardView(discord.ui.View):
             nxt.callback = go_next
             self.add_item(prev)
             self.add_item(nxt)
+        test_button = discord.ui.Button(label='Test sample', style=discord.ButtonStyle.primary, row=4)
+
+        async def test_sample(interaction):
+            await interaction.response.send_modal(AutoModTestModal())
+        test_button.callback = test_sample
+        self.add_item(test_button)
         blacklist = discord.ui.Button(label='Edit blacklist', style=discord.ButtonStyle.secondary, row=4)
 
         async def edit_blacklist(interaction):
@@ -1791,6 +1797,38 @@ class AutoModDashboardView(discord.ui.View):
         embed.add_field(name='Blacklist', value=f"{len(gcfg(self.guild_id).get('blacklist_words', []))} blocked word(s) configured", inline=False)
         embed.set_footer(text=f'Page {self.page + 1} · Settings save immediately · Changes apply server-wide')
         return embed
+
+class AutoModTestModal(discord.ui.Modal, title='Test AutoMod Rules'):
+    sample = discord.ui.TextInput(label='Sample message (simulation only)', style=discord.TextStyle.paragraph, max_length=2000)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        settings = _automod_settings_for(interaction.guild.id)
+        content = str(self.sample.value)[:2000]
+        hits = []
+        if not settings.get('enabled', True):
+            hits.append('AutoMod is currently disabled.')
+        else:
+            if settings.get('invite_links', True) and _INVITE_RE.search(content):
+                hits.append('Discord invite link')
+            if settings.get('all_links', False) and _URL_RE.search(content):
+                hits.append('External link')
+            if settings.get('mention_spam', True):
+                count = len(re.findall(r'<@!?\\d+>|<@&\\d+>', content)) + (1 if '@everyone' in content or '@here' in content else 0)
+                if count > int(settings.get('max_mentions', 5)) or '@everyone' in content or '@here' in content:
+                    hits.append('Mention spam')
+            letters = [char for char in content if char.isalpha()]
+            if settings.get('excessive_caps', True) and len(letters) >= int(settings.get('caps_min_letters', 12)):
+                if sum(char.isupper() for char in letters) / len(letters) * 100 >= int(settings.get('caps_percent', 80)):
+                    hits.append('Excessive caps')
+            emoji_count = len(_EMOJI_RE.findall(content)) + len(re.findall(r'<a?:[A-Za-z0-9_]+:\\d+>', content))
+            if settings.get('emoji_spam', True) and emoji_count > int(settings.get('emoji_limit', 12)):
+                hits.append('Emoji spam')
+            flagged = contains_blacklisted_word(interaction.guild.id, content) if settings.get('blacklist_enabled', True) else None
+            if flagged:
+                hits.append(f'Blacklisted word: {flagged}')
+        result = '\n'.join(f'• {hit}' for hit in hits) if hits else 'No configured content rule would flag this sample. Flood/repeat rules need live message history to test.'
+        await interaction.response.send_message('AutoMod test (simulation only):\n' + result, ephemeral=True)
+
 
 class AutoModBlacklistModal(discord.ui.Modal, title='Edit AutoMod Blacklist'):
     words = discord.ui.TextInput(label='Blocked words (one per line)', style=discord.TextStyle.paragraph, required=False, max_length=4000)
@@ -2117,6 +2155,41 @@ async def role_button(interaction: discord.Interaction, channel: discord.TextCha
     wizard = RoleButtonWizardView(author_id=interaction.user.id, target_channel=channel)
     await interaction.response.send_message(embed=wizard.build_embed(), view=wizard, ephemeral=True)
 
+class MassRoleConfirmView(discord.ui.View):
+    def __init__(self, guild: discord.Guild, role: discord.Role, owner_id: int):
+        super().__init__(timeout=60)
+        self.guild, self.role, self.owner_id = guild, role, owner_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message('Only the administrator who started this operation can confirm it.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Confirm mass grant', style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not (interaction.user.guild_permissions.manage_guild or interaction.user.id == self.guild.owner_id):
+            return await interaction.response.send_message('Manage Server permission is required.', ephemeral=True)
+        if self.role.is_default() or self.role.managed or self.role >= self.guild.me.top_role:
+            return await interaction.response.send_message('NEXUS cannot assign that role. Check role hierarchy.', ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        added = failed = 0
+        for member in self.guild.members:
+            if member.bot or self.role in member.roles or member.id == self.guild.owner_id:
+                continue
+            if member.top_role >= interaction.user.top_role and interaction.user.id != self.guild.owner_id:
+                continue
+            try:
+                await member.add_roles(self.role, reason=f'Mass role grant from NEXUS by {interaction.user}')
+                added += 1
+                await asyncio.sleep(0.25)
+            except discord.HTTPException:
+                failed += 1
+        for item in self.children:
+            item.disabled = True
+        await interaction.edit_original_response(content=f'Mass role grant finished. Granted: {added}. Failed: {failed}.', view=self)
+
+
 class RolesActionSelect(discord.ui.Select):
     def __init__(self, panel):
         self.panel = panel
@@ -2124,6 +2197,7 @@ class RolesActionSelect(discord.ui.Select):
             discord.SelectOption(label='Give role to member', value='give', emoji='➕'),
             discord.SelectOption(label='Remove role from member', value='remove', emoji='➖'),
             discord.SelectOption(label='List members with role', value='members', emoji='👥'),
+            discord.SelectOption(label='Mass grant role to eligible members', value='mass', emoji='📣'),
             discord.SelectOption(label='Add role to join auto-roles', value='auto_add', emoji='🆕'),
             discord.SelectOption(label='Remove role from join auto-roles', value='auto_remove', emoji='🧹'),
             discord.SelectOption(label='View join auto-roles', value='auto_list', emoji='📋'),
@@ -2217,6 +2291,11 @@ class RolesControlView(discord.ui.View):
             roles = [self.guild.get_role(int(x)) for x in ids if str(x).isdigit()]
             roles = [role for role in roles if role]
             return await interaction.response.send_message('**Automatic join roles**\n' + ('\n'.join(role.mention for role in roles) or 'None configured.'), ephemeral=True)
+        if action == 'mass':
+            if not (interaction.user.guild_permissions.manage_guild or interaction.user.id == self.guild.owner_id):
+                return await interaction.response.send_message('Manage Server permission is required for a mass role grant.', ephemeral=True)
+            confirm = MassRoleConfirmView(self.guild, role, interaction.user.id)
+            return await interaction.response.send_message(f'You are about to grant {role.mention} to every eligible non-bot member who does not already have it. Confirm to proceed.', view=confirm, ephemeral=True)
         if action == 'self_panel':
             if not isinstance(self.channel, discord.TextChannel):
                 return await interaction.response.send_message('Select a text channel first.', ephemeral=True)

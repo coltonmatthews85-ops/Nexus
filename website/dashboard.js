@@ -1,0 +1,141 @@
+const $ = (id) => document.getElementById(id);
+let selectedGuild = null;
+let currentConfig = null;
+let toastTimer;
+const boolIds = ["enabled","invite_links","all_links","spam","mention_spam","excessive_caps","emoji_spam","blacklist_enabled","notify_user","log_actions"];
+const numberIds = ["max_mentions","caps_percent","emoji_limit","spam_message_limit","spam_window_seconds","warning_threshold","timeout_minutes"];
+const channelOptions = (channels, includeCategories=false) => channels.filter(c => c.type === "text" || (includeCategories && c.type === "category"));
+function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3500);}
+function setOptions(id, items, placeholder, selected=null){
+  const el=$(id); if(!el)return;
+  const old=selected ?? el.value;
+  el.innerHTML="";
+  const empty=document.createElement("option");empty.value="";empty.textContent=placeholder;el.append(empty);
+  for(const item of items){const opt=document.createElement("option");opt.value=item.id;opt.textContent=item.name;el.append(opt);}
+  if(old && [...el.options].some(o=>o.value===String(old)))el.value=String(old);
+}
+function setMultiOptions(id, items, selected=[]){
+  const el=$(id); if(!el)return;
+  el.innerHTML="";
+  for(const item of items){const opt=document.createElement("option");opt.value=item.id;opt.textContent=item.name;opt.selected=selected.map(String).includes(String(item.id));el.append(opt);}
+}
+async function api(url, options={}){
+  const response=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});
+  if(response.status===401){showLogin();throw new Error("Please sign in with Discord.");}
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||data.error||`Request failed (${response.status})`);
+  return data;
+}
+function showLogin(){
+  $("welcome").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden");
+}
+function showApp(user){
+  $("welcome").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");
+  $("username").textContent=user.global_name||user.username;
+  $("avatar").src=user.avatar_url||"";
+}
+async function init(){
+  try{
+    const me=await api("/api/dashboard/me");
+    showApp(me.user);
+    const data=await api("/api/dashboard/guilds");
+    const select=$("guild-select");select.innerHTML="";
+    if(!data.guilds.length){select.innerHTML='<option value="">No manageable servers found</option>';return;}
+    for(const guild of data.guilds){
+      const opt=document.createElement("option");opt.value=guild.id;opt.textContent=guild.name+(guild.installed?"":" — bot not added");select.append(opt);
+    }
+    select.addEventListener("change",()=>selectGuild(select.value,data.guilds));
+    await selectGuild(select.value,data.guilds);
+  }catch(error){if(error.message!=="Please sign in with Discord.")toast(error.message);}
+}
+async function selectGuild(id, guilds){
+  selectedGuild=id;currentConfig=null;
+  const guild=(guilds||[]).find(g=>g.id===id);
+  $("dashboard-content").classList.add("hidden");
+  $("invite").classList.add("hidden");
+  if(!guild)return;
+  if(!guild.installed){
+    $("guild-status").textContent="SERVER MANAGEMENT is not in this server yet.";
+    $("invite").href=guild.invite_url||"#";$("invite").classList.remove("hidden");
+    return;
+  }
+  $("guild-status").textContent="Loading server settings…";
+  try{
+    currentConfig=await api(`/api/dashboard/guilds/${encodeURIComponent(id)}/config`);
+    $("guild-status").textContent=`Connected to ${currentConfig.guild.name}`;
+    populate(currentConfig);
+    $("dashboard-content").classList.remove("hidden");
+  }catch(error){$("guild-status").textContent=error.message;toast(error.message);}
+}
+function populate(data){
+  const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{};
+  for(const key of boolIds){const el=$(`am-${key}`);if(el)el.checked=!!am[key];}
+  for(const key of numberIds){const el=$(`am-${key}`);if(el)el.value=am[key]??"";}
+  $("am-action").value=am.action||"delete_warn";
+  const channels=channelOptions(data.channels||[]);
+  const categories=channelOptions(data.channels||[],true).filter(c=>c.type==="category");
+  const roles=data.roles||[];
+  setMultiOptions("am-exempt_role_ids",roles,am.exempt_role_ids||[]);
+  setMultiOptions("am-exempt_channel_ids",channels,am.exempt_channel_ids||[]);
+  $("am-blacklist_words").value=(data.blacklist_words||[]).join("\\n");
+  for(const id of ["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id"])setOptions(id,channels,"Select a channel");
+  setOptions("tk-category_id",categories,"Select a category");
+  setOptions("tk-staff_role_id",roles,"Select a staff role");
+  $("am-log_channel_id").value=am.log_channel_id||"";
+  $("tk-enabled").checked=!!tk.enabled;
+  $("tk-panel_channel_id").value=tk.panel_channel_id||"";
+  $("tk-category_id").value=tk.category_id||"";
+  $("tk-staff_role_id").value=tk.staff_role_id||"";
+  $("tk-log_channel_id").value=tk.log_channel_id||"";
+  $("tk-max_open_per_user").value=tk.max_open_per_user??3;
+  $("tk-title").value=tk.title||"Support Tickets";
+  $("tk-description").value=tk.description||"";
+  $("tk-topics").value=(tk.topics||[]).join("\n");
+  $("wl-channel_id").value=wl.channel_id||"";
+  $("wl-message").value=wl.message||"Welcome {user} to {server}!";
+  $("lg-channel_id").value=data.logs?.channel_id||"";
+}
+function value(id){return $(id).value;}
+function checked(id){return $(id).checked;}
+async function save(section){
+  const status=$(`${section}-status`);status.textContent="Saving…";
+  let values={};
+  if(section==="automod"){
+    for(const key of boolIds)values[key]=checked(`am-${key}`);
+    for(const key of numberIds)values[key]=Number(value(`am-${key}`));
+    values.action=value("am-action");
+    values.log_channel_id=value("am-log_channel_id")||null;
+    values.exempt_role_ids=[...$("am-exempt_role_ids").selectedOptions].map(o=>o.value);
+    values.exempt_channel_ids=[...$("am-exempt_channel_ids").selectedOptions].map(o=>o.value);
+    values.blacklist_words=$("am-blacklist_words").value.split("\\n").map(x=>x.trim()).filter(Boolean);
+  }else if(section==="tickets"){
+    values={
+      enabled:checked("tk-enabled"),panel_channel_id:value("tk-panel_channel_id")||null,
+      category_id:value("tk-category_id")||null,staff_role_id:value("tk-staff_role_id")||null,
+      log_channel_id:value("tk-log_channel_id")||null,max_open_per_user:Number(value("tk-max_open_per_user")),
+      title:value("tk-title"),description:value("tk-description"),
+      topics:value("tk-topics").split("\n").map(x=>x.trim()).filter(Boolean)
+    };
+  }else if(section==="welcome"){
+    values={channel_id:value("wl-channel_id"),message:value("wl-message")};
+  }else if(section==="logs"){
+    values={channel_id:value("lg-channel_id")||null};
+  }
+  try{
+    await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
+      method:"PATCH",body:JSON.stringify({section,values})
+    });
+    status.textContent="Saved";toast("Settings saved.");
+    if(section==="tickets"){
+      const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
+      populate(refreshed);currentConfig=refreshed;
+    }
+  }catch(error){status.textContent="";toast(error.message);}
+}
+document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===button));
+  document.querySelectorAll(".tab-panel").forEach(x=>x.classList.toggle("hidden",x.id!==`tab-${button.dataset.tab}`));
+}));
+document.querySelectorAll(".save").forEach(button=>button.addEventListener("click",()=>save(button.dataset.save)));
+$("logout").addEventListener("click",async()=>{await fetch("/auth/discord/logout",{method:"POST",credentials:"same-origin"});location.reload();});
+init();

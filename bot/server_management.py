@@ -3301,9 +3301,16 @@ async def api_update_identity(request: web.Request):
         raise web.HTTPBadRequest(text='Display name must be 1–80 characters')
     if avatar_url in ('', None):
         avatar_url = None
+    elif isinstance(avatar_url, str) and avatar_url.startswith('data:image/png;base64,'):
+        try:
+            stored_image = base64.b64decode(avatar_url.split(',', 1)[1], validate=True)
+            if not stored_image or len(stored_image) > 8 * 1024 * 1024:
+                raise ValueError('image size')
+        except Exception:
+            raise web.HTTPBadRequest(text='The saved imported image is invalid. Import it again from a public image link.')
     elif not isinstance(avatar_url, str) or len(avatar_url) > 2000 or urllib.parse.urlparse(avatar_url).scheme != 'https' or not urllib.parse.urlparse(avatar_url).netloc:
         raise web.HTTPBadRequest(text='Paste a public HTTPS image link')
-    if avatar_url:
+    else:
         try:
             imported = await _download_webhook_avatar(avatar_url)
         except RuntimeError as exc:

@@ -131,6 +131,7 @@ function populate(data){
   $("tk-topics").value=(tk.topics||[]).join("\n");
   $("wl-channel_id").value=wl.channel_id||"";
   $("wl-message").value=wl.message||"Welcome {user} to {server}!";
+  $("wl-image_enabled").checked=wl.image_enabled!==false;
   $("lg-channel_id").value=data.logs?.channel_id||"";
 }
 function value(id){return $(id).value;}
@@ -155,7 +156,7 @@ async function save(section){
       topics:value("tk-topics").split("\n").map(x=>x.trim()).filter(Boolean)
     };
   }else if(section==="welcome"){
-    values={channel_id:value("wl-channel_id"),message:value("wl-message")};
+    values={channel_id:value("wl-channel_id"),message:value("wl-message"),image_enabled:checked("wl-image_enabled")};
   }else if(section==="logs"){
     values={channel_id:value("lg-channel_id")||null};
   }

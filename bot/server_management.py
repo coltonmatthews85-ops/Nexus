@@ -3740,11 +3740,117 @@ async def logging_control_panel(interaction: discord.Interaction):
 async def tickets_control_panel(interaction: discord.Interaction):
     await _open_group_panel(interaction, tickets_group, 'Tickets', 'Set up the ticket system and manage access or names from inside active tickets.')
 
+
+class _WelcomeEditModal(discord.ui.Modal, title='Edit welcome card'):
+    welcome_channel = discord.ui.TextInput(label='Welcome channel ID (optional)', required=False, max_length=25, placeholder='Leave blank to keep the current channel')
+    message = discord.ui.TextInput(label='Greeting message (optional)', required=False, max_length=1000, style=discord.TextStyle.paragraph, placeholder='Supports {user}, {username}, {server}, {count}')
+    footer = discord.ui.TextInput(label='Footer (optional)', required=False, max_length=200, placeholder="Enter none to hide the footer")
+    banner_url = discord.ui.TextInput(label='Banner image URL (optional)', required=False, max_length=500)
+    hex_color = discord.ui.TextInput(label='Embed color (optional)', required=False, max_length=7, placeholder='#5865F2')
+
+    def __init__(self, owner_id: int):
+        super().__init__(timeout=300)
+        self.owner_id = owner_id
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            return await interaction.response.send_message('This panel belongs to another user.', ephemeral=True)
+        channel = None
+        raw_channel = self.welcome_channel.value.strip()
+        if raw_channel:
+            try:
+                channel = interaction.guild.get_channel(int(re.sub(r'\D', '', raw_channel)))
+            except (TypeError, ValueError):
+                channel = None
+            if not isinstance(channel, discord.TextChannel):
+                return await interaction.response.send_message('Choose a valid text-channel ID.', ephemeral=True)
+        await welcome_command(interaction, 'edit', welcome_channel=channel,
+            message=self.message.value or None, footer=self.footer.value or None,
+            banner_url=self.banner_url.value or None, hex_color=self.hex_color.value or None)
+
+
+class _WelcomeChannelModal(discord.ui.Modal):
+    channel_id = discord.ui.TextInput(label='Channel ID', placeholder='Paste the channel ID', max_length=25)
+
+    def __init__(self, owner_id: int, action: str):
+        self.owner_id = owner_id
+        self.action = action
+        super().__init__(title='Add helpful channel' if action == 'add_channel' else 'Remove helpful channel', timeout=300)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            return await interaction.response.send_message('This panel belongs to another user.', ephemeral=True)
+        try:
+            channel = interaction.guild.get_channel(int(re.sub(r'\D', '', self.channel_id.value)))
+        except (TypeError, ValueError):
+            channel = None
+        if not isinstance(channel, discord.TextChannel):
+            return await interaction.response.send_message('Choose a valid text-channel ID.', ephemeral=True)
+        await welcome_command(interaction, self.action, pinned_channel=channel)
+
+
+class _WelcomeActionSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label='Edit welcome card', value='edit', description='Change the channel, greeting, banner, and color', emoji='🎨'),
+            discord.SelectOption(label='Add helpful channel', value='add_channel', description='Add a channel link to the welcome card', emoji='➕'),
+            discord.SelectOption(label='Remove helpful channel', value='remove_channel', description='Remove a channel link from the card', emoji='➖'),
+            discord.SelectOption(label='Clear helpful channels', value='clear_channels', description='Remove every helpful channel link', emoji='🧹'),
+            discord.SelectOption(label='Preview welcome card', value='preview', description='Preview the current design privately', emoji='👁️'),
+            discord.SelectOption(label='Send test welcome', value='test', description='Send a test to the configured welcome channel', emoji='📨'),
+            discord.SelectOption(label='Disable welcome messages', value='disable', description='Turn off welcome messages for this server', emoji='⏻'),
+        ]
+        super().__init__(placeholder='Choose what you want to manage…', min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        view = self.view
+        if not isinstance(view, _WelcomePanelView):
+            return
+        action = self.values[0]
+        if action == 'edit':
+            return await interaction.response.send_modal(_WelcomeEditModal(view.owner_id))
+        if action in {'add_channel', 'remove_channel'}:
+            return await interaction.response.send_modal(_WelcomeChannelModal(view.owner_id, action))
+        await welcome_command(interaction, action)
+
+
+class _WelcomePanelView(discord.ui.View):
+    def __init__(self, owner_id: int):
+        super().__init__(timeout=300)
+        self.owner_id = owner_id
+        self.add_item(_WelcomeActionSelect())
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message('This control panel belongs to another user. Run /welcome again to open your own.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Toggle generated welcome images', style=discord.ButtonStyle.secondary, emoji='🖼️', row=1)
+    async def toggle_images(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cfg = gcfg(interaction.guild.id)
+        w_cfg = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else None
+        if not w_cfg:
+            return await interaction.response.send_message('Set up the welcome card first using Edit welcome card.', ephemeral=True)
+        w_cfg['image_enabled'] = not bool(w_cfg.get('image_enabled', True))
+        save_config(config)
+        state = 'enabled' if w_cfg['image_enabled'] else 'disabled'
+        await interaction.response.send_message(f'Personalized welcome images are now **{state}**.', ephemeral=True)
+
+
 @app_commands.command(name='welcome', description='Open the welcome system control panel.')
 @app_commands.guild_only()
 @app_commands.checks.has_permissions(manage_guild=True)
 async def welcome_control_panel(interaction: discord.Interaction):
-    await _open_group_panel(interaction, welcome_group, 'Welcome', 'Edit the welcome card, manage helpful channels, preview the design, send a test, or disable welcomes.')
+    cfg = gcfg(interaction.guild.id)
+    welcome = cfg.get('welcome') if isinstance(cfg.get('welcome'), dict) else None
+    channel = interaction.guild.get_channel(int(welcome.get('welcome_channel', 0))) if welcome else None
+    embed = discord.Embed(title='✦ Welcome system', description='Manage the first impression new members get. Edit the card, add helpful channels, preview it, or send a test.', color=discord.Color.blurple())
+    embed.add_field(name='Status', value='Enabled' if welcome else 'Not configured', inline=True)
+    embed.add_field(name='Welcome channel', value=channel.mention if channel else 'Not set', inline=True)
+    embed.add_field(name='Personalized images', value=('On' if welcome.get('image_enabled', True) else 'Off') if welcome else 'Not configured', inline=True)
+    embed.set_footer(text='Choose an action below • Changes are saved to this server')
+    await interaction.response.send_message(embed=embed, view=_WelcomePanelView(interaction.user.id), ephemeral=True)
 
 
 # Publish only the compact panel commands; original callbacks remain available

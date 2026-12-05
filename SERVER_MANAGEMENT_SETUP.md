@@ -1,58 +1,41 @@
-# SERVER MANAGEMENT deployment setup
+# SERVER MANAGEMENT module setup
 
-The NEXUS website hosts the dashboard. The SERVER MANAGEMENT Discord bot runs as a separate Render web service and exposes a private API that NEXUS calls server-to-server.
+SERVER MANAGEMENT is built into the NEXUS bot in this repository. **Do not deploy the old standalone SERVER MANAGEMENT / Mahoraga bot service or a second Discord bot token.**
 
-## 1. Deploy the SERVER MANAGEMENT service
+## One Render service
 
-Deploy the `server-management-rebuild` branch of `coltonmatthews85-ops/mahoraga-bot` using its `render.yaml` manifest.
+Deploy this repository using `render.yaml`. The same Render service runs:
 
-Set these environment variables on the SERVER MANAGEMENT Render service:
+- The NEXUS Discord bot
+- The public NEXUS website
+- The Discord OAuth dashboard
+- The private loopback-only SERVER MANAGEMENT API
 
-- `DISCORD_TOKEN` — SERVER MANAGEMENT bot token.
-- `FIREBASE_URL` — the existing Firebase Realtime Database URL used by the current bot data.
-- `SERVER_MANAGEMENT_API_SECRET` — a long random secret. Use the exact same value on NEXUS.
-- `BOT_OWNER_IDS` — comma-separated Discord user IDs for bot owners.
-- `PROTECTED_MEMBER_IDS` — optional comma-separated protected member IDs.
-- `GOOGLE_DRIVE_TOKEN_JSON_B64` — optional, for the existing Google Drive backup/restore integration.
+Set the following Render environment variables:
 
-The service URL will look like `https://<your-server-management-service>.onrender.com`. Keep it for the NEXUS configuration.
+- `NEXUS_TOKEN`
+- `SITE_URL`
+- `DISCORD_OAUTH_CLIENT_ID`
+- `DISCORD_OAUTH_CLIENT_SECRET`
+- `DISCORD_OAUTH_REDIRECT_URI`
+- `NEXUS_SESSION_ENCRYPTION_KEY`
+- `FIREBASE_URL` (recommended so server settings survive Render restarts)
 
-## 2. Configure NEXUS
+Optional: `BOT_OWNER_IDS` for comma-separated owner IDs.
 
-Set these environment variables on the NEXUS Render service:
+The dashboard callback must exactly match:
 
-- `NEXUS_TOKEN` — NEXUS directory bot token.
-- `SITE_URL` — the public NEXUS website URL.
-- `DISCORD_OAUTH_CLIENT_ID` and `DISCORD_OAUTH_CLIENT_SECRET` — the Discord OAuth application used for website sign-in.
-- `DISCORD_OAUTH_REDIRECT_URI` — `<SITE_URL>/auth/discord/callback`.
-- `SERVER_MANAGEMENT_API_URL` — the SERVER MANAGEMENT Render service URL, without a trailing slash.
-- `SERVER_MANAGEMENT_API_SECRET` — the same random secret configured on SERVER MANAGEMENT.
-- `SERVER_MANAGEMENT_CLIENT_ID` — the application ID of the SERVER MANAGEMENT bot, not necessarily the NEXUS bot.
+`https://YOUR-SERVICE.onrender.com/auth/discord/callback`
 
-Register the exact OAuth redirect URI in the Discord Developer Portal. Website sign-in requests the `identify` and `guilds` scopes. The dashboard only lists servers where the signed-in user owns the server or has Manage Server/Administrator permission.
+## Discord application
 
-## 3. Create the shared API secret locally
+Use one Discord application and one bot token. Enable Guild Install, the `bot` and `applications.commands` scopes, and the Server Members and Message Content privileged intents for the features that need them.
 
-Generate a value locally and privately; do not put it in source code or send it in chat:
+The bot should have the permissions required by the enabled features. Manage Webhooks is required for the per-server SERVER MANAGEMENT message identity. Manage Roles and Manage Channels are needed for role/channel setup and ticket workflows. View Audit Log is needed for moderator attribution and anti-nuke checks.
 
-```powershell
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
+## Important
 
-Copy that value into `SERVER_MANAGEMENT_API_SECRET` on both Render services.
-
-## 4. Discord bot configuration
-
-Enable the SERVER MANAGEMENT bot's required privileged intents in the Discord Developer Portal:
-
-- Server Members Intent
-- Message Content Intent
-
-The bot also uses guild, voice-state, and moderation events. Give it the permissions requested by its Add to Server flow, and keep its role above any roles it must assign or manage.
-
-## Notes
-
-- The dashboard's service-to-service API key is never sent to the browser.
-- Dashboard writes re-check the user's Discord server permissions.
-- Existing server settings are loaded from the existing Firebase configuration; game-only fields are excluded from SERVER MANAGEMENT.
-- Render free services may sleep or restart. OAuth sessions are currently held in memory, so a service restart requires signing in again.
+- Do not set the old `SERVER_MANAGEMENT_API_URL`, `SERVER_MANAGEMENT_API_SECRET`, or `SERVER_MANAGEMENT_CLIENT_ID` variables. The module API is private to the same process and listens only on loopback.
+- Do not deploy a second bot with the NEXUS token.
+- Render's free filesystem is not a durable database. Keep `FIREBASE_URL` configured if existing server settings are stored in Firebase.
+- Free Render services may sleep. The website and bot share that availability.

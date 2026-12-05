@@ -803,7 +803,7 @@ class TicketControlView(discord.ui.View):
                 # find and manage the channel instead of leaving an orphan behind.
                 save_config(config)
                 await send_module_interaction(interaction, followup=True, 
-                    f'Transcript logged successfully, but I could not delete the ticket channel ({type(exc).__name__}). The closed ticket remains tracked.',
+                    content=f'Transcript logged successfully, but I could not delete the ticket channel ({type(exc).__name__}). The closed ticket remains tracked.',
                     ephemeral=True
                 )
             else:

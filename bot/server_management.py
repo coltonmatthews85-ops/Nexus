@@ -501,7 +501,7 @@ async def apply_automod_action(message: discord.Message, reason: str, now: float
         verb = 'was removed' if action_mode in {'delete', 'delete_warn'} else 'was flagged'
         notice = f'🚫 {message.author.mention}, your message {verb}: **{reason}**. ' + (f'You reached {threshold} strikes and received a {timeout_minutes}-minute timeout.' if timed_out else f'Warning {len(warns)}/{threshold}.' if action_mode in {'warn', 'delete_warn'} else '')
         try:
-            await message.channel.send(notice, delete_after=8, allowed_mentions=discord.AllowedMentions.none())
+            await send_module_message(message.channel, content=notice, delete_after=8, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
             pass
     if settings.get('log_actions', True):
@@ -509,7 +509,7 @@ async def apply_automod_action(message: discord.Message, reason: str, now: float
         log_channel = message.guild.get_channel(log_channel_id) if log_channel_id else None
         if log_channel and isinstance(log_channel, discord.TextChannel):
             try:
-                await log_channel.send(embed=discord.Embed(title='🛡️ AutoMod Action', description=f'**Member:** {message.author.mention}\n**Channel:** {message.channel.mention}\n**Reason:** {reason}', color=discord.Color.orange()))
+                await send_module_message(log_channel, embed=discord.Embed(title='🛡️ AutoMod Action', description=f'**Member:** {message.author.mention}\n**Channel:** {message.channel.mention}\n**Reason:** {reason}', color=discord.Color.orange()))
             except discord.HTTPException:
                 pass
         else:
@@ -608,7 +608,7 @@ class TicketControlView(discord.ui.View):
                 color=discord.Color.orange()
             )
             try:
-                await log_channel.send(embed=embed, file=transcript_file)
+                await send_module_message(log_channel, embed=embed, file=transcript_file)
                 transcript_logged = True
             except (discord.Forbidden, discord.HTTPException) as exc:
                 await interaction.followup.send(
@@ -842,7 +842,7 @@ async def background_scheduler():
             if channel:
                 embed = discord.Embed(title=f"📅 EVENT STARTING NOW: {event.get('title', 'Server Event')}", description=f"{event.get('description', '')}\n\n**Hosted by:** <@{event.get('host_id')}>", color=discord.Color.gold())
                 try:
-                    await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                    await send_module_message(channel, embed=embed, allowed_mentions=discord.AllowedMentions.none())
                 except (discord.Forbidden, discord.HTTPException) as exc:
                     print(f'Scheduled event delivery failed in {guild.id}: {exc}', flush=True)
             changed = True
@@ -938,7 +938,7 @@ class TicketTopicSelect(discord.ui.Select):
         save_config(config)
         ping_txt = f'{interaction.user.mention}' + (f' {staff_role.mention}' if staff_role else '')
         embed = discord.Embed(title=f'🎫 Ticket #{num:04d} — {chosen_topic}', description=f'Welcome {interaction.user.mention}! Please describe your issue below and a staff member will assist you shortly.', color=discord.Color.blurple())
-        await ticket_ch.send(content=ping_txt, embed=embed, view=TicketControlView())
+        await send_module_message(ticket_ch, content=ping_txt, embed=embed, view=TicketControlView())
         await interaction.followup.send(f'✅ Ticket created: {ticket_ch.mention}', ephemeral=True)
 
 class TicketPanelPageButton(discord.ui.Button):
@@ -1883,7 +1883,7 @@ class RoleButtonWizardView(discord.ui.View):
             desc_lines.append(f'{prefix}{r.mention} — **{lbl}**')
         req_note = f'\n\n🔒 **Required Role to Claim:** {self.required_role.mention}' if self.required_role else ''
         embed = discord.Embed(title=self.panel_title, description=f'{self.panel_desc}\n\n' + '\n'.join(desc_lines) + req_note, color=discord.Color.blurple())
-        await self.target_channel.send(embed=embed, view=view)
+        await send_module_message(self.target_channel, embed=embed, view=view)
         for item in self.children:
             item.disabled = True
         await interaction.edit_original_response(content=f'✅ **Role Panel Posted in {self.target_channel.mention}!**', embed=self.build_embed(), view=self)
@@ -2079,7 +2079,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
         pass
     save_config(config)
     await interaction.followup.send(f'🔒 **{member.mention} has been jailed** in {jail_channel.mention}. Their roles and Forum posts are preserved; channel access is restored on `/unjail`.' + (f"\n⚠️ I couldn't update these channels: {', '.join((discord.utils.escape_markdown(n) for n in failures[:8]))}." if failures else ''), ephemeral=True)
-    await jail_channel.send(f'🔒 {member.mention}, you have been detained. **Reason:** {discord.utils.escape_markdown(reason)}')
+    await send_module_message(jail_channel, content=f'🔒 {member.mention}, you have been detained. **Reason:** {discord.utils.escape_markdown(reason)}')
     jail_embed = discord.Embed(title='🔒 Member Jailed', description=f'**Member:** {member.mention} (`{member.id}`)\n**Moderator:** {interaction.user.mention} (`{interaction.user.id}`)\n**Reason:** {discord.utils.escape_markdown(reason)[:900]}', color=discord.Color.dark_grey(), timestamp=datetime.datetime.now(datetime.timezone.utc))
     jail_embed.set_thumbnail(url=member.display_avatar.url)
     await _send_audit_log(guild, jail_embed)
@@ -2340,7 +2340,7 @@ async def on_message(message: discord.Message):
         cfg['afk_users'].pop(uid, None)
         dirty = True
         try:
-            await message.channel.send(f'👋 Welcome back {message.author.mention}, AFK removed!', delete_after=6, allowed_mentions=discord.AllowedMentions.none())
+            await send_module_message(message.channel, content=f'👋 Welcome back {message.author.mention}, AFK removed!', delete_after=6, allowed_mentions=discord.AllowedMentions.none())
         except (discord.Forbidden, discord.HTTPException):
             pass
     for mentioned in message.mentions:
@@ -2382,7 +2382,7 @@ async def _send_audit_log(guild: discord.Guild, embed: discord.Embed):
         try:
             if embed.title and (not embed.title.startswith('📋')):
                 embed.title = f'📋 {embed.title}'[:256]
-            await log_ch.send(embed=embed)
+            await send_module_message(log_ch, embed=embed)
         except (discord.Forbidden, discord.HTTPException):
             pass
 
@@ -2708,7 +2708,7 @@ class UnifiedSetupWizard(discord.ui.View):
                 t_cfg['staff_role_id'] = th_r.id
                 t_view_cls = globals().get('TicketPanelView') or globals().get('PersistentTicketView')
                 if t_view_cls:
-                    await tk_ch.send(embed=discord.Embed(title=t_cfg.get('title', '🎫 Support Tickets'), description=t_cfg.get('description', 'Select a category below.'), color=discord.Color.blurple()), view=t_view_cls(t_cfg.get('topics', ['General Support'])))
+                    await send_module_message(tk_ch, embed=discord.Embed(title=t_cfg.get('title', '🎫 Support Tickets'), description=t_cfg.get('description', 'Select a category below.'), color=discord.Color.blurple()), view=t_view_cls(t_cfg.get('topics', ['General Support'])))
             except Exception as e:
                 errors.append(f'Tickets: {setup_error_hint(e)}')
         save_config(config)

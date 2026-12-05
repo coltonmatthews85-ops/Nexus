@@ -1131,14 +1131,14 @@ class TicketTopicSelect(discord.ui.Select):
         cfg = gcfg(guild.id)
         t_cfg = cfg.setdefault('ticket_config', {'category_id': None, 'staff_role_id': None, 'counter': 0, 'topics': ['General Support']})
         if not t_cfg.get('enabled', True):
-            await send_module_interaction(interaction, followup=True, 'The ticket system is currently disabled by server staff.', ephemeral=True)
+            await send_module_interaction(interaction, followup=True, content='The ticket system is currently disabled by server staff.', ephemeral=True)
             return
         max_active = max(1, min(10, int(t_cfg.get('max_active_per_user', 3))))
         open_count = sum(1 for ticket in cfg.get('active_tickets', {}).values()
                          if int(ticket.get('opener_id') or ticket.get('creator_id') or 0) == interaction.user.id
                          and ticket.get('status', 'open') == 'open')
         if open_count >= max_active:
-            await send_module_interaction(interaction, followup=True, f'You already have {open_count} open tickets (limit: {max_active}). Please continue in an existing ticket or ask staff for help.', ephemeral=True)
+            await send_module_interaction(interaction, followup=True, content=f'You already have {open_count} open tickets (limit: {max_active}). Please continue in an existing ticket or ask staff for help.', ephemeral=True)
             return
         idx = int(next(iter(self.values), '0'))
         topics = list(t_cfg.get('topics') or self.topics)
@@ -1169,11 +1169,11 @@ class TicketTopicSelect(discord.ui.Select):
             except (discord.Forbidden, discord.HTTPException):
                 pass
             await send_module_interaction(interaction, followup=True, 
-                f'I created the ticket channel but could not post its controls ({type(exc).__name__}). I cleaned up the channel where permissions allowed. Check Manage Webhooks and the configured profile-picture URL.',
+                content=f'I created the ticket channel but could not post its controls ({type(exc).__name__}). I cleaned up the channel where permissions allowed. Check Manage Webhooks and the configured profile-picture URL.',
                 ephemeral=True
             )
             return
-        await send_module_interaction(interaction, followup=True, f'✅ Ticket created: {ticket_ch.mention}', ephemeral=True)
+        await send_module_interaction(interaction, followup=True, content=f'✅ Ticket created: {ticket_ch.mention}', ephemeral=True)
 
 class TicketPanelPageButton(discord.ui.Button):
 
@@ -1493,7 +1493,7 @@ async def mass_role_cmd(interaction: discord.Interaction, grant_role: discord.Ro
             await asyncio.sleep(0.25)
         except discord.HTTPException:
             failed += 1
-    await send_module_interaction(interaction, followup=True, f'✅ **Mass Role Complete!**\n• **Granted:** {grant_role.mention} to **`{added}`** member(s)\n• **Skipped:** Anyone with {grant_role.mention}' + (f', {exclude_role_1.mention}' if exclude_role_1 else '') + (f', or {exclude_role_2.mention}' if exclude_role_2 else '') + (f'\n• **Failed (Role Hierarchy):** `{failed}`' if failed else ''), ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content=f'✅ **Mass Role Complete!**\n• **Granted:** {grant_role.mention} to **`{added}`** member(s)\n• **Skipped:** Anyone with {grant_role.mention}' + (f', {exclude_role_1.mention}' if exclude_role_1 else '') + (f', or {exclude_role_2.mention}' if exclude_role_2 else '') + (f'\n• **Failed (Role Hierarchy):** `{failed}`' if failed else ''), ephemeral=True)
 
 moderation_group = app_commands.Group(name='moderation', description='Moderation actions, warnings, and reports.', guild_only=True)
 
@@ -1602,14 +1602,14 @@ async def moderation_purge(interaction: discord.Interaction, amount: app_command
     try:
         deleted = await interaction.channel.purge(limit=int(amount), check=matches, bulk=True, reason=f'Purge by {interaction.user}')
     except discord.Forbidden:
-        return await send_module_interaction(interaction, followup=True, 'I need Manage Messages permission in this channel.', ephemeral=True)
+        return await send_module_interaction(interaction, followup=True, content='I need Manage Messages permission in this channel.', ephemeral=True)
     filters = []
     if member:
         filters.append(f'Member: {member.mention}')
     if contains:
         filters.append(f'Text contains: {discord.utils.escape_markdown(contains)}')
     filter_summary = ', '.join(filters) if filters else 'None'
-    await send_module_interaction(interaction, followup=True, f'🧹 Deleted **{len(deleted)}** recent message(s).' + (('\n' + '\n'.join(filters)) if filters else ''), ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content=f'🧹 Deleted **{len(deleted)}** recent message(s).' + (('\n' + '\n'.join(filters)) if filters else ''), ephemeral=True)
     await send_mod_log(interaction.guild, 'Messages Purged', f'**Moderator:** {interaction.user.mention}\n**Channel:** {interaction.channel.mention}\n**Deleted:** {len(deleted)}\n**Filters:** {filter_summary}')
 
 @moderation_group.command(name='slowmode', description='Set or clear a channel slowmode.')
@@ -2014,7 +2014,7 @@ async def afk(interaction: discord.Interaction, reason: str='AFK'):
             ephemeral=True,
         )
         return
-    await send_module_interaction(interaction, followup=True, 'Your AFK status is set.', ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content='Your AFK status is set.', ephemeral=True)
 
 @utility_group.command(name='avatar', description='Show a member avatar in full size.')
 async def utility_avatar(interaction: discord.Interaction, member: discord.Member | None=None):
@@ -2637,7 +2637,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
     except (discord.Forbidden, discord.HTTPException):
         pass
     save_config(config)
-    await send_module_interaction(interaction, followup=True, f'🔒 **{member.mention} has been jailed** in {jail_channel.mention}. Their roles and Forum posts are preserved; channel access is restored on `/unjail`.' + (f"\n⚠️ I couldn't update these channels: {', '.join((discord.utils.escape_markdown(n) for n in failures[:8]))}." if failures else ''), ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content=f'🔒 **{member.mention} has been jailed** in {jail_channel.mention}. Their roles and Forum posts are preserved; channel access is restored on `/unjail`.' + (f"\n⚠️ I couldn't update these channels: {', '.join((discord.utils.escape_markdown(n) for n in failures[:8]))}." if failures else ''), ephemeral=True)
     await send_module_message(jail_channel, content=f'🔒 {member.mention}, you have been detained. **Reason:** {discord.utils.escape_markdown(reason)}')
     jail_embed = discord.Embed(title='🔒 Member Jailed', description=f'**Member:** {member.mention} (`{member.id}`)\n**Moderator:** {interaction.user.mention} (`{interaction.user.id}`)\n**Reason:** {discord.utils.escape_markdown(reason)[:900]}', color=discord.Color.dark_grey(), timestamp=datetime.datetime.now(datetime.timezone.utc))
     jail_embed.set_thumbnail(url=member.display_avatar.url)
@@ -2670,7 +2670,7 @@ async def unjail(interaction: discord.Interaction, member: discord.Member):
             except (discord.Forbidden, discord.HTTPException):
                 pass
     save_config(config)
-    await send_module_interaction(interaction, followup=True, f'🔓 **{member.mention} has been released.** Their original channel permissions were restored ({restored_count} channel(s)).', ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content=f'🔓 **{member.mention} has been released.** Their original channel permissions were restored ({restored_count} channel(s)).', ephemeral=True)
     release_embed = discord.Embed(title='🔓 Member Released', description=f'**Member:** {member.mention} (`{member.id}`)\n**Moderator:** {interaction.user.mention} (`{interaction.user.id}`)\n**Channel permissions restored:** {restored_count}', color=discord.Color.green(), timestamp=datetime.datetime.now(datetime.timezone.utc))
     release_embed.set_thumbnail(url=member.display_avatar.url)
     await _send_audit_log(interaction.guild, release_embed)
@@ -3438,7 +3438,7 @@ async def logging_setup(interaction: discord.Interaction, channel: discord.TextC
         track_created_channel(interaction.guild.id, channel.id)
     gcfg(interaction.guild.id)['log_channel'] = channel.id
     save_config(config)
-    await send_module_interaction(interaction, followup=True, f'📋 Moderation logs will be sent to {channel.mention}.', ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content=f'📋 Moderation logs will be sent to {channel.mention}.', ephemeral=True)
 
 # Ticket setup is handled by the NEXUS website dashboard.
 tickets_group.remove_command('setup')
@@ -3512,7 +3512,7 @@ async def community_suggest(interaction: discord.Interaction, idea: str):
         )
         return
     await send_module_interaction(interaction, followup=True, 
-        f'✅ Your suggestion was posted in {channel.mention}.',
+        content=f'✅ Your suggestion was posted in {channel.mention}.',
         ephemeral=True
     )
 
@@ -3561,7 +3561,7 @@ async def community_poll(interaction: discord.Interaction, question: str, option
             ephemeral=True
         )
         return
-    await send_module_interaction(interaction, followup=True, f'📊 Poll created in {interaction.channel.mention}.')
+    await send_module_interaction(interaction, followup=True, content=f'📊 Poll created in {interaction.channel.mention}.')
 
 
 @community_group.command(name='announce', description='Publish a formatted announcement in a chosen channel.')
@@ -3575,8 +3575,8 @@ async def community_announce(interaction: discord.Interaction, channel: discord.
     try:
         await send_module_message(channel, embed=embed, content='@everyone' if ping_everyone else None, allowed_mentions=discord.AllowedMentions(everyone=ping_everyone, roles=False, users=False))
     except (discord.Forbidden, discord.HTTPException) as exc:
-        return await send_module_interaction(interaction, followup=True, f'Could not publish the announcement: {exc}', ephemeral=True)
-    await send_module_interaction(interaction, followup=True, f'Announcement published in {channel.mention}.', ephemeral=True)
+        return await send_module_interaction(interaction, followup=True, content=f'Could not publish the announcement: {exc}', ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content=f'Announcement published in {channel.mention}.', ephemeral=True)
 
 @community_group.command(name='review', description='Approve or decline a member suggestion.')
 @app_commands.checks.has_permissions(manage_messages=True)
@@ -3609,13 +3609,13 @@ async def community_review(
         target_id = int(message_id)
         message = await channel.fetch_message(target_id)
     except (ValueError, discord.NotFound):
-        await send_module_interaction(interaction, followup=True, 'I could not find that suggestion message in the configured channel.', ephemeral=True)
+        await send_module_interaction(interaction, followup=True, content='I could not find that suggestion message in the configured channel.', ephemeral=True)
         return
     except discord.Forbidden:
-        await send_module_interaction(interaction, followup=True, 'I need View Channel and Read Message History in the suggestion channel.', ephemeral=True)
+        await send_module_interaction(interaction, followup=True, content='I need View Channel and Read Message History in the suggestion channel.', ephemeral=True)
         return
     if not message.embeds or not (message.embeds[0].footer.text or '').startswith('NEXUS_SUGGESTION|'):
-        await send_module_interaction(interaction, followup=True, 'That message is not a NEXUS suggestion.', ephemeral=True)
+        await send_module_interaction(interaction, followup=True, content='That message is not a NEXUS suggestion.', ephemeral=True)
         return
     embed = message.embeds[0].copy()
     embed.color = discord.Color.green() if action.value == 'approved' else discord.Color.red()
@@ -3628,13 +3628,13 @@ async def community_review(
     try:
         await message.edit(embed=embed)
     except discord.Forbidden:
-        await send_module_interaction(interaction, followup=True, 'I need Manage Messages to update that suggestion.', ephemeral=True)
+        await send_module_interaction(interaction, followup=True, content='I need Manage Messages to update that suggestion.', ephemeral=True)
         return
     except discord.HTTPException:
-        await send_module_interaction(interaction, followup=True, 'Discord could not update that suggestion. Try again shortly.', ephemeral=True)
+        await send_module_interaction(interaction, followup=True, content='Discord could not update that suggestion. Try again shortly.', ephemeral=True)
         return
     await send_module_interaction(interaction, followup=True, 
-        f'✅ Suggestion marked **{action.value}**.',
+        content=f'✅ Suggestion marked **{action.value}**.',
         ephemeral=True
     )
 
@@ -3742,13 +3742,13 @@ class _GroupActionModal(discord.ui.Modal):
             if not interaction.response.is_done():
                 await send_module_interaction(interaction, f'This action could not run: {exc}', ephemeral=True)
             else:
-                await send_module_interaction(interaction, followup=True, f'This action could not run: {exc}', ephemeral=True)
+                await send_module_interaction(interaction, followup=True, content=f'This action could not run: {exc}', ephemeral=True)
         except Exception as exc:
             print(f'NEXUS panel action failed ({self.command.name}): {type(exc).__name__}: {exc}', flush=True)
             if not interaction.response.is_done():
                 await send_module_interaction(interaction, 'Something went wrong while running that action. Check the bot logs for details.', ephemeral=True)
             else:
-                await send_module_interaction(interaction, followup=True, 'Something went wrong while running that action. Check the bot logs for details.', ephemeral=True)
+                await send_module_interaction(interaction, followup=True, content='Something went wrong while running that action. Check the bot logs for details.', ephemeral=True)
 
 
 class _GroupActionSelect(discord.ui.Select):
@@ -3784,7 +3784,7 @@ class _GroupActionSelect(discord.ui.Select):
                 if not interaction.response.is_done():
                     await send_module_interaction(interaction, 'That action failed. Check the bot logs for details.', ephemeral=True)
                 else:
-                    await send_module_interaction(interaction, followup=True, 'That action failed. Check the bot logs for details.', ephemeral=True)
+                    await send_module_interaction(interaction, followup=True, content='That action failed. Check the bot logs for details.', ephemeral=True)
             return
         await interaction.response.send_modal(_GroupActionModal(command, interaction.user.id))
 

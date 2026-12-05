@@ -2973,12 +2973,9 @@ async def api_update_modules(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    if not isinstance(payload, dict) or set(payload) - {'server_management', 'auto_create_resources'} or 'server_management' not in payload:
-        raise web.HTTPBadRequest(text='Expected server_management and optional auto_create_resources settings')
+    if not isinstance(payload, dict) or set(payload) != {'server_management'}:
+        raise web.HTTPBadRequest(text='Expected the server_management module setting')
     enabled = payload.get('server_management')
-    auto_create = payload.get('auto_create_resources', False)
-    if not isinstance(auto_create, bool):
-        raise web.HTTPBadRequest(text='auto_create_resources must be true or false')
     if not isinstance(enabled, bool):
         raise web.HTTPBadRequest(text='server_management must be true or false')
     modules = cfg.setdefault('enabled_modules', {})
@@ -2986,54 +2983,7 @@ async def api_update_modules(request: web.Request):
     if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A SERVER MANAGEMENT command update is already in progress.')
     modules['server_management'] = enabled
-    created = []
-    if enabled and auto_create:
-        # Create only missing baseline resources; existing channels are reused.
-        async def ensure_text(name, *, private=False):
-            found = discord.utils.get(guild.text_channels, name=name)
-            if found:
-                return found
-            overwrites = {guild.default_role: discord.PermissionOverwrite(view_channel=False)} if private else None
-            channel = await guild.create_text_channel(name, overwrites=overwrites, reason='NEXUS website auto-create')
-            track_created_channel(guild.id, channel.id)
-            created.append(channel.name)
-            return channel
-        async def ensure_category(name):
-            found = discord.utils.get(guild.categories, name=name)
-            if found:
-                return found
-            category = await guild.create_category(name, reason='NEXUS website auto-create')
-            created.append(category.name)
-            return category
-        try:
-            logs = await ensure_text('mod-logs', private=True)
-            welcome = await ensure_text('welcome')
-            support_category = await ensure_category('NEXUS SUPPORT')
-            ticket_panel = discord.utils.get(guild.text_channels, name='tickets')
-            if not ticket_panel:
-                ticket_panel = await guild.create_text_channel('tickets', category=support_category, reason='NEXUS website auto-create')
-                track_created_channel(guild.id, ticket_panel.id)
-                created.append(ticket_panel.name)
-            transcript = await ensure_text('ticket-logs', private=True)
-            voice_hub = discord.utils.get(guild.voice_channels, name='➕ Create Voice')
-            if not voice_hub:
-                voice_hub = await guild.create_voice_channel('➕ Create Voice', reason='NEXUS website auto-create')
-                track_created_channel(guild.id, voice_hub.id)
-                created.append(voice_hub.name)
-            cfg['log_channel'] = logs.id
-            welcome_cfg = cfg.get('welcome')
-            if not isinstance(welcome_cfg, dict):
-                welcome_cfg = {}
-                cfg['welcome'] = welcome_cfg
-            welcome_cfg['welcome_channel'] = welcome.id
-            ticket_cfg = cfg.setdefault('ticket_config', {})
-            ticket_cfg.update({'panel_channel_id': ticket_panel.id, 'category_id': support_category.id, 'transcript_channel_id': transcript.id})
-            cfg['tempvoice_hub_id'] = voice_hub.id
-            save_config(config)
-        except (discord.Forbidden, discord.HTTPException) as exc:
-            modules['server_management'] = previous
-            save_config(config)
-            raise web.HTTPForbidden(text=f'Auto-create could not finish. Check Manage Channels and retry: {type(exc).__name__}')
+    save_config(config)
     _module_sync_status[guild.id] = {
         'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None
     }
@@ -3147,6 +3097,22 @@ async def api_update_tickets(request: web.Request):
         elif key == 'staff_role_id':
             if value in (None, ''):
                 current[key] = None
+                continue
+            if value == '__create_staff_role__':
+                existing = discord.utils.get(guild.roles, name='Staff')
+                if existing:
+                    staff_role = existing
+                else:
+                    try:
+                        staff_role = await guild.create_role(
+                            name='Staff',
+                            colour=discord.Colour.dark_grey(),
+                            reason='NEXUS dashboard: create generic staff role'
+                        )
+                    except (discord.Forbidden, discord.HTTPException) as exc:
+                        raise web.HTTPForbidden(text=f'Could not create the Staff role. Check Manage Roles and role hierarchy: {type(exc).__name__}')
+                    track_created_role(guild.id, staff_role.id)
+                current[key] = staff_role.id
                 continue
             try: item_id = int(value)
             except (TypeError, ValueError): raise web.HTTPBadRequest(text='Invalid staff role')

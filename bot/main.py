@@ -483,7 +483,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         if not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         body = await request.json()
-        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs"}:
+        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
         values = body.get("values")
         if not isinstance(values, dict):

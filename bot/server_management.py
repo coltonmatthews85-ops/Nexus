@@ -320,19 +320,26 @@ def setup_error_hint(error: Exception) -> str:
 
 
 _module_webhook_cache: dict[tuple[int, int], discord.Webhook] = {}
+_module_webhook_identity_cache: dict[tuple[int, int], tuple[str, str | None]] = {}
 
-async def apply_module_identity(guild: discord.Guild) -> None:
-    identity = gcfg(guild.id).get('server_management_identity', {})
-    name = str(identity.get('display_name') or 'Server Management').strip()[:80] or 'Server Management'
-    if guild.me is None or guild.me.nick == name:
-        return
-    try:
-        await guild.me.edit(nick=name, reason='Apply SERVER MANAGEMENT display identity')
-    except (discord.Forbidden, discord.HTTPException) as exc:
-        print(f'[MODULE IDENTITY] Nickname update failed in {guild.id}: {type(exc).__name__}: {exc}', flush=True)
+async def _download_webhook_avatar(url: str | None) -> bytes | None:
+    if not url:
+        return None
+    timeout = aiohttp.ClientTimeout(total=15)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.get(url, allow_redirects=True) as response:
+            if response.status != 200:
+                raise RuntimeError(f'The Server Management profile picture URL returned HTTP {response.status}.')
+            content_type = response.headers.get('Content-Type', '').split(';', 1)[0].lower()
+            if not content_type.startswith('image/'):
+                raise RuntimeError('The Server Management profile picture URL must point directly to an image.')
+            data = await response.content.read(8 * 1024 * 1024 + 1)
+            if not data or len(data) > 8 * 1024 * 1024:
+                raise RuntimeError('The Server Management profile picture must be smaller than 8 MB.')
+            return data
 
 async def send_module_message(channel: discord.abc.Messageable, **kwargs):
-    """Use a per-server webhook so public module messages can have their own name and avatar."""
+    """Send through a per-server webhook whose actual Discord profile has the configured name and avatar."""
     guild = getattr(channel, 'guild', None)
     thread = channel if isinstance(channel, discord.Thread) else None
     target = channel.parent if thread else channel
@@ -340,26 +347,33 @@ async def send_module_message(channel: discord.abc.Messageable, **kwargs):
         raise RuntimeError('Branded module messages require a server text channel or thread.')
     identity = gcfg(guild.id).get('server_management_identity', {})
     username = str(identity.get('display_name') or 'Server Management').strip()[:80] or 'Server Management'
-    avatar_url = identity.get('avatar_url')
+    avatar_url = identity.get('avatar_url') or None
     key = (guild.id, target.id)
     webhook = _module_webhook_cache.get(key)
     if webhook is None:
         hooks = await target.webhooks()
         webhook = discord.utils.get(hooks, name='Server Management')
         if webhook is None:
-            webhook = await target.create_webhook(name='Server Management', reason='SERVER MANAGEMENT branded messages')
+            webhook = await target.create_webhook(name=username, reason='SERVER MANAGEMENT custom identity')
         _module_webhook_cache[key] = webhook
+    identity_key = (username, avatar_url)
+    if _module_webhook_identity_cache.get(key) != identity_key:
+        avatar_bytes = await _download_webhook_avatar(avatar_url)
+        webhook = await webhook.edit(name=username, avatar=avatar_bytes, reason='Update SERVER MANAGEMENT webhook identity')
+        _module_webhook_cache[key] = webhook
+        _module_webhook_identity_cache[key] = identity_key
     allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
     delete_after = kwargs.pop('delete_after', None)
     try:
-        sent = await webhook.send(**kwargs, username=username, avatar_url=avatar_url,
-                                  wait=True, allowed_mentions=allowed_mentions, thread=thread)
+        sent = await webhook.send(**kwargs, wait=True, allowed_mentions=allowed_mentions, thread=thread)
         if delete_after:
             asyncio.create_task(sent.delete(delay=float(delete_after)))
         return sent
     except (discord.NotFound, discord.Forbidden):
         _module_webhook_cache.pop(key, None)
+        _module_webhook_identity_cache.pop(key, None)
         raise
+
 
 async def send_mod_log(guild: discord.Guild, title: str, description: str, color: discord.Color=discord.Color.orange(), *fields, **kwargs):
     """Send one consistently formatted moderation/audit entry to the configured log channel."""
@@ -2728,15 +2742,6 @@ class UnifiedSetupWizard(discord.ui.View):
 
 
 @bot.listen('on_ready')
-async def _apply_saved_server_management_identity():
-    for guild in list(bot.guilds):
-        await apply_module_identity(guild)
-
-@bot.listen('on_guild_join')
-async def _apply_new_server_management_identity(guild: discord.Guild):
-    await apply_module_identity(guild)
-
-@bot.listen('on_ready')
 async def _mahoraga_command_health_check():
     user = bot.user
     print(f"NEXUS management module connected: user={getattr(user, 'id', 'unknown')} guilds={len(bot.guilds)} latency_ms={(round(bot.latency * 1000) if bot.latency is not None else 'unknown')}", flush=True)
@@ -3187,11 +3192,6 @@ async def api_update_identity(request: web.Request):
             await asyncio.wrap_future(cloud_save)
         except Exception as exc:
             raise web.HTTPBadGateway(text=f'Could not persist module identity: {type(exc).__name__}')
-    try:
-        if guild.me and guild.me.nick != name.strip():
-            await guild.me.edit(nick=name.strip(), reason='Apply SERVER MANAGEMENT display identity')
-    except (discord.Forbidden, discord.HTTPException) as exc:
-        print(f'[MODULE IDENTITY] Nickname update failed in {guild.id}: {type(exc).__name__}: {exc}', flush=True)
     return web.json_response({'ok': True, 'server_management_identity': cfg['server_management_identity']})
 
 

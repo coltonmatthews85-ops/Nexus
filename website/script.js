@@ -1,3 +1,9 @@
+const currentUrl = new URL(window.location.href);
+if (currentUrl.searchParams.get("utm_source") === "chatgpt.com") {
+  currentUrl.searchParams.delete("utm_source");
+  window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
+}
+
 document.getElementById("year").textContent = new Date().getFullYear();
 
 const revealItems = document.querySelectorAll(".reveal");

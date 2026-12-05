@@ -60,6 +60,7 @@ def default_guild_config() -> dict:
     return {
         # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
         'enabled_modules': {'server_management': False},
+        'server_management_identity': {'display_name': 'Server Management', 'avatar_url': None},
         'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
         'jailed_users': {}, 'staff_access_roles': {'jail': [], 'punish': []},
         'allowed_bot_roles': [], 'command_locks': {}, 'channel_locks': {},
@@ -2924,6 +2925,7 @@ async def api_guild_config(request: web.Request):
     return web.json_response({
         'guild': {'id': str(guild.id), 'name': guild.name},
         'modules': copy.deepcopy(cfg.get('enabled_modules', {'server_management': False})),
+        'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle'})),
         'automod': automod,
         'tickets': {
@@ -3109,6 +3111,38 @@ async def api_update_modules(request: web.Request):
     })
 
 
+async def api_update_identity(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    if not isinstance(payload, dict) or set(payload) - {'display_name', 'avatar_url'}:
+        raise web.HTTPBadRequest(text='Expected display_name and/or avatar_url')
+    current = cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})
+    name = payload.get('display_name', current.get('display_name', 'Server Management'))
+    avatar_url = payload.get('avatar_url', current.get('avatar_url'))
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Display name must be 1–80 characters')
+    if avatar_url in ('', None):
+        avatar_url = None
+    elif not isinstance(avatar_url, str) or len(avatar_url) > 1000 or urllib.parse.urlparse(avatar_url).scheme not in {'http', 'https'} or not urllib.parse.urlparse(avatar_url).netloc:
+        raise web.HTTPBadRequest(text='Profile picture must be a valid http or https image URL')
+    cfg['server_management_identity'] = {'display_name': name.strip(), 'avatar_url': avatar_url}
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist module identity: {type(exc).__name__}')
+    try:
+        if guild.me and guild.me.nick != name.strip():
+            await guild.me.edit(nick=name.strip(), reason='Apply SERVER MANAGEMENT display identity')
+    except (discord.Forbidden, discord.HTTPException) as exc:
+        print(f'[MODULE IDENTITY] Nickname update failed in {guild.id}: {type(exc).__name__}: {exc}', flush=True)
+    return web.json_response({'ok': True, 'server_management_identity': cfg['server_management_identity']})
+
+
 async def api_update_automod(request: web.Request):
     guild, cfg = await _api_guild(request)
     try:
@@ -3172,7 +3206,12 @@ async def api_update_automod(request: web.Request):
                     raise web.HTTPBadRequest(text='An exempt member is not in this server')
                 clean.append(item_id)
             current[key] = clean
-    save_config(config)
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist AutoMod settings: {type(exc).__name__}')
     return web.json_response({'ok': True, 'automod': current})
 
 async def api_update_tickets(request: web.Request):
@@ -3278,7 +3317,12 @@ async def api_update_tickets(request: web.Request):
                 else:
                     sent = await panel_channel.send(embed=panel_embed, view=panel_view)
                     current['panel_message_id'] = sent.id
-    save_config(config)
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist ticket settings: {type(exc).__name__}')
     return web.json_response({'ok': True, 'tickets': current})
 
 async def api_update_welcome(request: web.Request):
@@ -3312,7 +3356,12 @@ async def api_update_welcome(request: web.Request):
         raise web.HTTPBadRequest(text='Custom image must be a valid http or https image URL')
     current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled, 'banner_url': banner_url})
     cfg['welcome'] = current
-    save_config(config)
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist welcome settings: {type(exc).__name__}')
     return web.json_response({'ok': True})
 
 async def api_update_logs(request: web.Request):
@@ -3336,7 +3385,12 @@ async def api_update_logs(request: web.Request):
             raise web.HTTPBadRequest(text='Log channel must be a text channel in this server')
         cfg['log_channel'] = channel_id
         cfg['antinuke_log_id'] = channel_id
-    save_config(config)
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist logging settings: {type(exc).__name__}')
     return web.json_response({'ok': True})
 
 async def start_internal_api():
@@ -3346,6 +3400,7 @@ async def start_internal_api():
     app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)
     app.router.add_post('/api/guilds/{guild_id}/resources', api_create_guild_resource)
     app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
+    app.router.add_put('/api/guilds/{guild_id}/identity', api_update_identity)
     app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
     app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)
     app.router.add_put('/api/guilds/{guild_id}/welcome', api_update_welcome)

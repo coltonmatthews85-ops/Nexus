@@ -4009,7 +4009,11 @@ async def api_guild_config(request: web.Request):
             {'id': str(role.id), 'name': role.name, 'position': role.position}
             for role in guild.roles if not role.is_default() and not role.managed
         ],
-        'active_tickets': sum(1 for t in cfg.get('active_tickets', {}).values() if t.get('status', 'open') == 'open')
+        'community': copy.deepcopy(cfg.get('community_config', {})),
+        'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')},
+        'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))},
+        'general': {'allowed_bot_roles': list(cfg.get('allowed_bot_roles', [])), 'command_locks': copy.deepcopy(cfg.get('command_locks', {})), 'channel_locks': copy.deepcopy(cfg.get('channel_locks', {}))},
+ sum(1 for t in cfg.get('active_tickets', {}).values() if t.get('status', 'open') == 'open')
     })
 
 async def api_create_guild_resource(request: web.Request):
@@ -4505,6 +4509,66 @@ async def api_update_logs(request: web.Request):
             raise web.HTTPBadGateway(text=f'Could not persist logging settings: {type(exc).__name__}')
     return web.json_response({'ok': True})
 
+
+async def _save_dashboard_config():
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist settings: {type(exc).__name__}')
+
+async def api_update_community(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    payload = await request.json()
+    if not isinstance(payload, dict) or set(payload) - {'suggestion_channel_id'}:
+        raise web.HTTPBadRequest(text='Choose a valid Community setting.')
+    value = payload.get('suggestion_channel_id')
+    if value in (None, ''):
+        cfg.setdefault('community_config', {})['suggestion_channel_id'] = None
+    else:
+        try: channel_id = int(value)
+        except (TypeError, ValueError): raise web.HTTPBadRequest(text='Choose a valid suggestion channel.')
+        if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
+            raise web.HTTPBadRequest(text='Suggestion channel must be a text channel in this server.')
+        cfg.setdefault('community_config', {})['suggestion_channel_id'] = channel_id
+    await _save_dashboard_config()
+    return web.json_response({'ok': True, 'community': cfg['community_config']})
+
+async def api_update_voice(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    payload = await request.json()
+    if not isinstance(payload, dict) or set(payload) - {'hub_channel_id'}:
+        raise web.HTTPBadRequest(text='Choose a valid Voice setting.')
+    value = payload.get('hub_channel_id')
+    if value in (None, ''):
+        cfg['tempvoice_hub_id'] = None
+    else:
+        try: channel_id = int(value)
+        except (TypeError, ValueError): raise web.HTTPBadRequest(text='Choose a valid voice channel.')
+        if not isinstance(guild.get_channel(channel_id), discord.VoiceChannel):
+            raise web.HTTPBadRequest(text='The room creator must be a voice channel in this server.')
+        cfg['tempvoice_hub_id'] = channel_id
+    await _save_dashboard_config()
+    return web.json_response({'ok': True, 'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')}})
+
+async def api_update_security(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    payload = await request.json()
+    if not isinstance(payload, dict) or set(payload) - {'alert_channel_id'}:
+        raise web.HTTPBadRequest(text='Choose a valid Security setting.')
+    value = payload.get('alert_channel_id')
+    if value in (None, ''):
+        cfg['antinuke_log_id'] = None
+    else:
+        try: channel_id = int(value)
+        except (TypeError, ValueError): raise web.HTTPBadRequest(text='Choose a valid alert channel.')
+        if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
+            raise web.HTTPBadRequest(text='Security alerts must go to a text channel in this server.')
+        cfg['antinuke_log_id'] = channel_id
+    await _save_dashboard_config()
+    return web.json_response({'ok': True, 'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))}})
+
 async def start_internal_api():
     app = web.Application(client_max_size=1024 * 1024)
     app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
@@ -4517,6 +4581,9 @@ async def start_internal_api():
     app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)
     app.router.add_put('/api/guilds/{guild_id}/welcome', api_update_welcome)
     app.router.add_put('/api/guilds/{guild_id}/logs', api_update_logs)
+    app.router.add_put('/api/guilds/{guild_id}/community', api_update_community)
+    app.router.add_put('/api/guilds/{guild_id}/voice', api_update_voice)
+    app.router.add_put('/api/guilds/{guild_id}/security', api_update_security)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.environ.get('SERVER_MANAGEMENT_INTERNAL_PORT', 10001))

@@ -57,3 +57,23 @@ The bot currently lists Server Management, ECHO, GAME, and ARCHIVE as in-develop
 - Never commit `.env` or a Discord token.
 - Rotate the bot token immediately if it is accidentally exposed.
 - Keep secrets in Render Environment settings.
+
+
+## Discord dashboard sign-in
+
+The SERVER MANAGEMENT dashboard redirects visitors to Discord automatically when no valid NEXUS session exists. After the first approval, NEXUS keeps an encrypted, HttpOnly, Secure browser cookie for up to 30 days and refreshes the Discord access token when needed. A revoked or expired Discord refresh token requires signing in again.
+
+Configure these private environment variables on the NEXUS Render service:
+
+- `DISCORD_OAUTH_CLIENT_ID`
+- `DISCORD_OAUTH_CLIENT_SECRET`
+- `DISCORD_OAUTH_REDIRECT_URI` (must exactly match the Discord Developer Portal redirect)
+- `NEXUS_SESSION_ENCRYPTION_KEY` (Fernet-compatible 32-byte URL-safe Base64 key)
+
+Generate the encryption key locally with Python; never commit it or share it in chat:
+
+```powershell
+python -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+```
+
+If the key is changed, existing remembered sessions become invalid and users must sign in again. NEXUS uses Discord only for identity and server-list access; it is an independent third-party service and is not affiliated with Discord.

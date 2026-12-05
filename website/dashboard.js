@@ -27,7 +27,8 @@ async function api(url, options={}){
   return data;
 }
 function showLogin(){
-  $("welcome").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden");
+  // Authenticate before displaying dashboard content; the encrypted cookie remembers this browser.
+  window.location.replace("/auth/discord/login");
 }
 function showApp(user){
   $("welcome").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");

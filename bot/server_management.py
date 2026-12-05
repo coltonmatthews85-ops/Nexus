@@ -2353,7 +2353,7 @@ async def on_message(message: discord.Message):
         info = cfg.get('afk_users', {}).get(str(mentioned.id))
         if mentioned.id != message.author.id and info:
             try:
-                await message.channel.send(f"💤 **{mentioned.display_name}** is AFK: *{info.get('reason', 'AFK')}* (<t:{info.get('since', int(now))}:R>)", delete_after=10, allowed_mentions=discord.AllowedMentions.none())
+                await send_module_message(message.channel, content=f"💤 **{mentioned.display_name}** is AFK: *{info.get('reason', 'AFK')}* (<t:{info.get('since', int(now))}:R>)", delete_after=10, allowed_mentions=discord.AllowedMentions.none())
             except (discord.Forbidden, discord.HTTPException):
                 pass
     if dirty:

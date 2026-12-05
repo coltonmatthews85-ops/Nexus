@@ -42,23 +42,16 @@ tree = client.tree
 
 
 def directory_embed() -> discord.Embed:
-    """Build the short module list sent by /help in DMs."""
+    """Build the concise NEXUS module directory sent by /help in DMs."""
     embed = discord.Embed(
         title="NEXUS | Modules",
         description=(
-            "**Server Management modules**\n"
-            "• Moderation\n"
-            "• AutoMod\n"
-            "• Tickets\n"
-            "• Welcome\n"
-            "• Logging\n"
-            "• Roles\n"
-            "• Community\n"
-            "• Events\n"
-            "• Voice\n"
-            "• Security\n"
-            "• Utility\n"
-            "• Settings"
+            "Explore the modules available in NEXUS:\n\n"
+            "• **Server Management**\n"
+            "• **Archives**\n"
+            "• **Echo**\n"
+            "• **Games**\n\n"
+            f"Visit [the NEXUS dashboard]({SITE_URL}/) to configure these modules."
         ),
         color=discord.Color.from_rgb(105, 125, 255),
     )

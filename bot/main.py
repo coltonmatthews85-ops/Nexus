@@ -157,8 +157,7 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
                 manageable.append(guild)
 
     if not MANAGEMENT_API_URL or not MANAGEMENT_API_SECRET:
-        log.error("SERVER MANAGEMENT API URL/secret are not configured on NEXUS.")
-        return []
+        raise RuntimeError("SERVER MANAGEMENT connection is not configured on NEXUS.")
 
     semaphore = asyncio.Semaphore(10)
 
@@ -171,10 +170,16 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
                         headers={"X-Server-Management-Key": MANAGEMENT_API_SECRET},
                         timeout=aiohttp.ClientTimeout(total=8),
                     ) as response:
-                        return response.status == 200
+                        if response.status == 200:
+                            return True
+                        if response.status == 404:
+                            return False
+                        raise RuntimeError(
+                            f"SERVER MANAGEMENT returned HTTP {response.status} while checking a server."
+                        )
             except Exception:
                 log.exception("Could not check SERVER MANAGEMENT installation in guild %s", guild_id)
-                return False
+                raise
 
     checks = await asyncio.gather(*[
         bot_is_installed(str(guild["id"])) for guild in manageable

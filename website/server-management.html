@@ -47,9 +47,9 @@
             <button class="tab" data-tab="activity"><span class="nav-icon">⌁</span>API Activity</button>
           </nav>
           <div class="sidebar-label">MORE TOOLS</div>
-          <div class="sidebar-coming"><span>Roles &amp; Menus</span><small>Planned</small></div>
-          <div class="sidebar-coming"><span>Custom Commands</span><small>Planned</small></div>
-          <div class="sidebar-coming"><span>Analytics</span><small>Planned</small></div>
+          <nav class="tabs" aria-label="More tools">
+            <button class="tab" data-tab="commands"><span class="nav-icon">⌘</span>Command library</button>
+          </nav>
           <div class="sidebar-footer">NEXUS <span>SERVER CONTROL</span></div>
         </aside>
         <div class="dashboard-main">
@@ -158,6 +158,22 @@
           <div class="section-title"><div><div class="eyebrow">VISIBILITY</div><h2>Server logs</h2><p>Choose where moderation and server events are recorded.</p></div><label class="switch"><input id="lg-enabled" type="checkbox"><span></span> Enabled</label></div>
           <div class="settings-grid controls"><label>Log channel<select id="lg-channel_id"></select></label></div>
           <div class="actions"><button class="primary-button save" data-save="logs">Save log channel</button><span class="save-status" id="logs-status"></span></div>
+        </section>
+        <section class="tab-panel hidden" id="tab-commands">
+          <div class="section-title"><div><div class="eyebrow">NEXUS TOOLKIT</div><h2>Command library</h2><p>Related actions are grouped under a small set of slash-command roots to keep your server's command picker tidy.</p></div></div>
+          <div class="overview-cards">
+            <article class="overview-card"><div><strong>/moderation</strong><small>Warn, warnings, history, note, clear_warnings, ban, unban, kick, mute, unmute, purge, slowmode, nickname, lock, unlock, jail, unjail, report</small></div></article>
+            <article class="overview-card"><div><strong>/automod</strong><small>panel, setup, tune, exempt, test, blacklist — detection rules, actions, thresholds, and exemptions</small></div></article>
+            <article class="overview-card"><div><strong>/roles</strong><small>manage, mass, panel, autorole — member role changes, role menus, and automatic roles</small></div></article>
+            <article class="overview-card"><div><strong>/tickets</strong><small>Ticket panel, opening, assignment, access, transcript, and closure tools</small></div></article>
+            <article class="overview-card"><div><strong>/welcome</strong><small>manage — configure and preview welcome messages and personalized cards</small></div></article>
+            <article class="overview-card"><div><strong>/logging</strong><small>setup, status, test — configure and verify the server log destination</small></div></article>
+            <article class="overview-card"><div><strong>/community</strong><small>setup, suggest, poll, announce, review — suggestions, polls, announcements, and staff decisions</small></div></article>
+            <article class="overview-card"><div><strong>/events</strong><small>schedule, list, cancel — schedule and manage timed server events</small></div></article>
+            <article class="overview-card"><div><strong>/utility</strong><small>afk, avatar, serverinfo, userinfo, roleinfo, channelinfo — everyday server and member information</small></div></article>
+            <article class="overview-card"><div><strong>/voice · /security · /settings</strong><small>Additional grouped voice, server protection, and configuration tools</small></div></article>
+          </div>
+          <div class="overview-note"><strong>Command visibility</strong><p>Enable Server Management for this server to publish its grouped slash commands. When the module is off, only the global /help command remains available.</p></div>
         </section>
         <section class="tab-panel hidden" id="tab-activity">
           <div class="section-title"><div><div class="eyebrow">RELIABILITY</div><h2>API activity</h2><p>Live visibility into requests between the dashboard and the Server Management module.</p></div><button class="primary-button" id="activity-refresh" type="button">Refresh</button></div>

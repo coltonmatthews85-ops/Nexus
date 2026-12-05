@@ -3611,12 +3611,12 @@ class _GroupActionModal(discord.ui.Modal):
                     try:
                         values[parameter.name] = int(raw)
                     except ValueError:
-                        raise ValueError(f'{label} must be a whole number.')
+                        raise ValueError(f'{parameter.name.replace('_', ' ').title()} must be a whole number.')
                 elif kind == discord.AppCommandOptionType.number:
                     try:
                         values[parameter.name] = float(raw)
                     except ValueError:
-                        raise ValueError(f'{label} must be a number.')
+                        raise ValueError(f'{parameter.name.replace('_', ' ').title()} must be a number.')
                 elif kind == discord.AppCommandOptionType.boolean:
                     if raw.casefold() not in {'true', 'false', 'yes', 'no', '1', '0'}:
                         raise ValueError(f'{parameter.name} must be true or false.')
@@ -3624,7 +3624,7 @@ class _GroupActionModal(discord.ui.Modal):
                 elif kind in {discord.AppCommandOptionType.user, discord.AppCommandOptionType.role, discord.AppCommandOptionType.channel}:
                     digits = re.sub(r'\D', '', raw)
                     if not digits:
-                        raise ValueError(f'{label} must be a valid Discord mention or ID.')
+                        raise ValueError(f'{parameter.name.replace('_', ' ').title()} must be a valid Discord mention or ID.')
                     ident = int(digits)
                     if kind == discord.AppCommandOptionType.user:
                         member = interaction.guild.get_member(ident) if interaction.guild else None

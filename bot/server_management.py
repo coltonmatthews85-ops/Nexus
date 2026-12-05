@@ -422,10 +422,22 @@ async def send_module_message(channel: discord.abc.Messageable, **kwargs):
         _module_webhook_cache[key] = webhook
     identity_key = (username, avatar_url)
     if _module_webhook_identity_cache.get(key) != identity_key:
-        avatar_bytes = await _download_webhook_avatar(avatar_url)
-        webhook = await webhook.edit(name=username, avatar=avatar_bytes, reason='Update SERVER MANAGEMENT webhook identity')
-        _module_webhook_cache[key] = webhook
-        _module_webhook_identity_cache[key] = identity_key
+        try:
+            avatar_bytes = await _download_webhook_avatar(avatar_url)
+        except RuntimeError as exc:
+            # A broken custom avatar must never prevent ticket panels, logs, or
+            # moderation notices from being delivered. Keep the current webhook
+            # avatar and report the image problem for diagnosis.
+            print(
+                f'Server Management webhook avatar could not be updated: guild={guild.id} '
+                f'channel={target.id} error={exc}',
+                flush=True,
+            )
+            _module_webhook_identity_cache[key] = identity_key
+        else:
+            webhook = await webhook.edit(name=username, avatar=avatar_bytes, reason='Update SERVER MANAGEMENT webhook identity')
+            _module_webhook_cache[key] = webhook
+            _module_webhook_identity_cache[key] = identity_key
     allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
     delete_after = kwargs.pop('delete_after', None)
     try:
@@ -3480,9 +3492,11 @@ async def api_update_tickets(request: web.Request):
                             'Your existing panel was left in place. Do not keep retrying.'
                         )
                     else:
+                        detail = str(exc).strip()
+                        detail = detail[:180] if detail else type(exc).__name__
                         panel_warning = (
                             'Ticket settings were saved, but NEXUS could not refresh the panel. '
-                            f'Check the panel channel settings and permissions ({type(exc).__name__}). '
+                            f'Error: {type(exc).__name__}: {detail}. '
                             'Your existing panel was left in place.'
                         )
                     print(

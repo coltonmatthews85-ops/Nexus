@@ -304,7 +304,7 @@ async function save(section){
     values.log_channel_id=value("am-log_channel_id")||null;
     values.exempt_role_ids=[...$("am-exempt_role_ids").selectedOptions].map(o=>o.value);
     values.exempt_channel_ids=[...$("am-exempt_channel_ids").selectedOptions].map(o=>o.value);
-    values.blacklist_words=$("am-blacklist_words").value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+    values.blacklist_words=$("am-blacklist_words").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   }else if(section==="tickets"){
     values={
       enabled:checked("tk-enabled"),panel_channel_id:value("tk-panel_channel_id")||null,

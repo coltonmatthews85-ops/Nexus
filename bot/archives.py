@@ -25,12 +25,16 @@ async def persist(management: Any) -> None:
         await asyncio.wrap_future(future)
 
 def parse_ref(value: str) -> tuple[int | None, int]:
-    match = LINK_RE.search(value.strip())
+    # Accept plain snowflakes, Discord message links, and links wrapped in
+    # Discord/Markdown angle brackets or pasted with surrounding text.
+    raw = str(value or "").strip().strip("<>").strip()
+    match = LINK_RE.search(raw)
     if match:
         return int(match.group(2)), int(match.group(3))
-    if ID_RE.fullmatch(value.strip()):
-        return None, int(value.strip())
-    raise ValueError("Use a Discord message link or message ID.")
+    id_match = re.search(r"(?<!\\d)(\\d{15,25})(?!\\d)", raw)
+    if id_match:
+        return None, int(id_match.group(1))
+    raise ValueError("I couldn't read that message reference. Paste the message's Copy Message Link URL or its numeric message ID.")
 
 def archive_text(record: dict) -> str:
     """Render a conversation as a paginated, book-like chat archive."""
@@ -101,10 +105,10 @@ class ArchivesModule:
         self.group = app_commands.Group(name="archive", description="Save and retrieve server conversations.")
 
         @self.group.command(name="conversation", description="Save every message between two messages.")
-        @app_commands.describe(first_message="First message link or ID", last_message="Last message link or ID", channel="Source channel when using IDs", title="Name of this book/page")
+        @app_commands.describe(first_message="Message link or ID to start the archive", last_message="Optional ending message; leave blank to archive only the first message", channel="Source channel when using IDs", title="Name of this book/page")
         @app_commands.checks.has_permissions(manage_messages=True)
-        async def conversation(interaction: discord.Interaction, first_message: str, last_message: str, channel: discord.TextChannel | None = None, title: str | None = None):
-            await self.save_conversation(interaction, first_message, last_message, channel, title)
+        async def conversation(interaction: discord.Interaction, first_message: str, last_message: str | None = None, channel: discord.TextChannel | None = None, title: str | None = None):
+            await self.save_conversation(interaction, first_message, last_message or first_message, channel, title)
 
         @self.group.command(name="list", description="List saved conversations and quotes.")
         async def list_saved(interaction: discord.Interaction):

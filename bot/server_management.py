@@ -410,10 +410,15 @@ def _normalize_webhook_avatar(data: bytes) -> bytes:
                     for frame_index in range(frame_count):
                         source.seek(frame_index)
                         frame = source.convert('RGBA')
-                        frame.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-                        canvas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-                        canvas.alpha_composite(frame, ((1024 - frame.width) // 2, (1024 - frame.height) // 2))
-                        frames.append(canvas)
+                        # Avatar images must fill the square. ImageOps.fit also
+                        # upscales small uploads instead of leaving them tiny in a
+                        # 1024px transparent canvas.
+                        frame = ImageOps.fit(
+                            frame, (1024, 1024),
+                            method=Image.Resampling.LANCZOS,
+                            centering=(0.5, 0.5),
+                        )
+                        frames.append(frame)
                         durations.append(max(20, int(source.info.get('duration', 100) or 100)))
                     if not frames:
                         raise ValueError('The GIF contains no frames.')
@@ -429,10 +434,15 @@ def _normalize_webhook_avatar(data: bytes) -> bytes:
                     )
                 else:
                     image = ImageOps.exif_transpose(source).convert('RGBA')
-                    image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-                    canvas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-                    canvas.alpha_composite(image, ((1024 - image.width) // 2, (1024 - image.height) // 2))
-                    canvas.save(output, format='PNG', optimize=True)
+                    # Fill the avatar square and upscale small files; the old
+                    # thumbnail-plus-transparent-canvas path made small images
+                    # appear tiny after Discord cropped the avatar.
+                    image = ImageOps.fit(
+                        image, (1024, 1024),
+                        method=Image.Resampling.LANCZOS,
+                        centering=(0.5, 0.5),
+                    )
+                    image.save(output, format='PNG', optimize=True)
                 normalized = output.getvalue()
                 if not normalized or len(normalized) > 10 * 1024 * 1024:
                     raise ValueError('The normalized image exceeds Discord avatar size limits.')

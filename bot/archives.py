@@ -132,8 +132,11 @@ class ArchiveBookView(discord.ui.View):
             author = discord.utils.escape_markdown(str(entry["author"]))[:180]
             name = (f"↳ Replying to {author}" if entry["kind"] == "reply" else f"{author} · {entry['stamp']}")[:256]
             value = discord.utils.escape_mentions(str(entry["content"]))[:500]
+            if entry["kind"] == "reply":
+                # Make the exact message being replied to unmistakable.
+                value = f"> **{author} wrote:**\n> " + value.replace("\n", "\n> ")
             if entry.get("url", "").startswith("https://discord.com/channels/"):
-                value += f"\n[Open in Discord]({entry['url']})"
+                value += f"\n[Open original message]({entry['url']})"
             embed.add_field(name=name or "Message", value=value or "[No text content]", inline=False)
         embed.set_footer(text=f"NEXUS Archives · {record.get('id', '')} · Use the arrows to turn pages")
         return embed
@@ -318,11 +321,8 @@ class ArchivesModule:
             embed = reader.make_embed()
             embed.set_author(name=identity.get("display_name") or "Archives")
             avatar_file = identity_avatar_attachment(identity)
-            if avatar_file:
-                embed.set_thumbnail(url="attachment://archives-avatar.png")
             posted = await archive_channel.send(
                 embed=embed, view=reader,
-                files=[avatar_file] if avatar_file else [],
                 allowed_mentions=discord.AllowedMentions.none(),
             )
             record["archive_post_url"] = posted.jump_url
@@ -489,19 +489,7 @@ class ArchivesModule:
         record = matches[0]
         reader = ArchiveBookView(record)
         embed = reader.make_embed()
-        cover = record.get("cover_image")
-        files = []
-        if isinstance(cover, str) and cover.startswith("data:image/") and ";base64," in cover:
-            try:
-                raw_cover = base64.b64decode(cover.split(",", 1)[1], validate=True)
-                if raw_cover:
-                    files.append(discord.File(io.BytesIO(raw_cover), filename="book-cover.jpg"))
-                    embed.set_thumbnail(url="attachment://book-cover.jpg")
-            except Exception:
-                pass
-        elif isinstance(cover, str) and cover.startswith("https://"):
-            embed.set_thumbnail(url=cover)
-        await interaction.response.send_message(embed=embed, view=reader, files=files, ephemeral=True)
+        await interaction.response.send_message(embed=embed, view=reader, ephemeral=True)
 
     async def delete_saved(self, interaction, archive_id):
         if not interaction.guild:

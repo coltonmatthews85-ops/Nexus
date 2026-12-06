@@ -1,6 +1,5 @@
-
 const $=id=>document.getElementById(id);
-let selectedGuild="", currentConfig=null, me=null;
+let selectedGuild="", currentConfig=null, me=null, selectedAvatarData=null;
 async function api(url, options={}) {
   const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
   const data=await response.json().catch(()=>({}));
@@ -12,6 +11,23 @@ function toast(message){$("toast").textContent=message;$("toast").classList.add(
 function openTab(name){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===name));document.querySelectorAll(".tab-panel").forEach(x=>x.classList.toggle("hidden",x.id!=="tab-"+name));}
 document.querySelectorAll(".tab").forEach(x=>x.addEventListener("click",()=>openTab(x.dataset.tab)));
 document.querySelectorAll("[data-go]").forEach(x=>x.addEventListener("click",()=>openTab(x.dataset.go)));
+
+async function imageData(file,width,height){
+  if(!file||!file.type.startsWith("image/"))throw new Error("Choose an image file.");
+  if(file.size>10*1024*1024)throw new Error("Choose an image smaller than 10 MB.");
+  const source=await createImageBitmap(file);
+  const targetRatio=width/height, sourceRatio=source.width/source.height;
+  let sx=0,sy=0,sw=source.width,sh=source.height;
+  if(sourceRatio>targetRatio){sw=source.height*targetRatio;sx=(source.width-sw)/2;}
+  else{sh=source.width/targetRatio;sy=(source.height-sh)/2;}
+  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext("2d");ctx.drawImage(source,sx,sy,sw,sh,0,0,width,height);source.close?.();
+  let data=canvas.toDataURL("image/jpeg",.78);
+  if(data.length>850000)data=canvas.toDataURL("image/jpeg",.62);
+  if(data.length>900000)throw new Error("That image is too large after processing. Choose a simpler image.");
+  return data;
+}
+
 async function loadGuilds(){
   const data=await api("/api/dashboard/guilds");
   $("guild-select").innerHTML="";
@@ -21,16 +37,37 @@ async function loadGuilds(){
 }
 function renderLibrary(data){
   const lib=data.archive_library||{}, conversations=lib.conversations||[], quotes=lib.quotes||[];
-  $("conversation-count").textContent=conversations.length+" saved conversations";
+  $("conversation-count").textContent=conversations.length+" saved books";
   $("quote-count").textContent=quotes.length+" saved quotes";
   $("conversation-list").replaceChildren();$("quote-list").replaceChildren();
   for(const item of conversations.slice().reverse()){
-    const card=document.createElement("article");card.className="archive-record";
-    const title=document.createElement("strong");title.textContent=item.title||"Untitled conversation";
-    const meta=document.createElement("small");meta.textContent="#"+(item.channel_name||"unknown")+" · "+(item.message_count||0)+" messages · "+(item.created_at||"");
+    const card=document.createElement("article");card.className="book-card";
+    if(item.cover_image){
+      const cover=document.createElement("img");cover.className="book-cover";cover.src=item.cover_image;cover.alt=(item.title||"Conversation")+" book cover";card.append(cover);
+    }else{
+      const cover=document.createElement("div");cover.className="book-cover-empty";cover.textContent="BOOK COVER";card.append(cover);
+    }
+    const info=document.createElement("div");info.className="book-info";
+    const title=document.createElement("strong");title.textContent=item.title||"Untitled book";
+    const meta=document.createElement("small");meta.textContent="#"+(item.channel_name||"unknown")+" · "+(item.message_count||0)+" messages";
     const id=document.createElement("code");id.textContent=item.id||"";
-    card.append(title,meta,id);if(item.archive_post_url){const link=document.createElement("a");link.href=item.archive_post_url;link.target="_blank";link.rel="noopener";link.textContent="Open Discord copy";card.append(link);}
-    $("conversation-list").append(card);
+    const upload=document.createElement("input");upload.type="file";upload.accept="image/*";upload.setAttribute("aria-label","Upload cover for "+(item.title||"conversation"));upload.title="Upload book cover";
+    const actions=document.createElement("div");actions.className="book-actions";
+    const uploadLabel=document.createElement("small");uploadLabel.textContent=item.cover_image?"Replace cover":"Add cover";
+    actions.append(uploadLabel,upload);
+    if(item.cover_image){
+      const remove=document.createElement("button");remove.type="button";remove.className="quiet";remove.textContent="Remove cover";
+      remove.addEventListener("click",()=>saveCover(item.id,null,remove));actions.append(remove);
+    }
+    info.append(title,meta,id,actions);
+    if(item.archive_post_url){const link=document.createElement("a");link.href=item.archive_post_url;link.target="_blank";link.rel="noopener";link.textContent="Open Discord copy";info.append(link);}
+    upload.addEventListener("change",async()=>{
+      const file=upload.files?.[0];if(!file)return;
+      upload.disabled=true;
+      try{const cover=await imageData(file,360,480);await saveCover(item.id,cover,uploadLabel);}
+      catch(error){toast(error.message||"Could not prepare that cover.");upload.disabled=false;}
+    });
+    card.append(info);$("conversation-list").append(card);
   }
   for(const item of quotes.slice().reverse()){
     const card=document.createElement("article");card.className="archive-record";
@@ -40,8 +77,15 @@ function renderLibrary(data){
     card.append(quote,meta,id);if(item.source_url?.startsWith("https://")){const link=document.createElement("a");link.href=item.source_url;link.target="_blank";link.rel="noopener";link.textContent="Source";card.append(link);}
     $("quote-list").append(card);
   }
-  if(!conversations.length)$("conversation-list").innerHTML='<p class="hint">No conversations saved yet. Use /archive conversation in Discord.</p>';
+  if(!conversations.length)$("conversation-list").innerHTML='<p class="hint">No books saved yet. Use /archive conversation in Discord.</p>';
   if(!quotes.length)$("quote-list").innerHTML='<p class="hint">No quotes saved yet. Use /quote or the Quote message context menu.</p>';
+}
+async function saveCover(archiveId,cover,control){
+  if(control)control.disabled=true;
+  try{
+    await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values:{archive_id:archiveId,cover_image:cover}})});
+    await loadConfig();toast(cover?"Book cover saved.":"Book cover removed.");
+  }catch(error){toast(error.message||"Could not save that cover.");if(control)control.disabled=false;}
 }
 async function loadConfig(){
   $("guild-status").textContent="Loading server settings…";
@@ -54,7 +98,11 @@ async function loadConfig(){
   const sync=currentConfig.module_sync||{};
   $("module-status").textContent=sync.state==="pending"?"Settings saved. Discord is publishing Archives commands…":sync.state==="failed"?"Command publishing failed. Check the NEXUS logs.":$("archives-enabled").checked?"ARCHIVES is enabled. Its commands are available in this server.":"ARCHIVES is off. Enable it to publish its commands.";
   $("archive-display-name").value=identity.display_name||"Archives";
-  $("archive-avatar-url").value=identity.avatar_url||"";
+  const savedAvatar=identity.avatar_url||"";
+  $("archive-avatar-url").value=savedAvatar.startsWith("data:image/")?"":savedAvatar;
+  $("archive-avatar-file").value="";selectedAvatarData=null;
+  if(savedAvatar){$("archive-avatar-preview").src=savedAvatar;$("archive-avatar-preview").hidden=false;}
+  else{$("archive-avatar-preview").removeAttribute("src");$("archive-avatar-preview").hidden=true;}
   $("archive-channel").innerHTML='<option value="">Choose a text channel…</option>';
   for(const channel of channels.filter(x=>x.type==="text")){const option=document.createElement("option");option.value=channel.id;option.textContent="#"+channel.name;$("archive-channel").append(option);}
   $("archive-channel").value=cfg.archive_channel_id||"";
@@ -68,15 +116,28 @@ $("guild-select").addEventListener("change",async()=>{selectedGuild=$("guild-sel
 async function save(values,statusId){
   const status=$(statusId);status.textContent="Saving…";
   try{
-    const result=await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values})});
+    await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values})});
     status.textContent="Saved. Discord command publishing may take a moment.";
     await loadConfig();toast("Archives settings saved.");
-  }catch(e){status.textContent="Could not save";toast(e.message);}
+  }catch(e){status.textContent="Could not save: "+e.message;toast(e.message);}
 }
-$("save-identity").addEventListener("click",()=>save({enabled:$("archives-enabled").checked,display_name:$("archive-display-name").value.trim(),avatar_url:$("archive-avatar-url").value.trim()}, "identity-status"));
+$("archive-avatar-file").addEventListener("change",async()=>{
+  const file=$("archive-avatar-file").files?.[0];selectedAvatarData=null;
+  if(!file)return;
+  try{selectedAvatarData=await imageData(file,384,384);$("archive-avatar-preview").src=selectedAvatarData;$("archive-avatar-preview").hidden=false;$("identity-status").textContent="Profile picture ready to save.";}
+  catch(error){$("archive-avatar-file").value="";toast(error.message||"Could not read that image.");}
+});
+$("save-identity").addEventListener("click",async()=>{
+  const button=$("save-identity");button.disabled=true;$("identity-status").textContent="Saving…";
+  try{
+    await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values:{enabled:$("archives-enabled").checked,display_name:$("archive-display-name").value.trim(),avatar_url:selectedAvatarData||$("archive-avatar-url").value.trim()||null}})});
+    selectedAvatarData=null;await loadConfig();$("identity-status").textContent="Archives identity saved.";toast("Archives identity saved.");
+  }catch(error){$("identity-status").textContent=error.message;toast(error.message);}
+  finally{button.disabled=false;}
+});
 $("save-settings").addEventListener("click",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null}, "settings-status"));
-$("archives-enabled").addEventListener("change",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null,display_name:$("archive-display-name").value.trim(),avatar_url:$("archive-avatar-url").value.trim()},"module-status"));
-$("refresh-library").addEventListener("click",async()=>{try{await loadConfig();toast("Archive library refreshed.");}catch(e){toast(e.message);}});
+$("archives-enabled").addEventListener("change",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null,display_name:$("archive-display-name").value.trim(),avatar_url:$("archive-avatar-url").value.trim()||null},"module-status"));
+$("refresh-library").addEventListener("click",async()=>{try{await loadConfig();toast("Book catalog refreshed.");}catch(e){toast(e.message);}});
 $("logout").addEventListener("click",async()=>{await api("/auth/discord/logout",{method:"POST"});location.href="/";});
 (async()=>{
   try{

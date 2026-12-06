@@ -1,6 +1,6 @@
 """ARCHIVES — explicit conversation and quote preservation for NEXUS."""
 from __future__ import annotations
-import io, re, secrets, asyncio
+import base64, io, re, secrets, asyncio
 from datetime import datetime, timezone
 from typing import Any
 import discord
@@ -64,7 +64,7 @@ class ArchivesModule:
         self.group = app_commands.Group(name="archive", description="Save and retrieve server conversations.")
 
         @self.group.command(name="conversation", description="Save every message between two messages.")
-        @app_commands.describe(first_message="First message link or ID", last_message="Last message link or ID", channel="Source channel when using IDs", title="Archive title")
+        @app_commands.describe(first_message="First message link or ID", last_message="Last message link or ID", channel="Source channel when using IDs", title="Name of this book/page")
         @app_commands.checks.has_permissions(manage_messages=True)
         async def conversation(interaction: discord.Interaction, first_message: str, last_message: str, channel: discord.TextChannel | None = None, title: str | None = None):
             await self.save_conversation(interaction, first_message, last_message, channel, title)
@@ -84,6 +84,12 @@ class ArchivesModule:
         @app_commands.checks.has_permissions(manage_messages=True)
         async def view_saved(interaction: discord.Interaction, archive_id: str):
             await self.view_saved(interaction, archive_id)
+
+        @self.group.command(name="unshelve", description="Recall a conversation book by its page name.")
+        @app_commands.describe(page_name="The saved conversation's book/page name")
+        @app_commands.checks.has_permissions(manage_messages=True)
+        async def unshelve(interaction: discord.Interaction, page_name: str):
+            await self.unshelve_saved(interaction, page_name)
 
         @self.group.command(name="delete", description="Delete a saved archive.")
         @app_commands.describe(archive_id="The short ID shown in the archive list")
@@ -169,6 +175,7 @@ class ArchivesModule:
                 "channel_id": str(channel.id), "channel_name": channel.name[:100],
                 "created_by": str(interaction.user.id), "created_by_name": str(interaction.user)[:100],
                 "created_at": datetime.now(timezone.utc).isoformat(),
+                "cover_image": None,
                 "first_message_id": str(first.id), "last_message_id": str(last.id),
                 "first_message_url": first.jump_url, "last_message_url": last.jump_url,
                 "messages": [snapshot(m) for m in messages],
@@ -252,7 +259,7 @@ class ArchivesModule:
         library = bucket(self.management, interaction.guild.id)["archive_library"]
         rows = [f"Conversation · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
         rows += [f"Quote · {r['id']} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
-        embed = discord.Embed(title="NEXUS Archives", description="\n".join(rows) if rows else "Nothing has been archived yet.", color=discord.Color.blurple())
+        embed = discord.Embed(title="Archives | Book Catalog", description="\n".join(rows) if rows else "The shelves are empty. Save a conversation to add your first book.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     async def search_saved(self, interaction, query):
@@ -282,6 +289,41 @@ class ArchivesModule:
             await interaction.response.send_message("I couldn't find that archive ID.", ephemeral=True); return
         content = archive_text(record) if record.get("type") == "conversation" else f"> {record.get('text','')}\n\n— {record.get('author','Unknown')}\n{record.get('source_url','')}"
         await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.txt"), ephemeral=True)
+
+    async def unshelve_saved(self, interaction, page_name):
+        if not interaction.guild:
+            await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
+        library = bucket(self.management, interaction.guild.id)["archive_library"]
+        books = [r for r in library["conversations"] if r.get("type") == "conversation"]
+        needle = page_name.strip().casefold()
+        exact = [r for r in books if r.get("title", "").casefold() == needle or r.get("id", "").casefold() == needle]
+        matches = exact or [r for r in books if r.get("title", "").casefold().startswith(needle)]
+        if not matches:
+            await interaction.response.send_message(f"No book named {page_name[:100]} was found. Use /archive list to browse the catalog.", ephemeral=True); return
+        if len(matches) > 1:
+            names = "\n".join(f"• {r.get('title', 'Untitled')} · {r.get('id')}" for r in matches[:8])
+            await interaction.response.send_message("More than one book matches that name. Try its full page name or ID:\n" + names, ephemeral=True); return
+        record = matches[0]
+        transcript = archive_text(record)
+        files = [discord.File(io.BytesIO(transcript.encode("utf-8")), filename=f"book-{record['id']}.txt")]
+        embed = discord.Embed(
+            title=f"Unshelved: {record.get('title', 'Untitled')}"[:256],
+            description=f"{len(record.get('messages', []))} messages · #{record.get('channel_name', 'unknown')}\n[Open original conversation]({record.get('first_message_url', '')})",
+            color=discord.Color.from_rgb(120, 145, 255),
+        )
+        cover = record.get("cover_image")
+        if isinstance(cover, str) and cover.startswith("data:image/") and ";base64," in cover:
+            try:
+                raw_cover = base64.b64decode(cover.split(",", 1)[1], validate=True)
+                if raw_cover:
+                    files.append(discord.File(io.BytesIO(raw_cover), filename="book-cover.jpg"))
+                    embed.set_image(url="attachment://book-cover.jpg")
+            except Exception:
+                pass
+        elif isinstance(cover, str) and cover.startswith("https://"):
+            embed.set_image(url=cover)
+        embed.set_footer(text=f"NEXUS Archives · Book {record.get('id')}")
+        await interaction.response.send_message(embed=embed, files=files, ephemeral=True)
 
     async def delete_saved(self, interaction, archive_id):
         if not interaction.guild:

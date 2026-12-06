@@ -38,10 +38,19 @@ oauth_states: dict[str, float] = {}
 
 from . import server_management as management
 from . import echo
+from . import archives as archives_code
 
 client = management.bot
 tree = client.tree
 echo_module = echo.install(client, management)
+archives_module = archives_code.install(client, management)
+management.configure_module_commands(
+    management._module_command_templates + [
+        copy.deepcopy(archives_module.group),
+        copy.deepcopy(archives_module.bot.tree.get_command('quote')),
+        copy.deepcopy(archives_module.quote_context),
+    ]
+)
 
 
 def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
@@ -448,6 +457,11 @@ async def echo_page():
     return FileResponse(WEBSITE / "echo.html")
 
 
+@app.get("/archives", include_in_schema=False)
+async def archives_page():
+    return FileResponse(WEBSITE / "archives.html")
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok", "service": "nexus"}
@@ -643,7 +657,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         if not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         body = await request.json()
-        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "roles_settings", "general", "echo"}:
+        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "roles_settings", "general", "echo", "archives"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
         values = body.get("values")
         if not isinstance(values, dict):

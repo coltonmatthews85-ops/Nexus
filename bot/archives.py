@@ -206,7 +206,11 @@ class ArchivesModule:
             )
             identity = cfg["archives"].get("identity", {})
             avatar = identity.get("avatar_url")
-            embed.set_author(name=identity.get("display_name") or "Archives", icon_url=avatar if isinstance(avatar, str) and avatar.startswith("https://") else discord.utils.MISSING)
+            avatar_is_url = isinstance(avatar, str) and avatar.startswith(("https://", "http://"))
+            embed.set_author(
+                name=identity.get("display_name") or "Archives",
+                icon_url=avatar if avatar_is_url else discord.utils.MISSING,
+            )
             files = [discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.txt")]
             avatar_file = identity_avatar_attachment(identity)
             if avatar_file:
@@ -261,8 +265,12 @@ class ArchivesModule:
             embed.add_field(name="Source", value=f"[Open source]({source_url})", inline=True)
         identity = cfg["archives"].get("identity", {})
         avatar = identity.get("avatar_url")
-        embed.set_author(name=identity.get("display_name") or "Archives", icon_url=avatar if isinstance(avatar, str) and avatar.startswith("https://") else discord.utils.MISSING)
+        avatar_is_url = isinstance(avatar, str) and avatar.startswith(("https://", "http://"))
         avatar_file = identity_avatar_attachment(identity)
+        embed.set_author(
+            name=identity.get("display_name") or "Archives",
+            icon_url=avatar if avatar_is_url else discord.utils.MISSING,
+        )
         if avatar_file:
             embed.set_thumbnail(url="attachment://archives-avatar.png")
         embed.set_footer(text=f"NEXUS Archives · Quote {record['id']}")

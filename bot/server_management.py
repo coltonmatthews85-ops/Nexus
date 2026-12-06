@@ -457,8 +457,13 @@ def _validate_public_image_url(url: str) -> str:
     return url
 
 
-async def _download_webhook_avatar(url: str | None) -> bytes | None:
-    """Import an image from a public URL, follow safe redirects, and normalize it."""
+async def _download_webhook_avatar(url: str | None, *, png_only: bool = False) -> bytes | None:
+    """Import an image from a public URL, follow safe redirects, and normalize it.
+
+    png_only is used for Echo/Kogane profile links: validate the actual file
+    signature rather than requiring a .png URL suffix, so PNG proxy thumbnails
+    such as encrypted-tbn links remain usable.
+    """
     if not url:
         return None
     current_url = url
@@ -481,6 +486,8 @@ async def _download_webhook_avatar(url: str | None) -> bytes | None:
                 data = await response.content.read(8 * 1024 * 1024 + 1)
                 if not data or len(data) > 8 * 1024 * 1024:
                     raise RuntimeError('The image must be smaller than 8 MB.')
+                if png_only and not data.startswith(b'\\x89PNG\\r\\n\\x1a\\n'):
+                    raise RuntimeError('Echo profile links must point to a PNG image. You can also upload a PNG file directly.')
                 return _normalize_webhook_avatar(data)
     raise RuntimeError('NEXUS could not follow the image link.');
 
@@ -4741,6 +4748,8 @@ async def api_update_echo(request: web.Request):
     elif isinstance(avatar, str) and avatar.startswith('data:image/png;base64,'):
         try:
             stored_image = base64.b64decode(avatar.split(',', 1)[1], validate=True)
+            if not stored_image.startswith(b'\\x89PNG\\r\\n\\x1a\\n'):
+                raise ValueError('not a PNG')
             if not stored_image or len(stored_image) > 8 * 1024 * 1024:
                 raise ValueError('image size')
             avatar = 'data:image/png;base64,' + base64.b64encode(_normalize_webhook_avatar(stored_image)).decode('ascii')
@@ -4750,7 +4759,7 @@ async def api_update_echo(request: web.Request):
         raise web.HTTPBadRequest(text='Echo avatar must be a public HTTPS image link')
     else:
         try:
-            imported = await _download_webhook_avatar(avatar)
+            imported = await _download_webhook_avatar(avatar, png_only=True)
         except RuntimeError as exc:
             raise web.HTTPBadRequest(text=str(exc))
         if not imported:
@@ -5269,7 +5278,7 @@ async def api_update_general_settings(request: web.Request):
     return web.json_response({'ok': True, 'general': {'allowed_bot_roles': cfg['allowed_bot_roles']}})
 
 async def start_internal_api():
-    app = web.Application(client_max_size=1024 * 1024)
+    app = web.Application(client_max_size=2 * 1024 * 1024)
     app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
     app.router.add_get('/api/guilds/{guild_id}/config', api_guild_config)
     app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)

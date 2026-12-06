@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 import aiohttp
 import discord
+from discord import app_commands
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 import uvicorn
@@ -36,46 +37,81 @@ log = logging.getLogger("nexus")
 oauth_states: dict[str, float] = {}
 
 from . import server_management as management
+from . import echo
 
 client = management.bot
 tree = client.tree
+echo_module = echo.install(client, management)
 
 
-def directory_embed() -> discord.Embed:
-    """Build the concise NEXUS module directory sent by /help in DMs."""
+def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
+    """Build the central NEXUS directory for /nexus."""
+    enabled = management.gcfg(guild.id).get("enabled_modules", {}) if guild else {}
+    rows = [
+        ("Server Management", "Moderation, automation, welcome cards, tickets, logging, and server tools.", "server_management"),
+        ("Echo", "Conversational help and configurable answers.", "echo"),
+        ("Games", "Community games and interactive experiences.", "games"),
+        ("Archives", "Books, notes, pages, and saved knowledge.", "archives"),
+    ]
+    lines = []
+    for title, description, key in rows:
+        state = "Enabled" if enabled.get(key, False) else ("Available" if guild is None else "Not enabled")
+        lines.append(f"**{title}** · {state}\n{description}")
     embed = discord.Embed(
-        title="NEXUS | Modules",
-        description=(
-            "Explore the modules available in NEXUS:\n\n"
-            "• **Server Management**\n"
-            "• **Archives**\n"
-            "• **Echo**\n"
-            "• **Games**\n\n"
-            f"Visit [the NEXUS dashboard]({SITE_URL}/) to configure these modules."
-        ),
+        title="NEXUS | Your server ecosystem",
+        description="\n\n".join(lines) + f"\n\n🌐 [Open the NEXUS dashboard]({SITE_URL}/)",
         color=discord.Color.from_rgb(105, 125, 255),
     )
+    embed.set_footer(text="Use /help for a quick guide to an individual module.")
     return embed
 
 
-# The embedded management module may already have registered a /help command.
-# NEXUS owns the public directory command, so replace any existing registration
-# before adding the single canonical /help entry.
 _existing_help = tree.get_command("help")
 if _existing_help is not None:
     tree.remove_command("help")
+_existing_nexus = tree.get_command("nexus")
+if _existing_nexus is not None:
+    tree.remove_command("nexus")
 
-@tree.command(name="help", description="Get the NEXUS bot directory in your DMs.")
-async def help_command(interaction: discord.Interaction) -> None:
-    try:
-        await interaction.user.send(embed=directory_embed())
-    except (discord.Forbidden, discord.HTTPException):
-        await interaction.response.send_message(
-            "I couldn't DM you. Please allow direct messages from server members, then run `/help` again. "
-            f"Website: {SITE_URL}/", ephemeral=True
-        )
+
+@tree.command(name="nexus", description="Explore NEXUS and see the modules available in this server.")
+async def nexus_command(interaction: discord.Interaction) -> None:
+    await interaction.response.send_message(embed=directory_embed(interaction.guild), ephemeral=True)
+
+
+@tree.command(name="help", description="Get a quick guide to NEXUS modules.")
+@app_commands.describe(module="The module you want help with (leave blank for an overview).")
+async def help_command(interaction: discord.Interaction, module: str | None = None) -> None:
+    enabled = management.gcfg(interaction.guild.id).get("enabled_modules", {}) if interaction.guild else {}
+    guides = {
+        "server management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server utilities. Configure it on the NEXUS website; use its published slash commands for everyday actions."),
+        "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
+        "games": ("Games", "Community game systems and interactive experiences. Enable the Games module to make its features available."),
+        "archives": ("Archives", "A place for saved books, pages, notes, quotes, and knowledge. Enable the module to access its features."),
+    }
+    if module:
+        key = module.strip().casefold()
+        if key not in guides:
+            await interaction.response.send_message("I don't recognize that module. Run /nexus to see the module directory.", ephemeral=True)
+            return
+        title, description = guides[key]
+        enabled_key = key.replace(" ", "_")
+        status = "Enabled in this server" if enabled.get(enabled_key, False) else "Not enabled in this server"
+        embed = discord.Embed(title=f"{title} | Quick guide", description=description, color=discord.Color.blurple())
+        embed.add_field(name="Module status", value=status, inline=False)
+        embed.add_field(name="Configuration", value=f"[Open the NEXUS dashboard]({SITE_URL}/)", inline=False)
     else:
-        await interaction.response.send_message("I sent you the NEXUS module list in DMs.", ephemeral=True)
+        active = [guides[key][0] for key in guides if enabled.get(key.replace(" ", "_"), False)]
+        embed = discord.Embed(
+            title="NEXUS | Quick help",
+            description=("Enabled modules: " + ", ".join(active) if active else "No modules are enabled in this server yet.") +
+                        "\n\nUse `/help module:<name>` for a quick guide, or `/nexus` for the full directory.",
+            color=discord.Color.blurple(),
+        )
+        for key, (title, description) in guides.items():
+            if enabled.get(key.replace(" ", "_"), False):
+                embed.add_field(name=title, value=description, inline=False)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 # SERVER MANAGEMENT commands are registered only in guilds where the module is enabled.
@@ -91,9 +127,9 @@ for _command in list(tree.get_commands()):
 async def on_ready() -> None:
     try:
         synced = await tree.sync()
-        log.info("Synced %s global command(s) (NEXUS /help only).", len(synced))
+        log.info("Synced %s global command(s) (NEXUS /nexus and /help).", len(synced))
     except Exception:
-        log.exception("Could not sync the global NEXUS /help command.")
+        log.exception("Could not sync the global NEXUS directory and help commands.")
     try:
         await management.sync_all_guild_module_commands()
     except Exception:

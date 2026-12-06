@@ -9,7 +9,7 @@ from discord import app_commands
 MAX_MESSAGES = 500
 MAX_BYTES = 1_000_000
 LINK_RE = re.compile(r"(?:https?://)?(?:canary\.|ptb\.)?discord(?:app)?\.com/channels/(\d+)/(\d+)/(\d+)", re.I)
-ID_RE = re.compile(r"^\d{15,22}$")
+ID_RE = re.compile(r"^\d{15,25}$")
 
 def bucket(management: Any, guild_id: int) -> dict:
     cfg = management.gcfg(guild_id)
@@ -31,7 +31,7 @@ def parse_ref(value: str) -> tuple[int | None, int]:
     match = LINK_RE.search(raw)
     if match:
         return int(match.group(2)), int(match.group(3))
-    id_match = re.search(r"(?<!\\d)(\\d{15,25})(?!\\d)", raw)
+    id_match = re.search(r"(?<!\d)(\d{15,25})(?!\d)", raw)
     if id_match:
         return None, int(id_match.group(1))
     raise ValueError("I couldn't read that message reference. Paste the message's Copy Message Link URL or its numeric message ID.")

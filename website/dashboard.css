@@ -146,3 +146,12 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 .identity-panel .module-identity{grid-column:auto;border:1px solid var(--line);border-radius:9px;background:#101725;margin:0;padding:20px;grid-template-columns:minmax(190px,.8fr) minmax(280px,1.2fr)}
 .identity-panel .identity-fields{align-content:start}
 @media(max-width:760px){.identity-panel .module-identity{grid-template-columns:1fr}}
+
+.archive-list{display:grid;gap:10px}
+.archive-record{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 16px;padding:16px;border:1px solid var(--line);border-radius:8px;background:#101725;min-width:0}
+.archive-record strong,.archive-record blockquote{grid-column:1/-1;margin:0;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.archive-record small{color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.archive-record code{color:#aabaff;font-size:10px}
+.archive-record a{color:#aabaff;font-size:10px;text-decoration:none}
+.archive-record blockquote{border-left:2px solid var(--accent);padding-left:12px;color:#d8def0}
+@media(max-width:760px){.archive-record{grid-template-columns:1fr}}

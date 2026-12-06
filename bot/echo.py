@@ -151,7 +151,19 @@ class EchoModule:
         if now - self.last_response.get(key, 0) < cooldown:
             return
         starters = cfg.get("starters", DEFAULT_STARTERS)
-        selected = _intent(message.content or "", starters)
+        raw_content = message.content or ""
+        selected = _intent(raw_content, starters)
+        # A bare persona name is the shortest form of the built-in help request.
+        remainder = _normalise(raw_content)
+        normal_name = _normalise(str(name))
+        if normal_name:
+            remainder = re.sub(rf"(?<![\\w]){re.escape(normal_name)}(?![\\w])", " ", remainder)
+        if self.bot.user:
+            remainder = _normalise(re.sub(rf"<@!?{self.bot.user.id}>", " ", raw_content))
+            if normal_name:
+                remainder = re.sub(rf"(?<![\\w]){re.escape(normal_name)}(?![\\w])", " ", remainder)
+        if selected is None and not remainder.strip():
+            selected = next((item for item in starters if item.get("intent") == "help" and item.get("enabled", True)), None)
         if selected is None:
             await self.send(message, f"I'm here! Try asking me about **help**, **commands**, **rules**, **tickets**, **staff**, or **links**.")
             self.last_response[key] = now

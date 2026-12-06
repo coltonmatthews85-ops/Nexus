@@ -80,7 +80,7 @@ let selectedGuild="", currentConfig=null, me=null;
 async function api(url, options={}) {
   const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
   const data=await response.json().catch(()=>({}));
-  if(response.status===401){location.href="/auth/discord/login";throw new Error("Sign in required.");}
+  if(response.status===401){location.href="/auth/discord/login?next="+encodeURIComponent(location.pathname);throw new Error("Sign in required.");}
   if(!response.ok)throw new Error(data.detail||"Request failed.");
   return data;
 }
@@ -127,7 +127,8 @@ async function loadConfig(){
   $("server-avatar").textContent=(currentConfig.guild?.name||"A").slice(0,1).toUpperCase();
   $("overview-server-title").textContent=currentConfig.guild?.name||"Your server";
   $("archives-enabled").checked=!!currentConfig.modules?.archives;
-  $("module-status").textContent=$("archives-enabled").checked?"ARCHIVES is enabled. Its commands are available in this server.":"ARCHIVES is off. Enable it to publish its commands.";
+  const sync=currentConfig.module_sync||{};
+  $("module-status").textContent=sync.state==="pending"?"Settings saved. Discord is publishing Archives commands…":sync.state==="failed"?"Command publishing failed. Check the NEXUS logs.":$("archives-enabled").checked?"ARCHIVES is enabled. Its commands are available in this server.":"ARCHIVES is off. Enable it to publish its commands.";
   $("archive-display-name").value=identity.display_name||"Archives";
   $("archive-avatar-url").value=identity.avatar_url||"";
   $("archive-channel").innerHTML='<option value="">Choose a text channel…</option>';

@@ -390,19 +390,47 @@ _module_webhook_cache: dict[tuple[int, int], discord.Webhook] = {}
 _module_webhook_identity_cache: dict[tuple[int, int], tuple[str, str | None]] = {}
 
 def _normalize_webhook_avatar(data: bytes) -> bytes:
-    """Convert a downloaded image into a Discord-ready, uncropped PNG."""
+    """Normalize static images to PNG and preserve animation in GIF avatars."""
     try:
         with Image.open(io.BytesIO(data)) as source:
-            source.seek(0)
-            image = ImageOps.exif_transpose(source).convert('RGBA')
-            image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-            canvas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-            canvas.alpha_composite(image, ((1024 - image.width) // 2, (1024 - image.height) // 2))
             output = io.BytesIO()
-            canvas.save(output, format='PNG', optimize=True)
-            return output.getvalue()
+            animated_gif = source.format == 'GIF' and getattr(source, 'is_animated', False)
+            if animated_gif:
+                frame_count = min(getattr(source, 'n_frames', 1), 120)
+                frames = []
+                durations = []
+                for frame_index in range(frame_count):
+                    source.seek(frame_index)
+                    frame = source.convert('RGBA')
+                    frame.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+                    canvas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+                    canvas.alpha_composite(frame, ((1024 - frame.width) // 2, (1024 - frame.height) // 2))
+                    frames.append(canvas)
+                    durations.append(max(20, int(source.info.get('duration', 100) or 100)))
+                if not frames:
+                    raise ValueError('The GIF contains no frames.')
+                frames[0].save(
+                    output,
+                    format='GIF',
+                    save_all=True,
+                    append_images=frames[1:],
+                    duration=durations,
+                    loop=int(source.info.get('loop', 0) or 0),
+                    disposal=2,
+                    optimize=False,
+                )
+            else:
+                image = ImageOps.exif_transpose(source).convert('RGBA')
+                image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+                canvas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+                canvas.alpha_composite(image, ((1024 - image.width) // 2, (1024 - image.height) // 2))
+                canvas.save(output, format='PNG', optimize=True)
+            normalized = output.getvalue()
+            if not normalized or len(normalized) > 10 * 1024 * 1024:
+                raise ValueError('The normalized image exceeds Discord avatar size limits.')
+            return normalized
     except Exception as exc:
-        raise RuntimeError('NEXUS received the link, but its image format could not be decoded. Try a PNG, JPG, or GIF image link.') from exc
+        raise RuntimeError('NEXUS could not decode that image. Use a direct, publicly accessible PNG, JPG, or GIF image link; animated GIFs are supported.') from exc
 
 
 def _validate_public_image_url(url: str) -> str:

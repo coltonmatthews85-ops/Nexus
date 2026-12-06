@@ -242,7 +242,7 @@ class EchoModule:
                     avatar_bytes = None
                     avatar_ready = False
                     try:
-                        if isinstance(avatar, str) and avatar.startswith("data:image/png;base64,"):
+                        if isinstance(avatar, str) and avatar.startswith(("data:image/png;base64,", "data:image/gif;base64,")):
                             avatar_bytes = base64.b64decode(avatar.split(",", 1)[1], validate=True)
                             avatar_ready = True
                         elif isinstance(avatar, str) and avatar.startswith("https://"):

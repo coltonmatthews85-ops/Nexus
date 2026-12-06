@@ -130,7 +130,20 @@ def _cloud_load() -> dict | None:
 def default_guild_config() -> dict:
     return {
         # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
-        'enabled_modules': {'server_management': False},
+        'enabled_modules': {'server_management': False, 'echo': False},
+        'echo': {
+            'enabled': False,
+            'identity': {'display_name': 'Echo', 'avatar_url': None},
+            'starters': [
+                {'id': 'help', 'label': 'General help', 'phrases': ['help', 'can i get help', 'need help', 'what can you do'], 'intent': 'help', 'response': '', 'enabled': True},
+                {'id': 'commands', 'label': 'Command guide', 'phrases': ['commands', 'command list', 'slash commands', 'what commands'], 'intent': 'commands', 'response': '', 'enabled': True},
+                {'id': 'rules', 'label': 'Server rules', 'phrases': ['rules', 'server rules', 'guidelines'], 'intent': 'rules', 'response': '', 'enabled': True},
+                {'id': 'tickets', 'label': 'Ticket help', 'phrases': ['tickets', 'ticket', 'support ticket'], 'intent': 'tickets', 'response': '', 'enabled': True},
+                {'id': 'staff', 'label': 'Staff information', 'phrases': ['staff', 'moderators', 'admins', 'admin team'], 'intent': 'staff', 'response': '', 'enabled': True},
+                {'id': 'links', 'label': 'Useful links', 'phrases': ['links', 'website', 'invite link', 'social links'], 'intent': 'links', 'response': '', 'enabled': True},
+            ],
+            'listen_channel_ids': [], 'cooldown_seconds': 5,
+        },
         'server_management_identity': {'display_name': 'Server Management', 'avatar_url': None},
         'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
         'jailed_users': {}, 'staff_access_roles': {'jail': [], 'punish': []},
@@ -4328,6 +4341,7 @@ async def api_guild_config(request: web.Request):
         'guild': {'id': str(guild.id), 'name': guild.name},
         'bot_permissions': bot_permissions,
         'modules': copy.deepcopy(cfg.get('enabled_modules', {'server_management': False})),
+        'echo': copy.deepcopy(cfg.get('echo', {})),
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle'})),
         'automod': automod,
@@ -4531,6 +4545,88 @@ async def api_update_modules(request: web.Request):
         'ok': True, 'modules': copy.deepcopy(modules),
         'sync_pending': True, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
     })
+
+
+async def api_update_echo(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    if not isinstance(payload, dict):
+        raise web.HTTPBadRequest(text='Expected an Echo settings object')
+    current = copy.deepcopy(cfg.get('echo') or {})
+    identity = current.get('identity') if isinstance(current.get('identity'), dict) else {}
+    enabled = payload.get('enabled', current.get('enabled', False))
+    name = payload.get('display_name', identity.get('display_name', 'Echo'))
+    avatar = payload.get('avatar_url', identity.get('avatar_url'))
+    starters = payload.get('starters', current.get('starters', []))
+    channels = payload.get('listen_channel_ids', current.get('listen_channel_ids', []))
+    cooldown = payload.get('cooldown_seconds', current.get('cooldown_seconds', 5))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='Echo enabled must be true or false')
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Echo display name must be 1–80 characters')
+    if avatar in ('', None):
+        avatar = None
+    elif not isinstance(avatar, str) or len(avatar) > 2000 or not avatar.startswith('https://'):
+        raise web.HTTPBadRequest(text='Echo avatar must be a public HTTPS image link')
+    if not isinstance(starters, list) or len(starters) > 30:
+        raise web.HTTPBadRequest(text='Echo can have up to 30 starter triggers')
+    clean_starters = []
+    seen_ids = set()
+    for starter in starters:
+        if not isinstance(starter, dict):
+            raise web.HTTPBadRequest(text='Every Echo starter must be an object')
+        sid = str(starter.get('id', '')).strip()[:40]
+        label = str(starter.get('label', '')).strip()[:80]
+        phrases = starter.get('phrases', [])
+        intent = str(starter.get('intent', 'custom')).strip()[:40]
+        response = str(starter.get('response', '')).strip()
+        active = starter.get('enabled', True)
+        if not sid or sid in seen_ids or not label or not isinstance(phrases, list) or not phrases or len(phrases) > 12:
+            raise web.HTTPBadRequest(text='Each starter needs a unique ID, label, and 1–12 phrases')
+        if not isinstance(active, bool) or len(response) > 1800:
+            raise web.HTTPBadRequest(text='Starter response must be under 1800 characters')
+        clean_phrases = []
+        for phrase in phrases:
+            phrase = str(phrase).strip()
+            if not phrase or len(phrase) > 100:
+                raise web.HTTPBadRequest(text='Trigger phrases must be 1–100 characters')
+            clean_phrases.append(phrase)
+        seen_ids.add(sid)
+        clean_starters.append({'id': sid, 'label': label, 'phrases': clean_phrases, 'intent': intent, 'response': response, 'enabled': active})
+    if not isinstance(channels, list) or len(channels) > 100:
+        raise web.HTTPBadRequest(text='Choose no more than 100 listening channels')
+    clean_channels = []
+    for raw_id in channels:
+        try:
+            channel_id = int(raw_id)
+        except (TypeError, ValueError):
+            raise web.HTTPBadRequest(text='Invalid listening channel')
+        channel = guild.get_channel(channel_id)
+        if not isinstance(channel, discord.TextChannel):
+            raise web.HTTPBadRequest(text='Every listening channel must be a text channel in this server')
+        clean_channels.append(str(channel_id))
+    try:
+        cooldown = max(1, min(60, int(cooldown)))
+    except (TypeError, ValueError):
+        raise web.HTTPBadRequest(text='Cooldown must be between 1 and 60 seconds')
+    cfg['echo'] = {
+        'enabled': enabled,
+        'identity': {'display_name': name.strip(), 'avatar_url': avatar},
+        'starters': clean_starters,
+        'listen_channel_ids': list(dict.fromkeys(clean_channels)),
+        'cooldown_seconds': cooldown,
+    }
+    cfg.setdefault('enabled_modules', {})['echo'] = enabled
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=f'Could not persist Echo settings: {type(exc).__name__}')
+    return web.json_response({'ok': True, 'echo': copy.deepcopy(cfg['echo'])})
 
 
 async def api_update_identity(request: web.Request):
@@ -4994,6 +5090,7 @@ async def start_internal_api():
     app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)
     app.router.add_post('/api/guilds/{guild_id}/resources', api_create_guild_resource)
     app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
+    app.router.add_put('/api/guilds/{guild_id}/echo', api_update_echo)
     app.router.add_put('/api/guilds/{guild_id}/identity', api_update_identity)
     app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
     app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)

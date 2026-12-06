@@ -168,8 +168,7 @@ class ArchivesModule:
             await persist(self.management)
             embed = discord.Embed(
                 title=f"Conversation archived: {record['title']}",
-                description=f"Saved **{len(messages)} messages** from {channel.mention}.
-[First message]({first.jump_url}) · [Last message]({last.jump_url})",
+                description=f"Saved **{len(messages)} messages** from {channel.mention}.\\n[First message]({first.jump_url}) · [Last message]({last.jump_url})",
                 color=discord.Color.from_rgb(120, 145, 255),
             )
             identity = cfg["archives"].get("identity", {})
@@ -247,10 +246,7 @@ class ArchivesModule:
         record = next((r for key in ("conversations", "quotes") for r in library[key] if r.get("id") == archive_id), None)
         if not record:
             await interaction.response.send_message("I couldn't find that archive ID.", ephemeral=True); return
-        content = archive_text(record) if record.get("type") == "conversation" else f"> {record.get('text','')}
-
-— {record.get('author','Unknown')}
-{record.get('source_url','')}"
+        content = archive_text(record) if record.get("type") == "conversation" else f"> {record.get('text','')}\\n\\n— {record.get('author','Unknown')}\\n{record.get('source_url','')}"
         await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.txt"), ephemeral=True)
 
     async def delete_saved(self, interaction, archive_id):

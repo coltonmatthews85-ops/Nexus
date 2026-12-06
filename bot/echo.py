@@ -239,13 +239,26 @@ class EchoModule:
                 identity_key = (name, avatar)
                 cache_key = (message.guild.id, parent.id)
                 if self.webhook_identity_cache.get(cache_key) != identity_key:
-                    if isinstance(avatar, str) and avatar.startswith("data:image/png;base64,"):
-                        avatar_bytes = base64.b64decode(avatar.split(",", 1)[1], validate=True)
-                    elif isinstance(avatar, str) and avatar.startswith("https://"):
-                        avatar_bytes = await self.management._download_webhook_avatar(avatar)
+                    avatar_bytes = None
+                    avatar_ready = False
+                    try:
+                        if isinstance(avatar, str) and avatar.startswith("data:image/png;base64,"):
+                            avatar_bytes = base64.b64decode(avatar.split(",", 1)[1], validate=True)
+                            avatar_ready = True
+                        elif isinstance(avatar, str) and avatar.startswith("https://"):
+                            avatar_bytes = await self.management._download_webhook_avatar(avatar)
+                            avatar_ready = avatar_bytes is not None
+                    except (RuntimeError, ValueError) as exc:
+                        # A broken/partial external avatar must never prevent Echo
+                        # from delivering an otherwise valid response.
+                        logging.getLogger("nexus.echo").warning(
+                            "Echo avatar could not be imported; sending without changing the webhook avatar (guild=%s channel=%s): %s",
+                            message.guild.id, parent.id, exc,
+                        )
+                    if avatar_ready:
+                        hook = await hook.edit(name="NEXUS Echo", avatar=avatar_bytes, reason="Update NEXUS Echo profile picture")
                     else:
-                        avatar_bytes = None
-                    hook = await hook.edit(name="NEXUS Echo", avatar=avatar_bytes, reason="Update NEXUS Echo profile picture")
+                        hook = await hook.edit(name="NEXUS Echo", reason="Update NEXUS Echo profile name")
                     self.webhook_identity_cache[cache_key] = identity_key
                 kwargs = {"username": name, "wait": True, "allowed_mentions": allowed_mentions}
                 if isinstance(channel, discord.Thread):

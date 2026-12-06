@@ -130,7 +130,7 @@ def _cloud_load() -> dict | None:
 def default_guild_config() -> dict:
     return {
         # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
-        'enabled_modules': {'server_management': False, 'echo': False},
+        'enabled_modules': {'server_management': False, 'echo': False, 'archives': False},
         'echo': {
             'enabled': False,
             'identity': {'display_name': 'Echo', 'avatar_url': None},
@@ -145,6 +145,8 @@ def default_guild_config() -> dict:
             'listen_channel_ids': [], 'cooldown_seconds': 5,
         },
         'server_management_identity': {'display_name': 'Server Management', 'avatar_url': None},
+        'archives': {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0},
+        'archive_library': {'conversations': [], 'quotes': []},
         'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
         'jailed_users': {}, 'staff_access_roles': {'jail': [], 'punish': []},
         'allowed_bot_roles': [], 'command_locks': {}, 'channel_locks': {},
@@ -4257,28 +4259,38 @@ async def _server_management_command_check(interaction: discord.Interaction) -> 
     return True
 
 
-async def sync_guild_module_commands(guild: discord.Guild) -> int:
-    # Clear old guild commands first. This also removes stale registrations on disable.
-    started = time.monotonic()
-    enabled = bool(gcfg(guild.id).get('enabled_modules', {}).get('server_management', False))
-    bot.tree.clear_commands(guild=guild)
-    if enabled:
-        for template in _module_command_templates:
-            command = copy.deepcopy(template)
-            # Groups do not expose add_check(). Apply the guard recursively
-            # to every leaf command so grouped slash commands are protected too.
-            def add_module_check(target):
-                if isinstance(target, app_commands.Group):
-                    for child in target.commands:
-                        add_module_check(child)
-                else:
-                    target.add_check(_server_management_command_check)
+async def _archives_command_check(interaction: discord.Interaction) -> bool:
+    if interaction.guild_id is None:
+        return False
+    enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('archives', False)
+    if not enabled:
+        raise app_commands.CheckFailure('ARCHIVES is disabled for this server. Enable it from the NEXUS website.')
+    return True
 
-            add_module_check(command)
-            bot.tree.add_command(command, guild=guild)
+
+async def sync_guild_module_commands(guild: discord.Guild) -> int:
+    # Publish each module's commands only when that module is enabled.
+    started = time.monotonic()
+    modules = gcfg(guild.id).get('enabled_modules', {})
+    bot.tree.clear_commands(guild=guild)
+    for template in _module_command_templates:
+        command_name = str(getattr(template, 'name', '')).casefold()
+        module_key = 'archives' if command_name in {'archive', 'quote', 'quote message'} else 'server_management'
+        if not modules.get(module_key, False):
+            continue
+        command = copy.deepcopy(template)
+        check = _archives_command_check if module_key == 'archives' else _server_management_command_check
+        def add_module_check(target):
+            if isinstance(target, app_commands.Group):
+                for child in target.commands:
+                    add_module_check(child)
+            else:
+                target.add_check(check)
+        add_module_check(command)
+        bot.tree.add_command(command, guild=guild)
     local_count = len(bot.tree.get_commands(guild=guild))
     print(
-        f'NEXUS guild command sync starting: guild={guild.id} enabled={enabled} '
+        f'NEXUS guild command sync starting: guild={guild.id} modules={modules} '
         f'templates={len(_module_command_templates)} local_commands={local_count}',
         flush=True,
     )
@@ -4286,7 +4298,7 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
     elapsed = round(time.monotonic() - started, 2)
     names = [command.name for command in synced]
     print(
-        f'NEXUS guild command sync complete: guild={guild.id} enabled={enabled} '
+        f'NEXUS guild command sync complete: guild={guild.id} modules={modules} '
         f'published={len(synced)} elapsed_seconds={elapsed} commands={",".join(names)}',
         flush=True,
     )
@@ -4343,6 +4355,14 @@ async def api_guild_config(request: web.Request):
         'modules': copy.deepcopy(cfg.get('enabled_modules', {'server_management': False})),
         'echo': copy.deepcopy(cfg.get('echo', {})),
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
+        'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
+        'archive_library': {
+            'conversations': [
+                {k: copy.deepcopy(v) for k, v in record.items() if k != 'messages'} | {'message_count': len(record.get('messages', []))}
+                for record in cfg.get('archive_library', {}).get('conversations', [])[-40:]
+            ],
+            'quotes': copy.deepcopy(cfg.get('archive_library', {}).get('quotes', [])[-150:]),
+        },
         'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle'})),
         'automod': automod,
         'tickets': {
@@ -4545,6 +4565,70 @@ async def api_update_modules(request: web.Request):
         'ok': True, 'modules': copy.deepcopy(modules),
         'sync_pending': True, 'module_sync': copy.deepcopy(_module_sync_status[guild.id])
     })
+
+
+async def _finish_archives_toggle(guild: discord.Guild, enabled: bool, previous: bool) -> None:
+    try:
+        count = await sync_guild_module_commands(guild)
+        _module_sync_status[guild.id] = {'state': 'complete', 'enabled': enabled, 'commands_synced': count, 'error': None}
+    except Exception as exc:
+        print(f'ARCHIVES command sync failed: guild={guild.id} error={type(exc).__name__}: {exc}', flush=True)
+        gcfg(guild.id).setdefault('enabled_modules', {})['archives'] = previous
+        save_config(config)
+        _module_sync_status[guild.id] = {'state': 'failed', 'enabled': previous, 'commands_synced': None, 'error': f'{type(exc).__name__}: {exc}'}
+        try:
+            await sync_guild_module_commands(guild)
+        except Exception as restore_exc:
+            print(f'ARCHIVES command restore failed: guild={guild.id} error={type(restore_exc).__name__}: {restore_exc}', flush=True)
+
+
+async def api_update_archives(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    allowed = {'enabled', 'archive_channel_id', 'display_name', 'avatar_url', 'retention_days'}
+    if not isinstance(payload, dict) or set(payload) - allowed:
+        raise web.HTTPBadRequest(text='Invalid Archives settings')
+    current = cfg.setdefault('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})
+    enabled = payload.get('enabled', bool(cfg.get('enabled_modules', {}).get('archives', False)))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='enabled must be true or false')
+    channel_id = payload.get('archive_channel_id', current.get('archive_channel_id'))
+    if channel_id in ('', None):
+        channel_id = None
+    elif not str(channel_id).isdigit() or not isinstance(guild.get_channel(int(channel_id)), discord.TextChannel):
+        raise web.HTTPBadRequest(text='Choose a text channel from this server for the archive destination')
+    identity = copy.deepcopy(current.get('identity') or {})
+    name = payload.get('display_name', identity.get('display_name', 'Archives'))
+    avatar = payload.get('avatar_url', identity.get('avatar_url'))
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Archives display name must be 1–80 characters')
+    if avatar in ('', None):
+        avatar = None
+    elif not isinstance(avatar, str) or len(avatar) > 2000 or urllib.parse.urlparse(avatar).scheme != 'https' or not urllib.parse.urlparse(avatar).netloc:
+        raise web.HTTPBadRequest(text='Avatar must be a public HTTPS image URL')
+    retention = payload.get('retention_days', current.get('retention_days', 0))
+    if not isinstance(retention, int) or retention not in (0, 30, 90, 180, 365):
+        raise web.HTTPBadRequest(text='Retention must be Never or 30, 90, 180, or 365 days')
+    modules = cfg.setdefault('enabled_modules', {})
+    previous = bool(modules.get('archives', False))
+    if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
+        raise web.HTTPConflict(text='A module command update is already in progress.')
+    cfg['archives'] = {'identity': {'display_name': name.strip(), 'avatar_url': avatar}, 'archive_channel_id': str(channel_id) if channel_id else None, 'retention_days': retention}
+    modules['archives'] = enabled
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            modules['archives'] = previous
+            raise web.HTTPBadGateway(text=f'Could not persist Archives settings: {type(exc).__name__}')
+    _module_sync_status[guild.id] = {'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None}
+    task = asyncio.create_task(_finish_archives_toggle(guild, enabled, previous))
+    _module_sync_tasks[guild.id] = task
+    return web.json_response({'ok': True, 'archives': copy.deepcopy(cfg['archives']), 'modules': copy.deepcopy(modules), 'module_sync': copy.deepcopy(_module_sync_status[guild.id])})
 
 
 async def api_update_echo(request: web.Request):
@@ -5107,6 +5191,7 @@ async def start_internal_api():
     app.router.add_post('/api/guilds/{guild_id}/resources', api_create_guild_resource)
     app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
     app.router.add_put('/api/guilds/{guild_id}/echo', api_update_echo)
+    app.router.add_put('/api/guilds/{guild_id}/archives', api_update_archives)
     app.router.add_put('/api/guilds/{guild_id}/identity', api_update_identity)
     app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
     app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)

@@ -46,7 +46,7 @@ def archive_text(record: dict) -> str:
         for item in msg.get("attachments", []):
             lines.append(f"Attachment: {item.get('filename', 'file')} — {item.get('url', '')}")
         lines.append("")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def snapshot(message: discord.Message) -> dict:
     return {
@@ -168,7 +168,7 @@ class ArchivesModule:
             await persist(self.management)
             embed = discord.Embed(
                 title=f"Conversation archived: {record['title']}",
-                description=f"Saved **{len(messages)} messages** from {channel.mention}.\\n[First message]({first.jump_url}) · [Last message]({last.jump_url})",
+                description=f"Saved **{len(messages)} messages** from {channel.mention}.\n[First message]({first.jump_url}) · [Last message]({last.jump_url})",
                 color=discord.Color.from_rgb(120, 145, 255),
             )
             identity = cfg["archives"].get("identity", {})
@@ -236,7 +236,7 @@ class ArchivesModule:
         library = bucket(self.management, interaction.guild.id)["archive_library"]
         rows = [f"Conversation · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
         rows += [f"Quote · {r['id']} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
-        embed = discord.Embed(title="NEXUS Archives", description="\\n".join(rows) if rows else "Nothing has been archived yet.", color=discord.Color.blurple())
+        embed = discord.Embed(title="NEXUS Archives", description="\n".join(rows) if rows else "Nothing has been archived yet.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     async def view_saved(self, interaction, archive_id):
@@ -246,7 +246,7 @@ class ArchivesModule:
         record = next((r for key in ("conversations", "quotes") for r in library[key] if r.get("id") == archive_id), None)
         if not record:
             await interaction.response.send_message("I couldn't find that archive ID.", ephemeral=True); return
-        content = archive_text(record) if record.get("type") == "conversation" else f"> {record.get('text','')}\\n\\n— {record.get('author','Unknown')}\\n{record.get('source_url','')}"
+        content = archive_text(record) if record.get("type") == "conversation" else f"> {record.get('text','')}\n\n— {record.get('author','Unknown')}\n{record.get('source_url','')}"
         await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.txt"), ephemeral=True)
 
     async def delete_saved(self, interaction, archive_id):

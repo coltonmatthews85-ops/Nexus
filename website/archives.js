@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let selectedGuild="", currentConfig=null, me=null, selectedAvatarData=null;
+let selectedGuild="", currentConfig=null, me=null, selectedAvatarData=null, conversationQuery="", quoteQuery="", quoteAuthorQuery="";
 async function api(url, options={}) {
   const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
   const data=await response.json().catch(()=>({}));
@@ -40,7 +40,8 @@ function renderLibrary(data){
   $("conversation-count").textContent=conversations.length+" saved books";
   $("quote-count").textContent=quotes.length+" saved quotes";
   $("conversation-list").replaceChildren();$("quote-list").replaceChildren();
-  for(const item of conversations.slice().reverse()){
+  const visibleConversations=conversations.slice().reverse().filter(item=>{const hay=[item.title,item.channel_name,...(item.messages||[]).map(m=>m.content)].join(" ").toLocaleLowerCase();return hay.includes(conversationQuery);});
+  for(const item of visibleConversations){
     const card=document.createElement("article");card.className="book-card";
     if(item.cover_image){
       const cover=document.createElement("img");cover.className="book-cover";cover.src=item.cover_image;cover.alt=(item.title||"Conversation")+" book cover";card.append(cover);
@@ -49,7 +50,7 @@ function renderLibrary(data){
     }
     const info=document.createElement("div");info.className="book-info";
     const title=document.createElement("strong");title.textContent=item.title||"Untitled book";
-    const meta=document.createElement("small");meta.textContent="#"+(item.channel_name||"unknown")+" · "+(item.message_count||0)+" messages";
+    const meta=document.createElement("small");meta.textContent="#"+(item.channel_name||"unknown")+" · "+((item.messages||[]).length)+" messages · "+new Date(item.created_at||Date.now()).toLocaleDateString();
     const id=document.createElement("code");id.textContent=item.id||"";
     const upload=document.createElement("input");upload.type="file";upload.accept="image/*";upload.setAttribute("aria-label","Upload cover for "+(item.title||"conversation"));upload.title="Upload book cover";
     const actions=document.createElement("div");actions.className="book-actions";
@@ -69,16 +70,18 @@ function renderLibrary(data){
     });
     card.append(info);$("conversation-list").append(card);
   }
-  for(const item of quotes.slice().reverse()){
+  const visibleQuotes=quotes.slice().reverse().filter(item=>{const q=[item.title,item.text,item.author].join(" ").toLocaleLowerCase();return q.includes(quoteQuery)&&String(item.author||"").toLocaleLowerCase().includes(quoteAuthorQuery);});
+  for(const item of visibleQuotes){
     const card=document.createElement("article");card.className="archive-record";
+    const title=document.createElement("strong");title.className="quote-title";title.textContent=item.title||"Untitled quote";
     const quote=document.createElement("blockquote");quote.textContent=item.text||"";
-    const meta=document.createElement("small");meta.textContent="— "+(item.author||"Unknown")+" · "+(item.created_at||"");
+    const meta=document.createElement("small");meta.textContent="From "+(item.author||"Unknown")+" · "+(item.created_at?new Date(item.created_at).toLocaleDateString():"");
     const id=document.createElement("code");id.textContent=item.id||"";
-    card.append(quote,meta,id);if(item.source_url?.startsWith("https://")){const link=document.createElement("a");link.href=item.source_url;link.target="_blank";link.rel="noopener";link.textContent="Source";card.append(link);}
+    card.append(title,quote,meta,id);if(item.source_url?.startsWith("https://")){const link=document.createElement("a");link.href=item.source_url;link.target="_blank";link.rel="noopener";link.textContent="Source";card.append(link);}
     $("quote-list").append(card);
   }
-  if(!conversations.length)$("conversation-list").innerHTML='<p class="hint">No books saved yet. Use /archive conversation in Discord.</p>';
-  if(!quotes.length)$("quote-list").innerHTML='<p class="hint">No quotes saved yet. Use /quote or the Quote message context menu.</p>';
+  if(!visibleConversations.length)$("conversation-list").innerHTML=conversationQuery?'<p class="hint">No books match that search.</p>':'<p class="hint">No books saved yet. Use /archive conversation in Discord.</p>';
+  if(!visibleQuotes.length)$("quote-list").innerHTML=(quoteQuery||quoteAuthorQuery)?'<p class="hint">No quotes match those filters.</p>':'<p class="hint">No quotes saved yet. Use /quote or the Quote message context menu.</p>';
 }
 async function saveCover(archiveId,cover,control){
   if(control)control.disabled=true;
@@ -137,6 +140,9 @@ $("save-identity").addEventListener("click",async()=>{
 });
 $("save-settings").addEventListener("click",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null}, "settings-status"));
 $("archives-enabled").addEventListener("change",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null},"module-status"));
+$("conversation-search").addEventListener("input",e=>{conversationQuery=e.target.value.trim().toLocaleLowerCase();if(currentConfig)renderLibrary(currentConfig);});
+$("quote-search").addEventListener("input",e=>{quoteQuery=e.target.value.trim().toLocaleLowerCase();if(currentConfig)renderLibrary(currentConfig);});
+$("quote-author-search").addEventListener("input",e=>{quoteAuthorQuery=e.target.value.trim().toLocaleLowerCase();if(currentConfig)renderLibrary(currentConfig);});
 $("refresh-library").addEventListener("click",async()=>{try{await loadConfig();toast("Book catalog refreshed.");}catch(e){toast(e.message);}});
 $("logout").addEventListener("click",async()=>{await api("/auth/discord/logout",{method:"POST"});location.href="/";});
 (async()=>{

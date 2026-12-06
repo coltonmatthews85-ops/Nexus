@@ -110,7 +110,7 @@ class ArchivesModule:
 
         @bot.tree.command(name="quote", description="Save a message as a titled quote in Archives.")
         @app_commands.describe(title="Name this quote", message_id="Message ID or link", channel="Channel containing the message")
-        async def quote(interaction: discord.Interaction, title: str, message_id: str, channel: discord.TextChannel | None = None):
+        async def quote(interaction: discord.Interaction, title: str, message_id: str | None = None, channel: discord.TextChannel | None = None):
             await self.quote_from_command(interaction, title, message_id, channel)
 
         # Keep the command object directly; tree lookups can return None when
@@ -236,6 +236,21 @@ class ArchivesModule:
         source_channel = channel or interaction.channel
         if not isinstance(source_channel, (discord.TextChannel, discord.Thread)):
             await interaction.response.send_message("Choose the channel containing the message.", ephemeral=True)
+            return
+        replied_message = getattr(interaction, "message", None)
+        if replied_message is None:
+            reference = getattr(interaction, "message_reference", None)
+            reference_id = getattr(reference, "message_id", None)
+            if reference_id:
+                try:
+                    replied_message = await source_channel.fetch_message(int(reference_id))
+                except (discord.NotFound, discord.Forbidden):
+                    replied_message = None
+        if replied_message is not None and not message_id:
+            await self.save_quote(interaction, replied_message.content, source_message=replied_message, title=title)
+            return
+        if not message_id:
+            await interaction.response.send_message("Reply to the message and use **Quote message** from its Apps menu, or paste its message ID into this command.", ephemeral=True)
             return
         match = re.search(r"(?:/channels/\d+/\d+/)?(\d{15,25})", str(message_id))
         if not match:

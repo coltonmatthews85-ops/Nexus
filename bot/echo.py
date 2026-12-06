@@ -65,6 +65,66 @@ def _intent(content: str, starters: list[dict]) -> dict | None:
     priority = {'commands': 6, 'rules': 5, 'tickets': 5, 'staff': 4, 'links': 4, 'help': 1}
     return max(matches, key=lambda item: (priority.get(str(item[1].get('intent', 'custom')), 2), item[0]))[1]
 
+def _channel_words(value: str) -> set[str]:
+    words = set(_normalise(value).replace("-", " ").replace("_", " ").split())
+    ignored = {"a", "an", "the", "is", "are", "where", "which", "what", "channel", "channels", "server", "please", "can", "could", "i", "me", "do", "does", "to", "for", "in", "on", "at", "find", "look", "looking", "get", "go", "open", "submit", "post", "send", "access"}
+    result = set()
+    for word in words - ignored:
+        result.add(word[:-1] if len(word) > 4 and word.endswith("s") else word)
+    return result
+
+
+def _channel_lookup_query(content: str) -> str | None:
+    text = _normalise(content)
+    patterns = (
+        r"\bwhere\s+(?:is|are|can\s+i\s+find|do\s+i\s+find)\s+(?:the\s+)?(.+)",
+        r"\bwhich\s+channel(?:\s+is)?\s+(?:for\s+)?(.+)",
+        r"\bwhat\s+channel\s+(?:has|is|for)\s+(.+)",
+        r"\b(?:find|locate)\s+(?:the\s+)?(.+?)\s+channel\b",
+        r"\bchannel\s+(?:for|to)\s+(.+)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text)
+        if match:
+            query = match.group(1).strip(" ?.!-")
+            if query:
+                return query
+    return None
+
+
+def _find_channel_matches(guild: discord.Guild, query: str) -> list[discord.abc.GuildChannel]:
+    wanted = _channel_words(query)
+    if not wanted:
+        return []
+    scored: list[tuple[int, float, discord.abc.GuildChannel]] = []
+    channel_types = (discord.TextChannel, discord.VoiceChannel, discord.StageChannel, discord.ForumChannel)
+    for channel in guild.channels:
+        if not isinstance(channel, channel_types):
+            continue
+        available = _channel_words(channel.name)
+        overlap = wanted & available
+        if not overlap:
+            continue
+        score = (len(overlap), len(overlap) / max(len(wanted), len(available)))
+        scored.append((score[0], score[1], channel))
+    if not scored:
+        return []
+    best = max((count, ratio) for count, ratio, _ in scored)
+    return [channel for count, ratio, channel in scored if (count, ratio) == best][:4]
+
+
+def _link_channel_references(guild: discord.Guild, content: str) -> str:
+    by_slug = {
+        re.sub(r"[^a-z0-9_-]", "", channel.name.casefold()): channel
+        for channel in guild.channels
+        if isinstance(channel, (discord.TextChannel, discord.VoiceChannel, discord.StageChannel, discord.ForumChannel))
+    }
+    def replace(match: re.Match) -> str:
+        channel = by_slug.get(match.group(1).casefold())
+        return channel.mention if channel else match.group(0)
+    return re.sub(r"(?<![\w])#([a-zA-Z0-9_-]{1,100})\b", replace, content)
+
+
 def _module_guide(guild: discord.Guild, intent: str, cfg: dict, bot: discord.Client) -> discord.Embed | str | None:
     modules = cfg.get("enabled_modules", {})
     enabled = [name for name, active in modules.items() if active]
@@ -114,6 +174,8 @@ class EchoModule:
 
     async def send(self, message: discord.Message, content: str | None = None, embed: discord.Embed | None = None):
         cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
+        if content:
+            content = _link_channel_references(message.guild, content)
         identity = cfg.get("identity", {})
         name = str(identity.get("display_name") or "Echo").strip()[:80] or "Echo"
         avatar = identity.get("avatar_url")
@@ -222,6 +284,24 @@ class EchoModule:
                 await self.send(message, "Discord couldn't complete that role change. Please try again.")
             self.last_response[key] = now
             return
+        lookup_text = _normalise(raw_content)
+        normal_name_for_lookup = _normalise(str(name))
+        if normal_name_for_lookup:
+            lookup_text = re.sub(rf"(?<![\w]){re.escape(normal_name_for_lookup)}(?![\w])", " ", lookup_text)
+        if self.bot.user:
+            lookup_text = re.sub(rf"<@!?{self.bot.user.id}>", " ", lookup_text)
+        lookup_query = _channel_lookup_query(lookup_text)
+        if lookup_query:
+            matches = _find_channel_matches(message.guild, lookup_query)
+            if len(matches) == 1:
+                await self.send(message, f"You can find that here: {matches[0].mention}")
+                self.last_response[key] = now
+                return
+            if len(matches) > 1:
+                options = "\n".join(f"• {channel.mention}" for channel in matches)
+                await self.send(message, f"I found a few channels that might fit:\n{options}")
+                self.last_response[key] = now
+                return
         selected = _intent(raw_content, starters)
         # A bare persona name is the shortest form of the built-in help request.
         remainder = _normalise(raw_content)

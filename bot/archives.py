@@ -257,7 +257,7 @@ class ArchivesModule:
         if not interaction.guild:
             await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
         library = bucket(self.management, interaction.guild.id)["archive_library"]
-        rows = [f"Conversation · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
+        rows = [f"Book · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
         rows += [f"Quote · {r['id']} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
         embed = discord.Embed(title="Archives | Book Catalog", description="\n".join(rows) if rows else "The shelves are empty. Save a conversation to add your first book.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)

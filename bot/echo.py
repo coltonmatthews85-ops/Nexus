@@ -167,7 +167,7 @@ class EchoModule:
         # Role actions are natural-language requests addressed to Echo. The two
         # Discord mentions identify the member and role; their order does not matter.
         action_words = re.findall(r"(?<![\w])(give|add|remove|take|strip)(?![\w])", _normalise(raw_content))
-        if action_words:
+        if action_words and (message.mentions or message.role_mentions):
             action = "give" if action_words[-1] in {"give", "add"} else "remove"
             members = list({member.id: member for member in message.mentions}.values())
             roles = list({role.id: role for role in message.role_mentions}.values())

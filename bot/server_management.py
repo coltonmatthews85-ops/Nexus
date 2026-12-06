@@ -487,7 +487,7 @@ def _normalize_webhook_avatar(data: bytes) -> bytes:
                         method=Image.Resampling.LANCZOS,
                         centering=(0.5, 0.5),
                     )
-                    image.save(output, format='PNG', optimize=True)
+                    image.save(output, format='PNG', optimize=False, compress_level=3)
                 normalized = output.getvalue()
                 if not normalized or len(normalized) > 10 * 1024 * 1024:
                     raise ValueError('The normalized image exceeds Discord avatar size limits.')

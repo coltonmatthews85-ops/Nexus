@@ -1,6 +1,6 @@
 """ARCHIVES — explicit conversation and quote preservation for NEXUS."""
 from __future__ import annotations
-import copy, io, re, secrets, asyncio
+import io, re, secrets, asyncio
 from datetime import datetime, timezone
 from typing import Any
 import discord

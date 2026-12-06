@@ -130,13 +130,13 @@ $("archive-avatar-file").addEventListener("change",async()=>{
 $("save-identity").addEventListener("click",async()=>{
   const button=$("save-identity");button.disabled=true;$("identity-status").textContent="Saving…";
   try{
-    await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values:{enabled:$("archives-enabled").checked,display_name:$("archive-display-name").value.trim(),avatar_url:selectedAvatarData||$("archive-avatar-url").value.trim()||null}})});
+    await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values:{enabled:$("archives-enabled").checked,display_name:$("archive-display-name").value.trim(),avatar_url:selectedAvatarData||$("archive-avatar-url").value.trim()||currentConfig?.archives?.identity?.avatar_url||null}})});
     selectedAvatarData=null;await loadConfig();$("identity-status").textContent="Archives identity saved.";toast("Archives identity saved.");
   }catch(error){$("identity-status").textContent=error.message;toast(error.message);}
   finally{button.disabled=false;}
 });
 $("save-settings").addEventListener("click",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null}, "settings-status"));
-$("archives-enabled").addEventListener("change",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null,display_name:$("archive-display-name").value.trim(),avatar_url:$("archive-avatar-url").value.trim()||null},"module-status"));
+$("archives-enabled").addEventListener("change",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null},"module-status"));
 $("refresh-library").addEventListener("click",async()=>{try{await loadConfig();toast("Book catalog refreshed.");}catch(e){toast(e.message);}});
 $("logout").addEventListener("click",async()=>{await api("/auth/discord/logout",{method:"POST"});location.href="/";});
 (async()=>{

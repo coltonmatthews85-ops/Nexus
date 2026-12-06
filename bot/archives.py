@@ -169,7 +169,7 @@ class ArchivesModule:
                 description=f"Saved **{len(messages)} messages** from {channel.mention}.\n[First message]({first.jump_url}) · [Last message]({last.jump_url})",
                 color=discord.Color.from_rgb(120, 145, 255),
             )
-            embed.set_author(name=cfg["archives"].get("identity", {}).get("display_name") or "Archives")
+            identity = cfg["archives"].get("identity", {})\n            avatar = identity.get("avatar_url")\n            embed.set_author(name=identity.get("display_name") or "Archives", icon_url=avatar if isinstance(avatar, str) and avatar.startswith("https://") else discord.utils.MISSING)
             embed.set_footer(text=f"NEXUS Archives · {record['id']}")
             posted = await archive_channel.send(embed=embed, file=discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.txt"), allowed_mentions=discord.AllowedMentions.none())
             record["archive_post_url"] = posted.jump_url
@@ -216,7 +216,7 @@ class ArchivesModule:
         embed.add_field(name="Attributed to", value=author_name[:256], inline=True)
         if source_url.startswith("https://"):
             embed.add_field(name="Source", value=f"[Open source]({source_url})", inline=True)
-        embed.set_author(name=cfg["archives"].get("identity", {}).get("display_name") or "Archives")
+        identity = cfg["archives"].get("identity", {})\n        avatar = identity.get("avatar_url")\n        embed.set_author(name=identity.get("display_name") or "Archives", icon_url=avatar if isinstance(avatar, str) and avatar.startswith("https://") else discord.utils.MISSING)
         embed.set_footer(text=f"NEXUS Archives · Quote {record['id']}")
         await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         await interaction.response.send_message(f"Quote saved as {record['id']}.", ephemeral=True)

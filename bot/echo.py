@@ -1,5 +1,4 @@
 """ECHO — conversational, name-first server help for NEXUS.
-import base64
 
 Echo deliberately uses a deterministic intent matcher: it only answers when a
 member addresses the configured persona name, then matches the request against
@@ -7,6 +6,7 @@ configured starter intents or owner-created trigger phrases.
 """
 from __future__ import annotations
 
+import base64
 import copy
 import re
 import time

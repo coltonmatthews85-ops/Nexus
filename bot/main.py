@@ -60,8 +60,11 @@ def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
     rows = [
         ("Server Management", "Moderation, automation, welcome cards, tickets, logging, and server tools.", "server_management"),
         ("Echo", "Conversational help and configurable answers.", "echo"),
-        ("Games", "Community games and interactive experiences.", "games"),
         ("Archives", "Books, notes, pages, and saved knowledge.", "archives"),
+        ("Music", "Music playback, queues, playlists, and voice controls.", "music"),
+        ("Memes, Stickers & Emojis", "Memes, custom stickers, emoji collections, and server media.", "memes_media"),
+        ("Levels & Social", "XP, ranks, profiles, badges, achievements, and leaderboards.", "levels_social"),
+        ("Games", "The original Mahoraga raid system, brought into NEXUS.", "games"),
     ]
     lines = []
     for title, description, key in rows:
@@ -98,6 +101,10 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
         "games": ("Games", "Community game systems and interactive experiences. Enable the Games module to make its features available."),
         "archives": ("Archives", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
+        "music": ("Music", "Music playback, queues, playlists, and voice-channel controls. This module is planned; playback infrastructure is being prepared for NEXUS hosting."),
+        "memes, stickers & emojis": ("Memes, Stickers & Emojis", "Meme tools, sticker collections, custom emoji management, and server media utilities."),
+        "levels & social": ("Levels & Social", "Member XP, rank cards, leaderboards, profiles, badges, achievements, and social features."),
+        "games": ("Games", "The original Mahoraga boss-raid experience, including raid lobbies, team battles, boss abilities, rewards, and custom bosses. The raid system is being migrated into NEXUS."),
     }
     if module:
         key = module.strip().casefold()

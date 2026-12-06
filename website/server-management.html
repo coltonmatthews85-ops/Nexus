@@ -72,7 +72,8 @@
             <div><div class="eyebrow">IDENTITY SETTINGS</div><h3>Module appearance</h3><p class="hint">This identity is separate from the main NEXUS bot identity. Changes apply to new Server Management webhook messages.</p></div>
             <div class="identity-fields">
               <label>Display name<input id="sm-display-name" maxlength="80" placeholder="Server Management"></label>
-              <label>Profile picture<input id="sm-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><span class="hint">Choose an image from your device. NEXUS resizes it, converts it to PNG, and saves it with this server's settings. Maximum source file size: 10 MB. Give the bot Manage Webhooks so its messages can use this identity. Discord slash-command replies still use the NEXUS application identity.</span></label>
+              <label>Avatar image URL<input id="sm-avatar-url" type="url" placeholder="https://example.com/avatar.png"><span class="hint">Paste a public HTTPS link to an image or GIF. NEXUS imports and saves the image with this server's settings.</span></label>
+              <label>Upload downloaded image<input id="sm-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><span class="hint">Or choose an image from your device. NEXUS resizes it and converts it to PNG. Maximum source file size: 10 MB. Give the bot Manage Webhooks so its messages can use this identity. Discord slash-command replies still use the NEXUS application identity.</span></label>
               <div class="identity-preview"><img id="sm-avatar-preview" alt="Selected module profile picture preview" hidden><span id="sm-avatar-placeholder">No new image selected</span></div>
               <div class="actions"><button class="primary-button" id="sm-save-identity" type="button">Save identity</button><span id="sm-identity-status" class="save-status"></span></div>
             </div>

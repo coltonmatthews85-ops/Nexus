@@ -173,7 +173,7 @@ def _cloud_load() -> dict | None:
 def default_guild_config() -> dict:
     return {
         # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
-        'enabled_modules': {'server_management': False, 'echo': False, 'archives': False},
+        'enabled_modules': {'server_management': False, 'echo': False, 'archives': False, 'music': False, 'memes_media': False, 'levels_social': False, 'games': False},
         'echo': {
             'enabled': False,
             'identity': {'display_name': 'Echo', 'avatar_url': None},

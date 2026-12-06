@@ -176,6 +176,9 @@ class ArchivesModule:
     async def save_conversation(self, interaction, first_ref, last_ref, source_channel, title):
         if not interaction.guild:
             await interaction.response.send_message("Archives can only be used in a server.", ephemeral=True); return
+        # Raw message IDs do not contain a channel. If the user leaves the
+        # optional channel blank, use the channel where /archive was invoked.
+        source_channel = source_channel or interaction.channel
         try:
             first_channel, first_id = parse_ref(first_ref)
             last_channel, last_id = parse_ref(last_ref)

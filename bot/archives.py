@@ -320,7 +320,6 @@ class ArchivesModule:
             reader = ArchiveBookView(record)
             embed = reader.make_embed()
             embed.set_author(name=identity.get("display_name") or "Archives")
-            avatar_file = identity_avatar_attachment(identity)
             posted = await archive_channel.send(
                 embed=embed, view=reader,
                 allowed_mentions=discord.AllowedMentions.none(),

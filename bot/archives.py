@@ -105,7 +105,7 @@ class ArchiveBookView(discord.ui.View):
             attachments = msg.get("attachments") or []
             body = msg.get("content") or "[No text content]"
             if attachments:
-                body += "\\n" + "\\n".join(f"Attachment: {a.get('filename', 'file')} — {a.get('url', '')}" for a in attachments[:5])
+                body += "\n" + "\n".join(f"Attachment: {a.get('filename', 'file')} — {a.get('url', '')}" for a in attachments[:5])
             self.entries.append({"kind": "message", "author": msg.get("author_name", "Unknown"),
                                  "content": body, "url": msg.get("jump_url", ""),
                                  "stamp": msg.get("created_at", "")})
@@ -114,23 +114,26 @@ class ArchiveBookView(discord.ui.View):
         self._sync_buttons()
 
     def _sync_buttons(self):
-        self.previous.disabled = self.page <= 0
-        self.next.disabled = self.page >= len(self.pages) - 1
+        for item in self.children:
+            if item.label == "Previous":
+                item.disabled = self.page <= 0
+            elif item.label == "Next":
+                item.disabled = self.page >= len(self.pages) - 1
 
     def make_embed(self):
         record = self.record
         embed = discord.Embed(
             title=f"📖 {str(record.get('title', 'Conversation'))[:240]}",
-            description=f"**{record.get('guild_name', 'Server')}** · #{record.get('channel_name', 'unknown')}\\n"
+            description=f"**{record.get('guild_name', 'Server')}** · #{record.get('channel_name', 'unknown')}\n"
                         f"{len(record.get('messages', []))} messages · Page {self.page + 1} of {len(self.pages)}",
             color=discord.Color.from_rgb(120, 145, 255),
         )
         for entry in self.pages[self.page]:
             author = discord.utils.escape_markdown(str(entry["author"]))[:180]
             name = (f"↳ Replying to {author}" if entry["kind"] == "reply" else f"{author} · {entry['stamp']}")[:256]
-            value = discord.utils.escape_mentions(str(entry["content"]))[:850]
+            value = discord.utils.escape_mentions(str(entry["content"]))[:500]
             if entry.get("url", "").startswith("https://discord.com/channels/"):
-                value += f"\\n[Open in Discord]({entry['url']})"
+                value += f"\n[Open in Discord]({entry['url']})"
             embed.add_field(name=name or "Message", value=value or "[No text content]", inline=False)
         embed.set_footer(text=f"NEXUS Archives · {record.get('id', '')} · Use the arrows to turn pages")
         return embed

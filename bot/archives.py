@@ -33,18 +33,46 @@ def parse_ref(value: str) -> tuple[int | None, int]:
     raise ValueError("Use a Discord message link or message ID.")
 
 def archive_text(record: dict) -> str:
-    """Render the saved conversation as a styled HTML book."""
+    """Render a conversation as a paginated, book-like chat archive."""
     esc = lambda value: html_lib.escape(str(value or ""), quote=True)
-    cards = []
+    entries = []
     for index, msg in enumerate(record.get("messages", []), 1):
         reply = msg.get("reply_to") or {}
-        reply_html = ""
         if reply:
-            reply_html = '<aside class="reply"><b>↳ REPLYING TO ' + esc(reply.get("author_name", "Unknown")) + '</b><p>' + esc(reply.get("content", "[No text content]")) + '</p></aside>'
-        body = esc(msg.get("content") or "[No text content]").replace("\n", "<br>")
-        cards.append('<article><header><b>' + esc(msg.get("author_name", "Unknown")) + '</b><small>' + esc(msg.get("created_at", "")) + '</small></header>' + reply_html + '<p>' + body + '</p></article>')
+            rid = f"reply-{index}"
+            reply_author = esc(reply.get("author_name", "Unknown"))
+            reply_content = esc(reply.get("content") or "[No text content]").replace("\\n", "<br>")
+            reply_link = reply.get("jump_url", "")
+            link_html = f'<a href="{esc(reply_link)}" target="_blank" rel="noopener">Open original ↗</a>' if reply_link.startswith("https://discord.com/channels/") else ""
+            entries.append(
+                f'<article class="reply-entry"><button class="reply-toggle" type="button" aria-expanded="false" aria-controls="{rid}"><span class="arrow">›</span> Replying to <b>{reply_author}</b></button><div class="reply-context" id="{rid}" hidden><p>{reply_content}</p>{link_html}</div></article>'
+            )
+        body = esc(msg.get("content") or "[No text content]").replace("\\n", "<br>")
+        stamp = esc(msg.get("created_at", ""))
+        jump = msg.get("jump_url", "")
+        jump_html = f'<a class="jump" href="{esc(jump)}" target="_blank" rel="noopener">Open in Discord ↗</a>' if jump.startswith("https://discord.com/channels/") else ""
+        entries.append(
+            f'<article class="message"><header><b>{esc(msg.get("author_name", "Unknown"))}</b><small>{stamp}</small></header><p>{body}</p>{jump_html}</article>'
+        )
+    pages = [entries[i:i + 8] for i in range(0, len(entries), 8)] or [[]]
+    panels = []
+    for page_index, page in enumerate(pages):
+        panels.append(f'<section class="page" data-page="{page_index}" {"hidden" if page_index else ""}>{"".join(page)}</section>')
     title = esc(record.get("title", "Conversation"))
-    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title><style>*{box-sizing:border-box}body{margin:0;padding:32px 16px;background:radial-gradient(ellipse at top,#1c2b4b,#090d18 70%);color:#edf2ff;font:15px/1.65 system-ui,sans-serif}main{max-width:850px;margin:auto}.cover{padding:30px;border:1px solid #344461;border-radius:20px;background:linear-gradient(135deg,#263b61,#111a2c);margin-bottom:24px}.eyebrow{color:#aebfff;letter-spacing:.18em;font-size:11px;font-weight:800}h1{font-size:clamp(28px,5vw,42px);margin:10px 0}.meta,small{color:#a5b2ca}article{padding:18px 20px;margin:12px 0;border:1px solid #283752;border-radius:15px;background:#111a2c}header{display:flex;gap:14px;align-items:baseline;border-bottom:1px solid #ffffff18;padding-bottom:9px}small{font-size:11px}p{overflow-wrap:anywhere}a{color:#bdceff}.reply{padding:9px 13px;margin:12px 0;border-left:3px solid #91a8ef;border-radius:0 10px 10px 0;background:#1d2a43}.reply b{font-size:10px;letter-spacing:.1em;color:#bdceff}.reply p{font-size:13px;margin:4px 0}footer{text-align:center;color:#a5b2ca;padding:25px}@media(max-width:600px){body{padding:16px 10px}article{padding:14px}.cover{padding:22px}}</style></head><body><main><section class="cover"><div class="eyebrow">NEXUS ARCHIVES · CONVERSATION BOOK</div><h1>' + title + '</h1><div class="meta">' + esc(record.get("guild_name", "")) + ' · #' + esc(record.get("channel_name", "")) + ' · ' + str(len(cards)) + ' messages</div></section>' + "".join(cards) + '<footer>Preserved by NEXUS Archives · ' + esc(record.get("id", "")) + '</footer></main></body></html>'
+    guild = esc(record.get("guild_name", ""))
+    channel = esc(record.get("channel_name", ""))
+    total_entries = len(entries)
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · NEXUS Archives</title><style>
+*{{box-sizing:border-box}}body{{margin:0;padding:30px 16px;background:radial-gradient(ellipse at top,#1c2b4b,#090d18 70%);color:#edf2ff;font:15px/1.65 system-ui,sans-serif}}main{{max-width:820px;margin:auto}}.book{{padding:26px;border:1px solid #344461;border-radius:22px;background:linear-gradient(135deg,#263b61,#111a2c);box-shadow:0 22px 65px #0006}}.eyebrow{{color:#aebfff;letter-spacing:.18em;font-size:11px;font-weight:800}}h1{{font-size:clamp(26px,5vw,40px);line-height:1.15;margin:10px 0}}.meta,small{{color:#a5b2ca}}.shelf{{margin-top:22px;padding:14px;border:1px solid #344461;border-radius:16px;background:#0d1526;min-height:380px}}.page[hidden]{{display:none}}article{{padding:15px 17px;margin:10px 0;border:1px solid #283752;border-radius:13px;background:#111a2c}}header{{display:flex;gap:12px;align-items:baseline;border-bottom:1px solid #ffffff18;padding-bottom:8px}}small{{font-size:11px}}p{{overflow-wrap:anywhere;margin:12px 0}}a{{color:#bdceff}}.message{{border-left:3px solid #7089ce}}.reply-entry{{padding:0;background:#1a2740;border-color:#394d76}}.reply-toggle{{display:flex;align-items:center;gap:9px;width:100%;padding:14px 16px;border:0;background:transparent;color:#cbd8ff;text-align:left;font:inherit;cursor:pointer}}.reply-toggle b{{color:#fff}}.arrow{{display:inline-grid;place-items:center;width:23px;height:23px;border-radius:7px;background:#344b78;font-size:21px;line-height:1;transition:transform .16s}}.reply-toggle[aria-expanded="true"] .arrow{{transform:rotate(90deg)}}.reply-context{{padding:0 16px 13px 48px;color:#d5def2;font-size:13px}}.reply-context p{{margin:0 0 8px;padding:10px 12px;border-left:2px solid #91a8ef;background:#111a2c;border-radius:0 8px 8px 0}}.jump{{display:inline-block;font-size:12px;text-decoration:none;margin-top:2px}}.pager{{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px}}.pager button{{border:1px solid #3c527b;border-radius:10px;padding:10px 16px;background:#1a2946;color:#edf2ff;font:inherit;cursor:pointer}}.pager button:disabled{{opacity:.35;cursor:not-allowed}}#page-count{{font-size:13px;color:#b8c5df;font-variant-numeric:tabular-nums}}footer{{text-align:center;color:#8494b2;font-size:12px;padding:22px}}@media(max-width:600px){{body{{padding:14px 9px}}.book{{padding:18px}}.shelf{{padding:8px;min-height:340px}}article{{padding:12px}}.reply-entry{{padding:0}}.reply-context{{padding-left:38px}}}}
+</style></head><body><main><div class="book"><div class="eyebrow">NEXUS ARCHIVES · CONVERSATION BOOK</div><h1>{title}</h1><div class="meta">{guild} · #{channel} · {len(record.get("messages", []))} messages · {total_entries} chat panels</div><div class="shelf">{"".join(panels)}</div><nav class="pager"><button id="previous" type="button" disabled>← Previous</button><span id="page-count">Page 1 of {len(pages)}</span><button id="next" type="button" {"disabled" if len(pages) <= 1 else ""}>Next →</button></nav></div><footer>Preserved by NEXUS Archives · {esc(record.get("id", ""))}</footer></main><script>
+(function(){{
+const pages=[...document.querySelectorAll(".page")];let current=0;
+const previous=document.getElementById("previous"),next=document.getElementById("next"),counter=document.getElementById("page-count");
+function showPage(n){{current=Math.max(0,Math.min(pages.length-1,n));pages.forEach((p,i)=>p.hidden=i!==current);previous.disabled=current===0;next.disabled=current===pages.length-1;counter.textContent="Page "+(current+1)+" of "+pages.length;}}
+previous.addEventListener("click",()=>showPage(current-1));next.addEventListener("click",()=>showPage(current+1));
+document.querySelectorAll(".reply-toggle").forEach(button=>button.addEventListener("click",()=>{{const open=button.getAttribute("aria-expanded")==="true";button.setAttribute("aria-expanded",String(!open));document.getElementById(button.getAttribute("aria-controls")).hidden=open;}}));
+}})();
+</script></body></html>"""
 
 def identity_avatar_attachment(identity: dict) -> discord.File | None:
     avatar = identity.get("avatar_url")

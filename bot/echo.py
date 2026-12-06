@@ -160,11 +160,11 @@ class EchoModule:
         remainder = _normalise(raw_content)
         normal_name = _normalise(str(name))
         if normal_name:
-            remainder = re.sub(rf"(?<![\\w]){re.escape(normal_name)}(?![\\w])", " ", remainder)
+            remainder = re.sub(rf"(?<![\w]){re.escape(normal_name)}(?![\w])", " ", remainder)
         if self.bot.user:
             remainder = _normalise(re.sub(rf"<@!?{self.bot.user.id}>", " ", raw_content))
             if normal_name:
-                remainder = re.sub(rf"(?<![\\w]){re.escape(normal_name)}(?![\\w])", " ", remainder)
+                remainder = re.sub(rf"(?<![\w]){re.escape(normal_name)}(?![\w])", " ", remainder)
         if selected is None and not remainder.strip():
             selected = next((item for item in starters if item.get("intent") == "help" and item.get("enabled", True)), None)
         if selected is None:

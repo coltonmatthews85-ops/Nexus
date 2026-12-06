@@ -108,10 +108,10 @@ class ArchivesModule:
         async def delete_saved(interaction: discord.Interaction, archive_id: str):
             await self.delete_saved(interaction, archive_id)
 
-        @bot.tree.command(name="quote", description="Save a quote to this server's Archives.")
-        @app_commands.describe(text="Quote text", author="Who said it", source="Optional source URL", title="A title for this quote")
-        async def quote(interaction: discord.Interaction, text: str, author: str | None = None, source: str | None = None, title: str | None = None):
-            await self.save_quote(interaction, text, author, source, title=title)
+        @bot.tree.command(name="quote", description="Save a message as a titled quote in Archives.")
+        @app_commands.describe(title="Name this quote", message_id="Message ID or link", channel="Channel containing the message")
+        async def quote(interaction: discord.Interaction, title: str, message_id: str, channel: discord.TextChannel | None = None):
+            await self.quote_from_command(interaction, title, message_id, channel)
 
         # Keep the command object directly; tree lookups can return None when
         # command registration has been altered during module initialization.
@@ -229,6 +229,29 @@ class ArchivesModule:
             await interaction.followup.send("The conversation could not be archived. Check the NEXUS logs.", ephemeral=True)
             raise
 
+    async def quote_from_command(self, interaction, title, message_id, channel=None):
+        if not interaction.guild:
+            await interaction.response.send_message("Quotes can only be saved in a server.", ephemeral=True)
+            return
+        source_channel = channel or interaction.channel
+        if not isinstance(source_channel, (discord.TextChannel, discord.Thread)):
+            await interaction.response.send_message("Choose the channel containing the message.", ephemeral=True)
+            return
+        match = re.search(r"(?:/channels/\d+/\d+/)?(\d{15,25})", str(message_id))
+        if not match:
+            await interaction.response.send_message("That doesn't look like a Discord message ID or message link.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            source_message = await source_channel.fetch_message(int(match.group(1)))
+        except discord.NotFound:
+            await interaction.followup.send("I couldn't find that message in the selected channel.", ephemeral=True)
+            return
+        except discord.Forbidden:
+            await interaction.followup.send("I can't read that channel. Check View Channel and Read Message History permissions.", ephemeral=True)
+            return
+        await self.save_quote(interaction, source_message.content, source_message=source_message, title=title)
+
     async def save_quote(self, interaction, text, author=None, source=None, source_message=None, title=None):
         if not interaction.guild:
             await interaction.response.send_message("Quotes can only be saved in a server.", ephemeral=True); return
@@ -298,7 +321,9 @@ class ArchivesModule:
                 results.append(f"Conversation · {record.get('id')} · {record.get('title', 'Untitled')} · {len(record.get('messages', []))} messages")
         for record in reversed(library["quotes"]):
             if needle in (record.get("title", "") + " " + record.get("text", "") + " " + record.get("author", "")).casefold():
-                results.append(f"Quote · {record.get('id')} · {record.get('title', 'Untitled quote')} · {record.get('author', 'Unknown')}")
+                quote_link = record.get("source_url") or (f"https://discord.com/channels/{interaction.guild.id}/{record.get('source_channel_id')}/{record.get('source_message_id')}" if record.get("source_channel_id") and record.get("source_message_id") else "")
+                label = f"Quote · {record.get('id')} · {record.get('title', 'Untitled quote')} · {record.get('author', 'Unknown')}"
+                results.append(f"[{label}]({quote_link})" if quote_link.startswith("https://discord.com/channels/") else label)
         embed = discord.Embed(title="Archive search", description="\n".join(results[:10]) if results else "No saved records matched that search.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -309,7 +334,15 @@ class ArchivesModule:
         record = next((r for key in ("conversations", "quotes") for r in library[key] if r.get("id") == archive_id), None)
         if not record:
             await interaction.response.send_message("I couldn't find that archive ID.", ephemeral=True); return
-        content = archive_text(record) if record.get("type") == "conversation" else f"{record.get('title', 'Untitled quote')}\n\n> {record.get('text','')}\n\n— {record.get('author','Unknown')}\n{record.get('source_url','')}"
+        if record.get("type") == "quote":
+            embed = discord.Embed(title=record.get("title", "Untitled quote"), description=f"> {record.get('text', '')}", color=discord.Color.from_rgb(120, 145, 255))
+            embed.add_field(name="From", value=record.get("author", "Unknown"), inline=True)
+            source_url = record.get("source_url") or (f"https://discord.com/channels/{interaction.guild.id}/{record.get('source_channel_id')}/{record.get('source_message_id')}" if record.get("source_channel_id") and record.get("source_message_id") else "")
+            if source_url.startswith("https://discord.com/channels/"):
+                embed.add_field(name="Original message", value=f"[Jump back to message]({source_url})", inline=False)
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            return
+        content = archive_text(record)
         await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.txt"), ephemeral=True)
 
     async def unshelve_saved(self, interaction, page_name):

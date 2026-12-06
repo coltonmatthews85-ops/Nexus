@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090b12"><title>ARCHIVES — NEXUS</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Directory</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
+<main class="shell">
+<section id="welcome" class="welcome">
+  <div class="eyebrow">NEXUS / ARCHIVES</div><h1>Keep what<br><span>matters.</span></h1>
+  <p>Save conversations, preserve quotes, and build a searchable record of important moments in your server.</p>
+  <p class="subtle">Redirecting to Discord for secure sign-in. Your server list only includes communities where NEXUS is present and you have Manage Server access.</p>
+</section>
+<section id="app" class="hidden">
+  <div class="page-heading"><div><div class="eyebrow">NEXUS / ARCHIVES MODULE</div><h1>Archives</h1><p class="muted">A private-by-design library for conversations and quotes you intentionally save.</p></div><div class="profile"><img id="avatar" alt=""><span id="username"></span></div></div>
+  <div class="server-picker panel"><label for="guild-select">Servers with NEXUS</label><select id="guild-select"><option value="">Loading your servers…</option></select><div id="guild-status" class="status-line"></div></div>
+  <div id="dashboard-content">
+    <aside class="dashboard-sidebar" aria-label="Archives navigation">
+      <div class="sidebar-server"><span class="server-avatar" id="server-avatar">A</span><span><strong id="sidebar-server-name">Your server</strong><small>Archives dashboard</small></span></div>
+      <div class="sidebar-label">GENERAL</div><nav class="tabs"><button class="tab active" data-tab="overview"><span class="nav-icon">⌂</span>Overview</button></nav>
+      <div class="sidebar-label">ARCHIVES</div><nav class="tabs">
+        <button class="tab" data-tab="identity"><span class="nav-icon">◉</span>Identity</button>
+        <button class="tab" data-tab="settings"><span class="nav-icon">⚙</span>Settings</button>
+        <button class="tab" data-tab="conversations"><span class="nav-icon">▤</span>Conversations</button>
+        <button class="tab" data-tab="quotes"><span class="nav-icon">❞</span>Quotes</button>
+      </nav>
+      <div class="sidebar-footer">NEXUS <span>ARCHIVES</span></div>
+    </aside>
+    <div class="dashboard-main">
+      <section class="module-control panel">
+        <div><div class="eyebrow">MODULE ACCESS</div><h2>ARCHIVES</h2><p class="muted">Turn this module on to publish its commands in this server. When off, only the global NEXUS commands remain available.</p><div id="module-status" class="status-line">Loading module status…</div></div>
+        <label class="switch"><input id="archives-enabled" type="checkbox"><span></span> Enabled</label>
+      </section>
+      <section class="tab-panel overview-panel" id="tab-overview">
+        <div class="section-title"><div><div class="eyebrow">LIBRARY OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>Keep important discussions and memorable messages in one place.</p></div></div>
+        <div class="overview-cards">
+          <article class="overview-card"><span class="overview-icon">▤</span><div><strong>Conversations</strong><small id="conversation-count">0 saved conversations</small></div><button class="text-action" data-go="conversations">View</button></article>
+          <article class="overview-card"><span class="overview-icon">❞</span><div><strong>Quotes</strong><small id="quote-count">0 saved quotes</small></div><button class="text-action" data-go="quotes">View</button></article>
+          <article class="overview-card"><span class="overview-icon">⌖</span><div><strong>Archive destination</strong><small id="archive-destination-status">Not configured</small></div><button class="text-action" data-go="settings">Configure</button></article>
+        </div>
+        <div class="overview-note"><strong>How conversation archiving works</strong><p>Use <code>/archive conversation</code> with a first-message link and a last-message link. NEXUS fetches and saves every message between them, including both endpoints, then posts a text transcript to your chosen Archive channel.</p></div>
+        <div class="overview-note"><strong>How quoting works</strong><p>Use <code>/quote</code> to save text manually, or right-click a message and choose Apps → Quote message. Quotes are saved to this server's library and posted to the Archive channel.</p></div>
+      </section>
+      <section class="tab-panel hidden identity-panel" id="tab-identity">
+        <div class="section-title"><div><div class="eyebrow">MODULE PROFILE</div><h2>Archives identity</h2><p>Choose the display name and avatar used on archive posts.</p></div></div>
+        <div class="module-identity"><div><div class="eyebrow">IDENTITY SETTINGS</div><h3>Module appearance</h3><p class="hint">This identity labels archive embeds. It does not change the main NEXUS bot profile.</p></div>
+          <div class="identity-fields">
+            <label>Display name<input id="archive-display-name" maxlength="80" placeholder="Archives"></label>
+            <label>Avatar image URL<input id="archive-avatar-url" type="url" placeholder="https://example.com/avatar.png"><span class="hint">Optional public HTTPS image URL.</span></label>
+            <div class="actions"><button class="primary-button" id="save-identity" type="button">Save identity</button><span id="identity-status" class="save-status"></span></div>
+          </div>
+        </div>
+      </section>
+      <section class="tab-panel hidden" id="tab-settings">
+        <div class="section-title"><div><div class="eyebrow">ARCHIVE CONFIGURATION</div><h2>Settings</h2><p>Choose where saved material is delivered.</p></div></div>
+        <div class="panel controls" style="padding:20px">
+          <label class="wide-field">Archive destination channel<select id="archive-channel"><option value="">Choose a text channel…</option></select><span class="hint">NEXUS needs View Channel, Send Messages, and Attach Files here. Consider using a private staff-only channel.</span></label>
+          <div class="overview-note"><strong>Conversation capture</strong><p>Only explicitly requested message ranges are archived. The bot does not continuously record channel conversations. The source channel must allow View Channel and Read Message History; the requester must have Manage Messages.</p></div>
+          <div class="actions"><button class="primary-button" id="save-settings" type="button">Save settings</button><span id="settings-status" class="save-status"></span></div>
+        </div>
+      </section>
+      <section class="tab-panel hidden" id="tab-conversations">
+        <div class="section-title"><div><div class="eyebrow">SAVED RECORDS</div><h2>Conversations</h2><p>Saved message ranges from your server.</p></div><button class="primary-button" id="refresh-library" type="button">Refresh</button></div>
+        <div id="conversation-list" class="archive-list"><p class="hint">No conversations saved yet.</p></div>
+      </section>
+      <section class="tab-panel hidden" id="tab-quotes">
+        <div class="section-title"><div><div class="eyebrow">SAVED RECORDS</div><h2>Quotes</h2><p>Messages and text preserved as quotes.</p></div></div>
+        <div id="quote-list" class="archive-list"><p class="hint">No quotes saved yet.</p></div>
+      </section>
+    </div>
+  </div>
+</section>
+<div id="toast" role="status" aria-live="polite"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let selectedGuild="", currentConfig=null, me=null;
+async function api(url, options={}) {
+  const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+  const data=await response.json().catch(()=>({}));
+  if(response.status===401){location.href="/auth/discord/login";throw new Error("Sign in required.");}
+  if(!response.ok)throw new Error(data.detail||"Request failed.");
+  return data;
+}
+function toast(message){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3500);}
+function openTab(name){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===name));document.querySelectorAll(".tab-panel").forEach(x=>x.classList.toggle("hidden",x.id!=="tab-"+name));}
+document.querySelectorAll(".tab").forEach(x=>x.addEventListener("click",()=>openTab(x.dataset.tab)));
+document.querySelectorAll("[data-go]").forEach(x=>x.addEventListener("click",()=>openTab(x.dataset.go)));
+async function loadGuilds(){
+  const data=await api("/api/dashboard/guilds");
+  $("guild-select").innerHTML="";
+  for(const guild of data.guilds||[]){const option=document.createElement("option");option.value=guild.id;option.textContent=guild.name;$("guild-select").append(option);}
+  if(!data.guilds?.length){$("guild-status").textContent="NEXUS was not found in a server you can manage.";return;}
+  selectedGuild=data.guilds[0].id;$("guild-select").value=selectedGuild;await loadConfig();
+}
+function renderLibrary(data){
+  const lib=data.archive_library||{}, conversations=lib.conversations||[], quotes=lib.quotes||[];
+  $("conversation-count").textContent=conversations.length+" saved conversations";
+  $("quote-count").textContent=quotes.length+" saved quotes";
+  $("conversation-list").replaceChildren();$("quote-list").replaceChildren();
+  for(const item of conversations.slice().reverse()){
+    const card=document.createElement("article");card.className="archive-record";
+    const title=document.createElement("strong");title.textContent=item.title||"Untitled conversation";
+    const meta=document.createElement("small");meta.textContent="#"+(item.channel_name||"unknown")+" · "+(item.message_count||0)+" messages · "+(item.created_at||"");
+    const id=document.createElement("code");id.textContent=item.id||"";
+    card.append(title,meta,id);if(item.archive_post_url){const link=document.createElement("a");link.href=item.archive_post_url;link.target="_blank";link.rel="noopener";link.textContent="Open Discord copy";card.append(link);}
+    $("conversation-list").append(card);
+  }
+  for(const item of quotes.slice().reverse()){
+    const card=document.createElement("article");card.className="archive-record";
+    const quote=document.createElement("blockquote");quote.textContent=item.text||"";
+    const meta=document.createElement("small");meta.textContent="— "+(item.author||"Unknown")+" · "+(item.created_at||"");
+    const id=document.createElement("code");id.textContent=item.id||"";
+    card.append(quote,meta,id);if(item.source_url?.startsWith("https://")){const link=document.createElement("a");link.href=item.source_url;link.target="_blank";link.rel="noopener";link.textContent="Source";card.append(link);}
+    $("quote-list").append(card);
+  }
+  if(!conversations.length)$("conversation-list").innerHTML='<p class="hint">No conversations saved yet. Use /archive conversation in Discord.</p>';
+  if(!quotes.length)$("quote-list").innerHTML='<p class="hint">No quotes saved yet. Use /quote or the Quote message context menu.</p>';
+}
+async function loadConfig(){
+  $("guild-status").textContent="Loading server settings…";
+  currentConfig=await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config");
+  const cfg=currentConfig.archives||{}, identity=cfg.identity||{}, channels=currentConfig.channels||[];
+  $("sidebar-server-name").textContent=currentConfig.guild?.name||"Your server";
+  $("server-avatar").textContent=(currentConfig.guild?.name||"A").slice(0,1).toUpperCase();
+  $("overview-server-title").textContent=currentConfig.guild?.name||"Your server";
+  $("archives-enabled").checked=!!currentConfig.modules?.archives;
+  $("module-status").textContent=$("archives-enabled").checked?"ARCHIVES is enabled. Its commands are available in this server.":"ARCHIVES is off. Enable it to publish its commands.";
+  $("archive-display-name").value=identity.display_name||"Archives";
+  $("archive-avatar-url").value=identity.avatar_url||"";
+  $("archive-channel").innerHTML='<option value="">Choose a text channel…</option>';
+  for(const channel of channels.filter(x=>x.type==="text")){const option=document.createElement("option");option.value=channel.id;option.textContent="#"+channel.name;$("archive-channel").append(option);}
+  $("archive-channel").value=cfg.archive_channel_id||"";
+  const chosen=channels.find(x=>x.id===cfg.archive_channel_id);
+  $("archive-destination-status").textContent=chosen?"#"+chosen.name:"Not configured";
+  renderLibrary(currentConfig);
+  $("guild-status").textContent="Settings loaded.";
+  $("dashboard-content").classList.remove("hidden");
+}
+$("guild-select").addEventListener("change",async()=>{selectedGuild=$("guild-select").value;if(selectedGuild)try{await loadConfig();}catch(e){toast(e.message);}});
+async function save(values,statusId){
+  const status=$(statusId);status.textContent="Saving…";
+  try{
+    const result=await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values})});
+    status.textContent="Saved. Discord command publishing may take a moment.";
+    await loadConfig();toast("Archives settings saved.");
+  }catch(e){status.textContent="Could not save";toast(e.message);}
+}
+$("save-identity").addEventListener("click",()=>save({enabled:$("archives-enabled").checked,display_name:$("archive-display-name").value.trim(),avatar_url:$("archive-avatar-url").value.trim()}, "identity-status"));
+$("save-settings").addEventListener("click",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null}, "settings-status"));
+$("archives-enabled").addEventListener("change",()=>save({enabled:$("archives-enabled").checked,archive_channel_id:$("archive-channel").value||null,display_name:$("archive-display-name").value.trim(),avatar_url:$("archive-avatar-url").value.trim()},"module-status"));
+$("refresh-library").addEventListener("click",async()=>{try{await loadConfig();toast("Archive library refreshed.");}catch(e){toast(e.message);}});
+$("logout").addEventListener("click",async()=>{await api("/auth/discord/logout",{method:"POST"});location.href="/";});
+(async()=>{
+  try{
+    const meData=await api("/api/dashboard/me");me=meData.user;
+    $("username").textContent=me.global_name||me.username;$("avatar").src=me.avatar_url;
+    $("logout").classList.remove("hidden");$("welcome").classList.add("hidden");$("app").classList.remove("hidden");
+    await loadGuilds();
+  }catch(e){if(!location.pathname.includes("login"))$("guild-status").textContent=e.message;}
+})();
+</script>
+</body>
+</html>

@@ -211,6 +211,7 @@ class ArchivesModule:
         destination = await self.archive_destination(interaction)
         if destination is None: return
         cfg, channel = destination
+        await interaction.response.defer(ephemeral=True, thinking=True)
         if source_message:
             author_name, source_url = source_message.author.display_name, source_message.jump_url
             source_channel_id, source_message_id = str(source_message.channel.id), str(source_message.id)
@@ -236,7 +237,7 @@ class ArchivesModule:
         embed.set_author(name=identity.get("display_name") or "Archives", icon_url=avatar if isinstance(avatar, str) and avatar.startswith("https://") else discord.utils.MISSING)
         embed.set_footer(text=f"NEXUS Archives · Quote {record['id']}")
         await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-        await interaction.response.send_message(f"Quote saved as {record['id']}.", ephemeral=True)
+        await interaction.followup.send(f"Quote saved as {record['id']}.", ephemeral=True)
 
     async def quote_message(self, interaction: discord.Interaction, message: discord.Message):
         await self.save_quote(interaction, message.content, source_message=message)

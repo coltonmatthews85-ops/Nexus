@@ -1,6 +1,6 @@
 """ARCHIVES — explicit conversation and quote preservation for NEXUS."""
 from __future__ import annotations
-import base64, io, re, secrets, asyncio
+import base64, io, re, secrets, asyncio, html as html_lib
 from datetime import datetime, timezone
 from typing import Any
 import discord
@@ -59,13 +59,13 @@ def identity_avatar_attachment(identity: dict) -> discord.File | None:
     return None
 
 
-def snapshot(message: discord.Message) -> dict:
+def snapshot(message: discord.Message, reply_to: dict | None = None) -> dict:
     return {
         "id": str(message.id), "author_id": str(message.author.id),
         "author_name": str(message.author.display_name)[:100],
         "content": message.content or "",
         "created_at": message.created_at.astimezone(timezone.utc).isoformat(),
-        "jump_url": message.jump_url,
+        "jump_url": message.jump_url, "reply_to": reply_to,
         "attachments": [{"filename": a.filename[:160], "url": a.url} for a in message.attachments[:10]],
     }
 
@@ -191,6 +191,28 @@ class ArchivesModule:
                 "first_message_url": first.jump_url, "last_message_url": last.jump_url,
                 "messages": [snapshot(m) for m in messages],
             }
+            message_ids = {m.id for m in messages}
+            semaphore = asyncio.Semaphore(8)
+            async def resolve_reply(message):
+                ref = message.reference
+                target_id = getattr(ref, "message_id", None) if ref else None
+                if not target_id:
+                    return message.id, None
+                resolved = ref.resolved if ref else None
+                if not isinstance(resolved, discord.Message):
+                    if target_id in message_ids:
+                        resolved = next((item for item in messages if item.id == target_id), None)
+                    else:
+                        try:
+                            async with semaphore:
+                                resolved = await channel.fetch_message(target_id)
+                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                            resolved = None
+                if not isinstance(resolved, discord.Message):
+                    return message.id, {"author_name": "Original message unavailable", "content": "The replied-to message could not be fetched.", "jump_url": ""}
+                return message.id, {"id": str(resolved.id), "author_name": str(resolved.author.display_name)[:100], "content": (resolved.content or "[No text content]")[:1500], "jump_url": resolved.jump_url}
+            reply_map = dict(await asyncio.gather(*(resolve_reply(item) for item in messages)))
+            record["messages"] = [snapshot(m, reply_map.get(m.id)) for m in messages]
             rendered = archive_text(record)
             if len(rendered.encode("utf-8")) > MAX_BYTES:
                 raise ValueError("This conversation is too large to store. Split it into smaller ranges.")

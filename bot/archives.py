@@ -109,9 +109,9 @@ class ArchivesModule:
             await self.delete_saved(interaction, archive_id)
 
         @bot.tree.command(name="quote", description="Save a quote to this server's Archives.")
-        @app_commands.describe(text="Quote text", author="Who said it", source="Optional source URL")
-        async def quote(interaction: discord.Interaction, text: str, author: str | None = None, source: str | None = None):
-            await self.save_quote(interaction, text, author, source)
+        @app_commands.describe(text="Quote text", author="Who said it", source="Optional source URL", title="A title for this quote")
+        async def quote(interaction: discord.Interaction, text: str, author: str | None = None, source: str | None = None, title: str | None = None):
+            await self.save_quote(interaction, text, author, source, title=title)
 
         # Keep the command object directly; tree lookups can return None when
         # command registration has been altered during module initialization.
@@ -229,7 +229,7 @@ class ArchivesModule:
             await interaction.followup.send("The conversation could not be archived. Check the NEXUS logs.", ephemeral=True)
             raise
 
-    async def save_quote(self, interaction, text, author=None, source=None, source_message=None):
+    async def save_quote(self, interaction, text, author=None, source=None, source_message=None, title=None):
         if not interaction.guild:
             await interaction.response.send_message("Quotes can only be saved in a server.", ephemeral=True); return
         content = (source_message.content if source_message else text).strip()
@@ -248,7 +248,7 @@ class ArchivesModule:
             author_name, source_url = (author or interaction.user.display_name)[:100], (source or "")[:500]
             source_channel_id = source_message_id = ""
         record = {
-            "id": secrets.token_hex(4), "type": "quote", "text": content,
+            "id": secrets.token_hex(4), "type": "quote", "title": (title or f"Quote from {author_name}")[:100], "text": content,
             "author": author_name, "source_url": source_url,
             "source_channel_id": source_channel_id, "source_message_id": source_message_id,
             "created_by": str(interaction.user.id), "created_by_name": str(interaction.user)[:100],
@@ -257,7 +257,7 @@ class ArchivesModule:
         cfg["archive_library"]["quotes"].append(record)
         cfg["archive_library"]["quotes"] = cfg["archive_library"]["quotes"][-150:]
         await persist(self.management)
-        embed = discord.Embed(description=f"> {content}", color=discord.Color.from_rgb(120, 145, 255))
+        embed = discord.Embed(title=record["title"], description=f"> {content}", color=discord.Color.from_rgb(120, 145, 255))
         embed.add_field(name="Attributed to", value=author_name[:256], inline=True)
         if source_url.startswith("https://"):
             embed.add_field(name="Source", value=f"[Open source]({source_url})", inline=True)
@@ -280,7 +280,7 @@ class ArchivesModule:
             await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
         library = bucket(self.management, interaction.guild.id)["archive_library"]
         rows = [f"Book · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
-        rows += [f"Quote · {r['id']} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
+        rows += [f"Quote · {r['id']} · {r.get('title', 'Untitled quote')} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
         embed = discord.Embed(title="Archives | Book Catalog", description="\n".join(rows) if rows else "The shelves are empty. Save a conversation to add your first book.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -297,8 +297,8 @@ class ArchivesModule:
             if needle in haystack:
                 results.append(f"Conversation · {record.get('id')} · {record.get('title', 'Untitled')} · {len(record.get('messages', []))} messages")
         for record in reversed(library["quotes"]):
-            if needle in (record.get("text", "") + " " + record.get("author", "")).casefold():
-                results.append(f"Quote · {record.get('id')} · {record.get('author', 'Unknown')}")
+            if needle in (record.get("title", "") + " " + record.get("text", "") + " " + record.get("author", "")).casefold():
+                results.append(f"Quote · {record.get('id')} · {record.get('title', 'Untitled quote')} · {record.get('author', 'Unknown')}")
         embed = discord.Embed(title="Archive search", description="\\n".join(results[:10]) if results else "No saved records matched that search.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -309,7 +309,7 @@ class ArchivesModule:
         record = next((r for key in ("conversations", "quotes") for r in library[key] if r.get("id") == archive_id), None)
         if not record:
             await interaction.response.send_message("I couldn't find that archive ID.", ephemeral=True); return
-        content = archive_text(record) if record.get("type") == "conversation" else f"> {record.get('text','')}\n\n— {record.get('author','Unknown')}\n{record.get('source_url','')}"
+        content = archive_text(record) if record.get("type") == "conversation" else f"{record.get('title', 'Untitled quote')}\n\n> {record.get('text','')}\n\n— {record.get('author','Unknown')}\n{record.get('source_url','')}"
         await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.txt"), ephemeral=True)
 
     async def unshelve_saved(self, interaction, page_name):

@@ -73,7 +73,7 @@ function renderLibrary(data){
   const visibleQuotes=quotes.slice().reverse().filter(item=>{const q=[item.title,item.text,item.author].join(" ").toLocaleLowerCase();return q.includes(quoteQuery)&&String(item.author||"").toLocaleLowerCase().includes(quoteAuthorQuery);});
   for(const item of visibleQuotes){
     const card=document.createElement("article");card.className="archive-record";
-    const title=document.createElement("strong");title.className="quote-title";title.textContent=item.title||"Untitled quote";
+    const title=document.createElement("strong");title.className="quote-title";title.textContent=item.title||("Quote from "+(item.author||"Unknown"));
     const quote=document.createElement("blockquote");quote.textContent=item.text||"";
     const meta=document.createElement("small");meta.textContent="From "+(item.author||"Unknown")+" · "+(item.created_at?new Date(item.created_at).toLocaleDateString():"");
     const id=document.createElement("code");id.textContent=item.id||"";

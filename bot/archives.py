@@ -90,7 +90,10 @@ class ArchivesModule:
         async def quote(interaction: discord.Interaction, text: str, author: str | None = None, source: str | None = None):
             await self.save_quote(interaction, text, author, source)
 
-        self.quote_context = app_commands.ContextMenu(name="Quote message", callback=self.quote_message)
+        async def quote_message_callback(interaction: discord.Interaction, message: discord.Message):
+            await self.save_quote(interaction, message.content, source_message=message)
+
+        self.quote_context = app_commands.ContextMenu(name="Quote message", callback=quote_message_callback)
         self.quote_context.guild_only = True
         bot.tree.add_command(self.group)
         bot.tree.add_command(self.quote_context)

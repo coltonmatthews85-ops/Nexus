@@ -34,7 +34,7 @@ MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", "").strip()
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
-oauth_states: dict[str, float] = {}
+oauth_states: dict[str, float] = {}\noauth_return_paths: dict[str, str] = {}
 
 from . import server_management as management
 from . import echo
@@ -477,6 +477,10 @@ async def discord_login(request: Request):
             oauth_states.pop(expired_state, None)
     state = secrets.token_urlsafe(32)
     oauth_states[state] = now + 600
+    return_path = request.query_params.get("next", "/server-management")
+    if not return_path.startswith("/") or return_path.startswith("//") or "\\" in return_path:
+        return_path = "/server-management"
+    oauth_return_paths[state] = return_path
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
         "redirect_uri": OAUTH_REDIRECT_URI,
@@ -495,7 +499,7 @@ async def discord_callback(request: Request):
     code = request.query_params.get("code")
     state = request.query_params.get("state")
     saved_state = request.cookies.get("nexus_oauth_state")
-    expiry = oauth_states.pop(state or "", 0)
+    expiry = oauth_states.pop(state or "", 0)\n    return_path = oauth_return_paths.pop(state or "", "/server-management")
     if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state) or expiry < time.time():
         return JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please try again."}, status_code=400)
     try:
@@ -541,7 +545,7 @@ async def discord_callback(request: Request):
             "user": user,
             "expires_at": time.time() + int(token_data.get("expires_in", 3600)),
         }
-        response = RedirectResponse("/server-management", status_code=303)
+        response = RedirectResponse(return_path, status_code=303)
         response.delete_cookie("nexus_oauth_state", path="/", secure=_cookie_secure(request), httponly=True, samesite="lax")
         response.set_cookie(
             "nexus_session", _seal_session(session_data), httponly=True, secure=_cookie_secure(request),

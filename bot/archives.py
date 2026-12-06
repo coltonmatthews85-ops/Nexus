@@ -278,7 +278,11 @@ class ArchivesModule:
         destination = await self.archive_destination(interaction)
         if destination is None: return
         cfg, channel = destination
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        # quote_from_command may already have deferred while fetching the
+        # source message. Context-menu quotes arrive here unacknowledged.
+        # A Discord interaction can only be acknowledged once.
+        if not interaction.response.is_done():
+            await interaction.response.defer(ephemeral=True, thinking=True)
         if source_message:
             author_name, source_url = source_message.author.display_name, source_message.jump_url
             source_channel_id, source_message_id = str(source_message.channel.id), str(source_message.id)

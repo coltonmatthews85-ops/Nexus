@@ -1,0 +1,174 @@
+"""ECHO — conversational, name-first server help for NEXUS.
+
+Echo deliberately uses a deterministic intent matcher: it only answers when a
+member addresses the configured persona name, then matches the request against
+configured starter intents or owner-created trigger phrases.
+"""
+from __future__ import annotations
+
+import copy
+import re
+import time
+from typing import Any
+
+import discord
+
+DEFAULT_STARTERS = [
+    {"id": "help", "label": "General help", "phrases": ["help", "can i get help", "need help", "what can you do"], "intent": "help", "response": "", "enabled": True},
+    {"id": "commands", "label": "Command guide", "phrases": ["commands", "command list", "slash commands", "what commands"], "intent": "commands", "response": "", "enabled": True},
+    {"id": "rules", "label": "Server rules", "phrases": ["rules", "server rules", "guidelines"], "intent": "rules", "response": "", "enabled": True},
+    {"id": "tickets", "label": "Ticket help", "phrases": ["tickets", "ticket", "support ticket"], "intent": "tickets", "response": "", "enabled": True},
+    {"id": "staff", "label": "Staff information", "phrases": ["staff", "moderators", "moderators", "admins", "admin team"], "intent": "staff", "response": "", "enabled": True},
+    {"id": "links", "label": "Useful links", "phrases": ["links", "website", "invite link", "social links"], "intent": "links", "response": "", "enabled": True},
+]
+
+def default_echo_config() -> dict:
+    return {
+        "enabled": False,
+        "identity": {"display_name": "Echo", "avatar_url": None},
+        "starters": copy.deepcopy(DEFAULT_STARTERS),
+        "listen_channel_ids": [],
+        "cooldown_seconds": 5,
+    }
+
+def _normalise(value: str) -> str:
+    value = value.casefold()
+    value = re.sub(r"<@!?\d+>", " ", value)
+    value = re.sub(r"[^\w\s'-]", " ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+def _contains_name(content: str, name: str, bot_id: int | None = None) -> bool:
+    if bot_id and re.search(rf"<@!?{bot_id}>", content):
+        return True
+    name = _normalise(name)
+    text = _normalise(content)
+    if not name:
+        return False
+    return bool(re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", text))
+
+def _intent(content: str, starters: list[dict]) -> dict | None:
+    text = _normalise(content)
+    # Longest phrase wins, so "help with commands" resolves to command help.
+    matches: list[tuple[int, dict]] = []
+    for starter in starters:
+        if not starter.get("enabled", True):
+            continue
+        phrases = starter.get("phrases", [])
+        if not isinstance(phrases, list):
+            continue
+        for phrase in phrases:
+            phrase = _normalise(str(phrase))
+            if phrase and re.search(rf"(?<![\w]){re.escape(phrase)}(?![\w])", text):
+                matches.append((len(phrase), starter))
+    if not matches:
+        return None
+    return max(matches, key=lambda item: item[0])[1]
+
+def _module_guide(guild: discord.Guild, intent: str, cfg: dict) -> discord.Embed | str | None:
+    modules = cfg.get("enabled_modules", {})
+    enabled = [name for name, active in modules.items() if active]
+    if intent == "help":
+        lines = []
+        descriptions = {
+            "server_management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server tools."),
+            "echo": ("Echo", "Ask questions by addressing Echo's configured name. Echo finds the relevant help or saved answer."),
+            "games": ("Games", "Community games and game experiences."),
+            "archives": ("Archives", "Save and organize notes, books, pages, and knowledge."),
+        }
+        for key in enabled:
+            title, description = descriptions.get(key, (key.replace("_", " ").title(), "Available NEXUS module."))
+            lines.append(f"**{title}** — {description}")
+        if not lines:
+            return "No modules are enabled in this server yet. A server administrator can enable modules from the NEXUS website."
+        return discord.Embed(title="Here's how I can help", description="\n\n".join(lines), color=discord.Color.blurple())
+    if intent == "commands":
+        if not modules.get("server_management"):
+            return "Server Management is not enabled here, so its commands are unavailable."
+        commands = sorted({command.name for command in guild._state._get_client().tree.get_commands(guild=guild)})
+        if not commands:
+            return "I couldn't find any published module commands yet. Try again after the module finishes syncing."
+        return discord.Embed(title="Available server commands", description="\n".join(f"• `/{name}`" for name in commands), color=discord.Color.blurple())
+    if intent == "rules":
+        return "I can help with the server rules, but an administrator hasn't added a rules answer for Echo yet."
+    if intent == "tickets":
+        if modules.get("server_management"):
+            return "Use the server's ticket panel to open a support ticket. If you can't find it, ask a moderator where the panel is posted."
+        return "The ticket system isn't available because Server Management is not enabled."
+    if intent == "staff":
+        members = [member for member in guild.members if not member.bot and (member.guild_permissions.administrator or member.guild_permissions.manage_guild)]
+        if not members:
+            return "I couldn't find any visible server administrators."
+        return "Server administrators: " + ", ".join(member.mention for member in members[:15])
+    if intent == "links":
+        return f"NEXUS dashboard: https://nexus.onrender.com/\nUse the server's configured links for other destinations."
+    return None
+
+class EchoModule:
+    def __init__(self, bot: discord.Client, management: Any):
+        self.bot = bot
+        self.management = management
+        self.last_response: dict[tuple[int, int], float] = {}
+
+    async def send(self, message: discord.Message, content: str | None = None, embed: discord.Embed | None = None):
+        cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
+        identity = cfg.get("identity", {})
+        name = str(identity.get("display_name") or "Echo").strip()[:80] or "Echo"
+        avatar = identity.get("avatar_url")
+        channel = message.channel
+        if isinstance(channel, discord.Thread):
+            parent = channel.parent
+        else:
+            parent = channel
+        if isinstance(parent, discord.TextChannel) and message.guild.me and message.guild.me.guild_permissions.manage_webhooks:
+            hooks = await parent.webhooks()
+            hook = discord.utils.get(hooks, name="NEXUS Echo")
+            if hook is None:
+                hook = await parent.create_webhook(name="NEXUS Echo", reason="NEXUS Echo module replies")
+            kwargs = {"username": name, "wait": True, "allowed_mentions": discord.AllowedMentions.none()}
+            if avatar and isinstance(avatar, str) and avatar.startswith("https://"):
+                kwargs["avatar_url"] = avatar
+            await hook.send(content=content, embed=embed, **kwargs)
+            return
+        await message.reply(content=content, embed=embed, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+
+    async def on_message(self, message: discord.Message):
+        if message.author.bot or not message.guild:
+            return
+        cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
+        if not cfg.get("enabled"):
+            return
+        channel_ids = cfg.get("listen_channel_ids", [])
+        if channel_ids and str(message.channel.id) not in {str(item) for item in channel_ids}:
+            return
+        identity = cfg.get("identity", {})
+        name = identity.get("display_name") or "Echo"
+        if not _contains_name(message.content or "", name, self.bot.user.id if self.bot.user else None):
+            return
+        key = (message.guild.id, message.author.id)
+        now = time.monotonic()
+        cooldown = max(1, min(60, int(cfg.get("cooldown_seconds", 5))))
+        if now - self.last_response.get(key, 0) < cooldown:
+            return
+        starters = cfg.get("starters", DEFAULT_STARTERS)
+        selected = _intent(message.content or "", starters)
+        if selected is None:
+            await self.send(message, f"I'm here! Try asking me about **help**, **commands**, **rules**, **tickets**, **staff**, or **links**.")
+            self.last_response[key] = now
+            return
+        response = str(selected.get("response") or "").strip()
+        if response:
+            await self.send(message, response)
+        else:
+            result = _module_guide(message.guild, str(selected.get("intent", "")), self.management.gcfg(message.guild.id))
+            if result is None:
+                await self.send(message, "I found your request, but this starter doesn't have a response configured yet.")
+            elif isinstance(result, discord.Embed):
+                await self.send(message, embed=result)
+            else:
+                await self.send(message, result)
+        self.last_response[key] = now
+
+def install(bot: discord.Client, management: Any) -> EchoModule:
+    module = EchoModule(bot, management)
+    bot.add_listener(module.on_message, "on_message")
+    return module

@@ -38,14 +38,17 @@ def _normalise(value: str) -> str:
     value = re.sub(r"[^\w\s'-]", " ", value)
     return re.sub(r"\s+", " ", value).strip()
 
+PERSONA_ALIASES = ("kogane", "echo", "atlas")
+
+def _persona_names(name: str) -> list[str]:
+    values = [name, *PERSONA_ALIASES]
+    return list(dict.fromkeys(value for value in (_normalise(str(item)) for item in values) if value))
+
 def _contains_name(content: str, name: str, bot_id: int | None = None) -> bool:
     if bot_id and re.search(rf"<@!?{bot_id}>", content):
         return True
-    name = _normalise(name)
     text = _normalise(content)
-    if not name:
-        return False
-    return bool(re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", text))
+    return any(re.search(rf"(?<![\w]){re.escape(alias)}(?![\w])", text) for alias in _persona_names(name))
 
 def _starter_guide(starters: list[dict]) -> discord.Embed | str:
     """Show configured starter labels when someone simply addresses the persona."""
@@ -356,13 +359,12 @@ class EchoModule:
         selected = _intent(raw_content, starters)
         # A bare persona name is the shortest form of the built-in help request.
         remainder = _normalise(raw_content)
-        normal_name = _normalise(str(name))
-        if normal_name:
-            remainder = re.sub(rf"(?<![\w]){re.escape(normal_name)}(?![\w])", " ", remainder)
+        for persona_name in _persona_names(str(name)):
+            remainder = re.sub(rf"(?<![\w]){re.escape(persona_name)}(?![\w])", " ", remainder)
         if self.bot.user:
             remainder = _normalise(re.sub(rf"<@!?{self.bot.user.id}>", " ", raw_content))
-            if normal_name:
-                remainder = re.sub(rf"(?<![\w]){re.escape(normal_name)}(?![\w])", " ", remainder)
+            for persona_name in _persona_names(str(name)):
+                remainder = re.sub(rf"(?<![\w]){re.escape(persona_name)}(?![\w])", " ", remainder)
         # A bare persona/bot mention should introduce the configured starter names,
         # not list NEXUS module names or fall back to a hard-coded phrase list.
         if selected is None and not remainder.strip():

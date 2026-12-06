@@ -125,6 +125,25 @@ def _link_channel_references(guild: discord.Guild, content: str) -> str:
     return re.sub(r"(?<![\w])#([a-zA-Z0-9_-]{1,100})\b", replace, content)
 
 
+def _link_role_references(guild: discord.Guild, content: str) -> str:
+    # Longest names first so multi-word roles are matched as a single role.
+    roles = sorted(
+        (role for role in guild.roles if not role.is_default() and not role.managed),
+        key=lambda role: len(role.name),
+        reverse=True,
+    )
+    for role in roles:
+        if not role.name or role.name.casefold() in {"everyone", "here"}:
+            continue
+        pattern = rf"(?<![\w@])@{re.escape(role.name)}(?![\w])"
+        content = re.sub(pattern, lambda _match, mention=role.mention: mention, content, flags=re.IGNORECASE)
+    return content
+
+def _explicit_role_mentions(guild: discord.Guild, content: str) -> list[discord.Role]:
+    role_ids = {int(value) for value in re.findall(r"<@&(\d+)>", content)}
+    return [role for role in guild.roles if role.id in role_ids and not role.is_default() and not role.managed]
+
+
 def _module_guide(guild: discord.Guild, intent: str, cfg: dict, bot: discord.Client) -> discord.Embed | str | None:
     modules = cfg.get("enabled_modules", {})
     enabled = [name for name, active in modules.items() if active]
@@ -174,8 +193,12 @@ class EchoModule:
 
     async def send(self, message: discord.Message, content: str | None = None, embed: discord.Embed | None = None):
         cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
+        allowed_roles: list[discord.Role] = []
         if content:
             content = _link_channel_references(message.guild, content)
+            content = _link_role_references(message.guild, content)
+            allowed_roles = _explicit_role_mentions(message.guild, content)
+        allowed_mentions = discord.AllowedMentions(everyone=False, users=False, roles=allowed_roles, replied_user=False)
         identity = cfg.get("identity", {})
         name = str(identity.get("display_name") or "Echo").strip()[:80] or "Echo"
         avatar = identity.get("avatar_url")
@@ -190,7 +213,7 @@ class EchoModule:
                 hook = discord.utils.get(hooks, name="NEXUS Echo")
                 if hook is None:
                     hook = await parent.create_webhook(name="NEXUS Echo", reason="NEXUS Echo module replies")
-                kwargs = {"username": name, "wait": True, "allowed_mentions": discord.AllowedMentions.none()}
+                kwargs = {"username": name, "wait": True, "allowed_mentions": allowed_mentions}
                 if avatar and isinstance(avatar, str) and avatar.startswith("https://"):
                     kwargs["avatar_url"] = avatar
                 if isinstance(channel, discord.Thread):
@@ -199,7 +222,7 @@ class EchoModule:
                 return
             except (discord.Forbidden, discord.HTTPException):
                 pass
-        await message.reply(content=content, embed=embed, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+        await message.reply(content=content, embed=embed, mention_author=False, allowed_mentions=allowed_mentions)
 
     async def on_message(self, message: discord.Message):
         if message.author.bot or not message.guild:

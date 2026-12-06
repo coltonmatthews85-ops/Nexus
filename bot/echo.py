@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 import discord
+import logging
 
 DEFAULT_STARTERS = [
     {"id": "help", "label": "General help", "phrases": ["help", "can i get help", "need help", "what can you do"], "intent": "help", "response": "", "enabled": True},
@@ -258,13 +259,40 @@ class EchoModule:
     async def on_message(self, message: discord.Message):
         if message.author.bot or not message.guild:
             return
-        cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
-        if not cfg.get("enabled"):
+        try:
+            await self._handle_message(message)
+        except Exception:
+            logging.getLogger("nexus.echo").exception(
+                "Echo failed while handling a message (guild=%s channel=%s message=%s)",
+                message.guild.id, message.channel.id, message.id,
+            )
+            try:
+                await message.reply(
+                    "I ran into an internal problem while preparing that reply. Please let a server administrator know so they can check the NEXUS logs.",
+                    mention_author=False,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except Exception:
+                logging.getLogger("nexus.echo").exception(
+                    "Echo could not send its error notice (guild=%s channel=%s)",
+                    message.guild.id, message.channel.id,
+                )
+
+    async def _handle_message(self, message: discord.Message):
+        if message.author.bot or not message.guild:
             return
-        # Echo intentionally listens in every channel where Discord grants access.
+        cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
         identity = cfg.get("identity", {})
         name = identity.get("display_name") or "Echo"
-        if not _contains_name(message.content or "", name, self.bot.user.id if self.bot.user else None):
+        addressed = _contains_name(message.content or "", name, self.bot.user.id if self.bot.user else None)
+        if not cfg.get("enabled"):
+            if addressed:
+                logging.getLogger("nexus.echo").info(
+                    "Ignored addressed message because Echo is disabled (guild=%s)", message.guild.id
+                )
+            return
+        # Echo intentionally listens in every channel where Discord grants access.
+        if not addressed:
             return
         now = time.monotonic()
         # Claim the message before awaited work so concurrent callbacks cannot race.

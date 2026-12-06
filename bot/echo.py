@@ -126,17 +126,18 @@ def _link_channel_references(guild: discord.Guild, content: str) -> str:
 
 
 def _link_role_references(guild: discord.Guild, content: str) -> str:
-    by_name = {
-        re.sub(r"[^a-z0-9_-]", "", role.name.casefold()): role
-        for role in guild.roles
-        if not role.is_default() and not role.managed
-    }
-    def replace(match: re.Match) -> str:
-        role = by_name.get(match.group(1).casefold())
-        return role.mention if role else match.group(0)
-    # Never convert @everyone or @here into mass mentions.
-    return re.sub(r"(?<![\w@])@([a-zA-Z0-9_-]{1,100})\b", replace, content)
-
+    # Longest names first so multi-word roles are matched as a single role.
+    roles = sorted(
+        (role for role in guild.roles if not role.is_default() and not role.managed),
+        key=lambda role: len(role.name),
+        reverse=True,
+    )
+    for role in roles:
+        if not role.name or role.name.casefold() in {"everyone", "here"}:
+            continue
+        pattern = rf"(?<![\w@])@{re.escape(role.name)}(?![\w])"
+        content = re.sub(pattern, lambda _match, mention=role.mention: mention, content, flags=re.IGNORECASE)
+    return content
 
 def _explicit_role_mentions(guild: discord.Guild, content: str) -> list[discord.Role]:
     role_ids = {int(value) for value in re.findall(r"<@&(\d+)>", content)}

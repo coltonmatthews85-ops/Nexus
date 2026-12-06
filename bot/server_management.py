@@ -4395,6 +4395,23 @@ async def _api_guild(request: web.Request):
         raise web.HTTPNotFound(text='Bot is not in this server')
     return guild, gcfg(guild_id)
 
+def _archive_cover_thumbnail(value: Any) -> str | None:
+    """Return a compact dashboard thumbnail instead of shipping full cover originals."""
+    if not isinstance(value, str) or not value.startswith('data:image/') or ';base64,' not in value:
+        return value if isinstance(value, str) and value.startswith('https://') else None
+    try:
+        raw = base64.b64decode(value.split(',', 1)[1], validate=True)
+        with Image.open(io.BytesIO(raw)) as source:
+            source.seek(0)
+            image = ImageOps.exif_transpose(source).convert('RGB')
+            image = ImageOps.fit(image, (120, 160), method=Image.Resampling.LANCZOS)
+            output = io.BytesIO()
+            image.save(output, format='JPEG', quality=48, optimize=True)
+        return 'data:image/jpeg;base64,' + base64.b64encode(output.getvalue()).decode('ascii')
+    except Exception:
+        return None
+
+
 async def api_guild_config(request: web.Request):
     guild, cfg = await _api_guild(request)
     automod = copy.deepcopy(cfg.get('automod_settings', {}))
@@ -4419,9 +4436,15 @@ async def api_guild_config(request: web.Request):
         'echo': copy.deepcopy(cfg.get('echo', {})),
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
+        # Keep dashboard config responses small. Book-cover originals remain in
+        # storage; the Archives page receives compact thumbnails for its catalog.
         'archive_library': {
             'conversations': [
-                {k: copy.deepcopy(v) for k, v in record.items() if k != 'messages'} | {'message_count': len(record.get('messages', []))}
+                {
+                    **{k: copy.deepcopy(v) for k, v in record.items() if k not in {'messages', 'cover_image'}},
+                    'cover_image': _archive_cover_thumbnail(record.get('cover_image')),
+                    'message_count': len(record.get('messages', [])),
+                }
                 for record in cfg.get('archive_library', {}).get('conversations', [])[-40:]
             ],
             'quotes': copy.deepcopy(cfg.get('archive_library', {}).get('quotes', [])[-150:]),
@@ -4608,7 +4631,6 @@ async def api_update_modules(request: web.Request):
     if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A SERVER MANAGEMENT command update is already in progress.')
     modules['server_management'] = enabled
-    save_config(config)
     _module_sync_status[guild.id] = {
         'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None
     }

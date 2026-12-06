@@ -48,7 +48,7 @@ archives_module = archives_code.install(client, management)
 management.configure_module_commands(
     management._module_command_templates + [
         copy.deepcopy(archives_module.group),
-        copy.deepcopy(archives_module.bot.tree.get_command('quote')),
+        copy.deepcopy(archives_module.quote_command),
         copy.deepcopy(archives_module.quote_context),
     ]
 )

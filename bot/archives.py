@@ -33,20 +33,18 @@ def parse_ref(value: str) -> tuple[int | None, int]:
     raise ValueError("Use a Discord message link or message ID.")
 
 def archive_text(record: dict) -> str:
-    lines = [
-        f"ARCHIVE: {record.get('title', 'Conversation')}",
-        f"Server: {record.get('guild_name', '')}",
-        f"Channel: #{record.get('channel_name', '')}",
-        f"Messages: {len(record.get('messages', []))}",
-        f"First: {record.get('first_message_url', '')}",
-        f"Last: {record.get('last_message_url', '')}", "",
-    ]
-    for msg in record.get("messages", []):
-        lines.extend([f"[{msg.get('created_at', '')}] {msg.get('author_name', 'Unknown')}:", msg.get("content") or "[No text content]"])
-        for item in msg.get("attachments", []):
-            lines.append(f"Attachment: {item.get('filename', 'file')} — {item.get('url', '')}")
-        lines.append("")
-    return "\n".join(lines)
+    """Render the saved conversation as a styled HTML book."""
+    esc = lambda value: html_lib.escape(str(value or ""), quote=True)
+    cards = []
+    for index, msg in enumerate(record.get("messages", []), 1):
+        reply = msg.get("reply_to") or {}
+        reply_html = ""
+        if reply:
+            reply_html = '<aside class="reply"><b>↳ REPLYING TO ' + esc(reply.get("author_name", "Unknown")) + '</b><p>' + esc(reply.get("content", "[No text content]")) + '</p></aside>'
+        body = esc(msg.get("content") or "[No text content]").replace("\n", "<br>")
+        cards.append('<article><header><b>' + esc(msg.get("author_name", "Unknown")) + '</b><small>' + esc(msg.get("created_at", "")) + '</small></header>' + reply_html + '<p>' + body + '</p></article>')
+    title = esc(record.get("title", "Conversation"))
+    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title><style>*{box-sizing:border-box}body{margin:0;padding:32px 16px;background:radial-gradient(ellipse at top,#1c2b4b,#090d18 70%);color:#edf2ff;font:15px/1.65 system-ui,sans-serif}main{max-width:850px;margin:auto}.cover{padding:30px;border:1px solid #344461;border-radius:20px;background:linear-gradient(135deg,#263b61,#111a2c);margin-bottom:24px}.eyebrow{color:#aebfff;letter-spacing:.18em;font-size:11px;font-weight:800}h1{font-size:clamp(28px,5vw,42px);margin:10px 0}.meta,small{color:#a5b2ca}article{padding:18px 20px;margin:12px 0;border:1px solid #283752;border-radius:15px;background:#111a2c}header{display:flex;gap:14px;align-items:baseline;border-bottom:1px solid #ffffff18;padding-bottom:9px}small{font-size:11px}p{overflow-wrap:anywhere}a{color:#bdceff}.reply{padding:9px 13px;margin:12px 0;border-left:3px solid #91a8ef;border-radius:0 10px 10px 0;background:#1d2a43}.reply b{font-size:10px;letter-spacing:.1em;color:#bdceff}.reply p{font-size:13px;margin:4px 0}footer{text-align:center;color:#a5b2ca;padding:25px}@media(max-width:600px){body{padding:16px 10px}article{padding:14px}.cover{padding:22px}}</style></head><body><main><section class="cover"><div class="eyebrow">NEXUS ARCHIVES · CONVERSATION BOOK</div><h1>' + title + '</h1><div class="meta">' + esc(record.get("guild_name", "")) + ' · #' + esc(record.get("channel_name", "")) + ' · ' + str(len(cards)) + ' messages</div></section>' + "".join(cards) + '<footer>Preserved by NEXUS Archives · ' + esc(record.get("id", "")) + '</footer></main></body></html>'
 
 def identity_avatar_attachment(identity: dict) -> discord.File | None:
     avatar = identity.get("avatar_url")
@@ -231,7 +229,7 @@ class ArchivesModule:
             # stored/imported URL forms there. Uploaded PNG identities are shown
             # safely as an attachment thumbnail below.
             embed.set_author(name=identity.get("display_name") or "Archives")
-            files = [discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.txt")]
+            files = [discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.html")]
             avatar_file = identity_avatar_attachment(identity)
             if avatar_file:
                 files.append(avatar_file)

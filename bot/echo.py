@@ -65,7 +65,7 @@ def _intent(content: str, starters: list[dict]) -> dict | None:
     priority = {'commands': 6, 'rules': 5, 'tickets': 5, 'staff': 4, 'links': 4, 'help': 1}
     return max(matches, key=lambda item: (priority.get(str(item[1].get('intent', 'custom')), 2), item[0]))[1]
 
-def _module_guide(guild: discord.Guild, intent: str, cfg: dict) -> discord.Embed | str | None:
+def _module_guide(guild: discord.Guild, intent: str, cfg: dict, bot: discord.Client) -> discord.Embed | str | None:
     modules = cfg.get("enabled_modules", {})
     enabled = [name for name, active in modules.items() if active]
     if intent == "help":
@@ -85,7 +85,7 @@ def _module_guide(guild: discord.Guild, intent: str, cfg: dict) -> discord.Embed
     if intent == "commands":
         if not modules.get("server_management"):
             return "Server Management is not enabled here, so its commands are unavailable."
-        commands = sorted({command.name for command in guild._state._get_client().tree.get_commands(guild=guild)})
+        commands = sorted({command.name for command in bot.tree.get_commands(guild=guild)})
         if not commands:
             return "I couldn't find any published module commands yet. Try again after the module finishes syncing."
         return discord.Embed(title="Available server commands", description="\n".join(f"• `/{name}`" for name in commands), color=discord.Color.blurple())
@@ -121,15 +121,18 @@ class EchoModule:
         else:
             parent = channel
         if isinstance(parent, discord.TextChannel) and message.guild.me and message.guild.me.guild_permissions.manage_webhooks:
-            hooks = await parent.webhooks()
-            hook = discord.utils.get(hooks, name="NEXUS Echo")
-            if hook is None:
-                hook = await parent.create_webhook(name="NEXUS Echo", reason="NEXUS Echo module replies")
-            kwargs = {"username": name, "wait": True, "allowed_mentions": discord.AllowedMentions.none()}
-            if avatar and isinstance(avatar, str) and avatar.startswith("https://"):
-                kwargs["avatar_url"] = avatar
-            await hook.send(content=content, embed=embed, **kwargs)
-            return
+            try:
+                hooks = await parent.webhooks()
+                hook = discord.utils.get(hooks, name="NEXUS Echo")
+                if hook is None:
+                    hook = await parent.create_webhook(name="NEXUS Echo", reason="NEXUS Echo module replies")
+                kwargs = {"username": name, "wait": True, "allowed_mentions": discord.AllowedMentions.none()}
+                if avatar and isinstance(avatar, str) and avatar.startswith("https://"):
+                    kwargs["avatar_url"] = avatar
+                await hook.send(content=content, embed=embed, **kwargs)
+                return
+            except (discord.Forbidden, discord.HTTPException):
+                pass
         await message.reply(content=content, embed=embed, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
 
     async def on_message(self, message: discord.Message):
@@ -172,7 +175,7 @@ class EchoModule:
         if response:
             await self.send(message, response)
         else:
-            result = _module_guide(message.guild, str(selected.get("intent", "")), self.management.gcfg(message.guild.id))
+            result = _module_guide(message.guild, str(selected.get("intent", "")), self.management.gcfg(message.guild.id), self.bot)
             if result is None:
                 await self.send(message, "I found your request, but this starter doesn't have a response configured yet.")
             elif isinstance(result, discord.Embed):

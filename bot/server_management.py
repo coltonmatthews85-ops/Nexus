@@ -4245,7 +4245,15 @@ def configure_module_commands(commands_to_register: list | None = None) -> None:
     """Compatibility hook; normal startup uses the import-time module snapshot."""
     global _module_command_templates
     if commands_to_register is not None:
-        _module_command_templates = [copy.deepcopy(command) for command in commands_to_register]
+        _module_command_templates = [
+            copy.deepcopy(command) for command in commands_to_register
+            if command is not None
+        ]
+    # A missing optional module command must never prevent the bot/API from
+    # starting. Keep the registry limited to actual Discord app-command objects.
+    _module_command_templates = [
+        command for command in _module_command_templates if command is not None
+    ]
     names = [command.name for command in _module_command_templates]
     print(f'NEXUS module command registry: count={len(names)} commands={",".join(names)}', flush=True)
 

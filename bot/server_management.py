@@ -4305,10 +4305,22 @@ def configure_module_commands(commands_to_register: list | None = None) -> None:
             if command is not None
         ]
     # A missing optional module command must never prevent the bot/API from
-    # starting. Keep the registry limited to actual Discord app-command objects.
-    _module_command_templates = [
-        command for command in _module_command_templates if command is not None
-    ]
+    # starting. Keep only actual Discord app-command objects and deduplicate
+    # by Discord's registration identity (command type + top-level name).
+    # This is important for context menus, which may share names with slash
+    # commands but are distinct command types.
+    unique_templates = []
+    seen_command_keys = set()
+    for command in _module_command_templates:
+        if command is None or not hasattr(command, 'name'):
+            continue
+        command_type = getattr(command, 'type', None)
+        key = (str(command_type), str(command.name).casefold())
+        if key in seen_command_keys:
+            continue
+        seen_command_keys.add(key)
+        unique_templates.append(command)
+    _module_command_templates = unique_templates
     names = [command.name for command in _module_command_templates]
     print(f'NEXUS module command registry: count={len(names)} commands={",".join(names)}', flush=True)
 

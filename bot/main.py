@@ -115,11 +115,11 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
 
 
 # SERVER MANAGEMENT commands are registered only in guilds where the module is enabled.
-# Keep /help as the sole global command; the module owns per-guild command syncing.
+# Keep /nexus and /help as the only global commands; modules publish their own commands per guild.
 # SERVER MANAGEMENT keeps its own import-time command snapshot. Remove those
 # commands from the global tree so only NEXUS /help is globally published.
 for _command in list(tree.get_commands()):
-    if _command.name != "help":
+    if _command.name not in {"help", "nexus"}:
         tree.remove_command(_command.name)
 
 

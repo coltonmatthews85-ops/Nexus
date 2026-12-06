@@ -48,6 +48,17 @@ def archive_text(record: dict) -> str:
         lines.append("")
     return "\n".join(lines)
 
+def identity_avatar_attachment(identity: dict) -> discord.File | None:
+    avatar = identity.get("avatar_url")
+    if isinstance(avatar, str) and avatar.startswith("data:image/png;base64,"):
+        try:
+            raw = base64.b64decode(avatar.split(",", 1)[1], validate=True)
+            return discord.File(io.BytesIO(raw), filename="archives-avatar.png") if raw else None
+        except Exception:
+            return None
+    return None
+
+
 def snapshot(message: discord.Message) -> dict:
     return {
         "id": str(message.id), "author_id": str(message.author.id),
@@ -196,8 +207,13 @@ class ArchivesModule:
             identity = cfg["archives"].get("identity", {})
             avatar = identity.get("avatar_url")
             embed.set_author(name=identity.get("display_name") or "Archives", icon_url=avatar if isinstance(avatar, str) and avatar.startswith("https://") else discord.utils.MISSING)
+            files = [discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.txt")]
+            avatar_file = identity_avatar_attachment(identity)
+            if avatar_file:
+                files.append(avatar_file)
+                embed.set_thumbnail(url="attachment://archives-avatar.png")
             embed.set_footer(text=f"NEXUS Archives · {record['id']}")
-            posted = await archive_channel.send(embed=embed, file=discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.txt"), allowed_mentions=discord.AllowedMentions.none())
+            posted = await archive_channel.send(embed=embed, files=files, allowed_mentions=discord.AllowedMentions.none())
             record["archive_post_url"] = posted.jump_url
             await persist(self.management)
             await interaction.followup.send(f"Saved **{len(messages)} messages** as archive {record['id']}. [Open archive]({posted.jump_url})", ephemeral=True)
@@ -246,8 +262,11 @@ class ArchivesModule:
         identity = cfg["archives"].get("identity", {})
         avatar = identity.get("avatar_url")
         embed.set_author(name=identity.get("display_name") or "Archives", icon_url=avatar if isinstance(avatar, str) and avatar.startswith("https://") else discord.utils.MISSING)
+        avatar_file = identity_avatar_attachment(identity)
+        if avatar_file:
+            embed.set_thumbnail(url="attachment://archives-avatar.png")
         embed.set_footer(text=f"NEXUS Archives · Quote {record['id']}")
-        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await channel.send(embed=embed, files=[avatar_file] if avatar_file else [], allowed_mentions=discord.AllowedMentions.none())
         await interaction.followup.send(f"Quote saved as {record['id']}.", ephemeral=True)
 
     async def quote_message(self, interaction: discord.Interaction, message: discord.Message):

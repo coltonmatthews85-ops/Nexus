@@ -4588,7 +4588,7 @@ async def api_update_archives(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    allowed = {'enabled', 'archive_channel_id', 'display_name', 'avatar_url', 'retention_days'}
+    allowed = {'enabled', 'archive_channel_id', 'display_name', 'avatar_url'}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Invalid Archives settings')
     current = cfg.setdefault('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})
@@ -4609,14 +4609,11 @@ async def api_update_archives(request: web.Request):
         avatar = None
     elif not isinstance(avatar, str) or len(avatar) > 2000 or urllib.parse.urlparse(avatar).scheme != 'https' or not urllib.parse.urlparse(avatar).netloc:
         raise web.HTTPBadRequest(text='Avatar must be a public HTTPS image URL')
-    retention = payload.get('retention_days', current.get('retention_days', 0))
-    if not isinstance(retention, int) or retention not in (0, 30, 90, 180, 365):
-        raise web.HTTPBadRequest(text='Retention must be Never or 30, 90, 180, or 365 days')
     modules = cfg.setdefault('enabled_modules', {})
     previous = bool(modules.get('archives', False))
-    if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
+    if enabled != previous and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A module command update is already in progress.')
-    cfg['archives'] = {'identity': {'display_name': name.strip(), 'avatar_url': avatar}, 'archive_channel_id': str(channel_id) if channel_id else None, 'retention_days': retention}
+    cfg['archives'] = {'identity': {'display_name': name.strip(), 'avatar_url': avatar}, 'archive_channel_id': str(channel_id) if channel_id else None, 'retention_days': current.get('retention_days', 0)}
     modules['archives'] = enabled
     cloud_save = save_config(config)
     if cloud_save is not None:
@@ -4625,10 +4622,11 @@ async def api_update_archives(request: web.Request):
         except Exception as exc:
             modules['archives'] = previous
             raise web.HTTPBadGateway(text=f'Could not persist Archives settings: {type(exc).__name__}')
-    _module_sync_status[guild.id] = {'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None}
-    task = asyncio.create_task(_finish_archives_toggle(guild, enabled, previous))
-    _module_sync_tasks[guild.id] = task
-    return web.json_response({'ok': True, 'archives': copy.deepcopy(cfg['archives']), 'modules': copy.deepcopy(modules), 'module_sync': copy.deepcopy(_module_sync_status[guild.id])})
+    if enabled != previous:
+        _module_sync_status[guild.id] = {'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None}
+        task = asyncio.create_task(_finish_archives_toggle(guild, enabled, previous))
+        _module_sync_tasks[guild.id] = task
+    return web.json_response({'ok': True, 'archives': copy.deepcopy(cfg['archives']), 'modules': copy.deepcopy(modules), 'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle', 'enabled': enabled}))})
 
 
 async def api_update_echo(request: web.Request):

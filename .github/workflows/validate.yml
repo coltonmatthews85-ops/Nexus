@@ -26,6 +26,22 @@ jobs:
         run: python -m compileall -q bot
       - name: Validate dashboard JavaScript
         run: node --check website/dashboard.js
+      - name: Validate Echo intent matching and dashboard script
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from bot.echo import DEFAULT_STARTERS, _contains_name, _intent
+
+          message = "Can I get help with the Atlas commands?"
+          assert _contains_name(message, "Atlas"), "Echo must detect its configured name anywhere in the sentence"
+          assert not _contains_name("Can I get help with the commands?", "Atlas"), "Echo must require its configured name"
+          assert _intent(message, DEFAULT_STARTERS)["intent"] == "commands", "Specific command intent must outrank generic help"
+          html = Path("website/echo.html").read_text(encoding="utf-8")
+          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/echo-dashboard.js").write_text(script, encoding="utf-8")
+          print("Echo name-first intent checks passed.")
+          PY
+          node --check /tmp/echo-dashboard.js
       - name: Verify command registry
         run: |
           python - <<'PY'

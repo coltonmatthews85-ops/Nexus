@@ -96,6 +96,10 @@ class ArchivesModule:
         async def quote(interaction: discord.Interaction, text: str, author: str | None = None, source: str | None = None):
             await self.save_quote(interaction, text, author, source)
 
+        # Keep the command object directly; tree lookups can return None when
+        # command registration has been altered during module initialization.
+        self.quote_command = quote
+
         async def quote_message_callback(interaction: discord.Interaction, message: discord.Message):
             if not interaction.guild or not self.management.gcfg(interaction.guild.id).get("enabled_modules", {}).get("archives", False):
                 await interaction.response.send_message("ARCHIVES is disabled in this server. Enable it from the NEXUS website.", ephemeral=True)

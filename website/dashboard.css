@@ -141,3 +141,8 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 .permission-item strong{font-size:10px;color:#e5eaf7}
 .permission-item small{font-size:9px;color:var(--muted);margin-top:3px;line-height:1.35}
 @media(max-width:560px){.permission-summary{padding:13px}.permission-list{grid-template-columns:1fr}}
+
+/* Give the dedicated identity page its own clean settings surface. */
+.identity-panel .module-identity{grid-column:auto;border:1px solid var(--line);border-radius:9px;background:#101725;margin:0;padding:20px;grid-template-columns:minmax(190px,.8fr) minmax(280px,1.2fr)}
+.identity-panel .identity-fields{align-content:start}
+@media(max-width:760px){.identity-panel .module-identity{grid-template-columns:1fr}}

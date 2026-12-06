@@ -46,8 +46,7 @@ def archive_text(record: dict) -> str:
         for item in msg.get("attachments", []):
             lines.append(f"Attachment: {item.get('filename', 'file')} — {item.get('url', '')}")
         lines.append("")
-    return "
-".join(lines)
+    return "\\n".join(lines)
 
 def snapshot(message: discord.Message) -> dict:
     return {
@@ -238,8 +237,7 @@ class ArchivesModule:
         library = bucket(self.management, interaction.guild.id)["archive_library"]
         rows = [f"Conversation · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
         rows += [f"Quote · {r['id']} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
-        embed = discord.Embed(title="NEXUS Archives", description="
-".join(rows) if rows else "Nothing has been archived yet.", color=discord.Color.blurple())
+        embed = discord.Embed(title="NEXUS Archives", description="\\n".join(rows) if rows else "Nothing has been archived yet.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     async def view_saved(self, interaction, archive_id):

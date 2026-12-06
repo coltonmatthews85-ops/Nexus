@@ -34,7 +34,8 @@ MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", "").strip()
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
-oauth_states: dict[str, float] = {}\noauth_return_paths: dict[str, str] = {}
+oauth_states: dict[str, float] = {}
+oauth_return_paths: dict[str, str] = {}
 
 from . import server_management as management
 from . import echo

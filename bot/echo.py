@@ -47,6 +47,23 @@ def _contains_name(content: str, name: str, bot_id: int | None = None) -> bool:
         return False
     return bool(re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", text))
 
+def _starter_guide(starters: list[dict]) -> discord.Embed | str:
+    """Show configured starter labels when someone simply addresses the persona."""
+    enabled = [item for item in starters if item.get("enabled", True)]
+    if not enabled:
+        return "I'm here, but no starter phrases are enabled yet. A server administrator can add them in the NEXUS Echo dashboard."
+    lines = []
+    for item in enabled:
+        label = str(item.get("label") or "Custom starter").strip()
+        phrases = item.get("phrases", [])
+        example = str(phrases[0]).strip() if isinstance(phrases, list) and phrases else ""
+        lines.append(f"**{label}**" + (f" — try “{example}”" if example else ""))
+    return discord.Embed(
+        title="Hi! Here's how I can help",
+        description="\n".join(lines),
+        color=discord.Color.blurple(),
+    )
+
 def _intent(content: str, starters: list[dict]) -> dict | None:
     text = _normalise(content)
     # Longest phrase wins, so "help with commands" resolves to command help.
@@ -346,10 +363,22 @@ class EchoModule:
             remainder = _normalise(re.sub(rf"<@!?{self.bot.user.id}>", " ", raw_content))
             if normal_name:
                 remainder = re.sub(rf"(?<![\w]){re.escape(normal_name)}(?![\w])", " ", remainder)
+        # A bare persona/bot mention should introduce the configured starter names,
+        # not list NEXUS module names or fall back to a hard-coded phrase list.
         if selected is None and not remainder.strip():
-            selected = next((item for item in starters if item.get("intent") == "help" and item.get("enabled", True)), None)
+            guide = _starter_guide(starters)
+            if isinstance(guide, discord.Embed):
+                await self.send(message, embed=guide)
+            else:
+                await self.send(message, guide)
+            self.last_response[key] = now
+            return
         if selected is None:
-            await self.send(message, f"I'm here! Try asking me about **help**, **commands**, **rules**, **tickets**, **staff**, or **links**.")
+            guide = _starter_guide(starters)
+            if isinstance(guide, discord.Embed):
+                await self.send(message, embed=guide)
+            else:
+                await self.send(message, guide)
             self.last_response[key] = now
             return
         response = str(selected.get("response") or "").strip()

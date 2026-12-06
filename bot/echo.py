@@ -6,6 +6,7 @@ configured starter intents or owner-created trigger phrases.
 """
 from __future__ import annotations
 
+import base64
 import copy
 import re
 import time
@@ -190,6 +191,7 @@ class EchoModule:
         self.last_response: dict[tuple[int, int], float] = {}
         # Prevent duplicate listener calls for the same Discord message.
         self.processed_messages: dict[int, float] = {}
+        self.webhook_identity_cache: dict[tuple[int, int], tuple[str, str | None]] = {}
 
     async def send(self, message: discord.Message, content: str | None = None, embed: discord.Embed | None = None):
         cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
@@ -213,9 +215,18 @@ class EchoModule:
                 hook = discord.utils.get(hooks, name="NEXUS Echo")
                 if hook is None:
                     hook = await parent.create_webhook(name="NEXUS Echo", reason="NEXUS Echo module replies")
+                identity_key = (name, avatar)
+                cache_key = (message.guild.id, parent.id)
+                if self.webhook_identity_cache.get(cache_key) != identity_key:
+                    if isinstance(avatar, str) and avatar.startswith("data:image/png;base64,"):
+                        avatar_bytes = base64.b64decode(avatar.split(",", 1)[1], validate=True)
+                    elif isinstance(avatar, str) and avatar.startswith("https://"):
+                        avatar_bytes = await self.management._download_webhook_avatar(avatar)
+                    else:
+                        avatar_bytes = None
+                    hook = await hook.edit(name="NEXUS Echo", avatar=avatar_bytes, reason="Update NEXUS Echo profile picture")
+                    self.webhook_identity_cache[cache_key] = identity_key
                 kwargs = {"username": name, "wait": True, "allowed_mentions": allowed_mentions}
-                if avatar and isinstance(avatar, str) and avatar.startswith("https://"):
-                    kwargs["avatar_url"] = avatar
                 if isinstance(channel, discord.Thread):
                     kwargs["thread"] = channel
                 await hook.send(content=content, embed=embed, **kwargs)

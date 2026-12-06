@@ -129,6 +129,8 @@ class EchoModule:
                 kwargs = {"username": name, "wait": True, "allowed_mentions": discord.AllowedMentions.none()}
                 if avatar and isinstance(avatar, str) and avatar.startswith("https://"):
                     kwargs["avatar_url"] = avatar
+                if isinstance(channel, discord.Thread):
+                    kwargs["thread"] = channel
                 await hook.send(content=content, embed=embed, **kwargs)
                 return
             except (discord.Forbidden, discord.HTTPException):

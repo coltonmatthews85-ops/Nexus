@@ -35,13 +35,23 @@ MANAGEMENT_CLIENT_ID = os.getenv("SERVER_MANAGEMENT_CLIENT_ID", "").strip()
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
 oauth_states: dict[str, float] = {}
+oauth_return_paths: dict[str, str] = {}
 
 from . import server_management as management
 from . import echo
+from . import archives as archives_code
 
 client = management.bot
 tree = client.tree
 echo_module = echo.install(client, management)
+archives_module = archives_code.install(client, management)
+management.configure_module_commands(
+    management._module_command_templates + [
+        copy.deepcopy(archives_module.group),
+        copy.deepcopy(archives_module.bot.tree.get_command('quote')),
+        copy.deepcopy(archives_module.quote_context),
+    ]
+)
 
 
 def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
@@ -87,7 +97,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "server management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server utilities. Configure it on the NEXUS website; use its published slash commands for everyday actions."),
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
         "games": ("Games", "Community game systems and interactive experiences. Enable the Games module to make its features available."),
-        "archives": ("Archives", "A place for saved books, pages, notes, quotes, and knowledge. Enable the module to access its features."),
+        "archives": ("Archives", "Use /archive conversation with first and last message links to preserve every message in between. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive. Configure the destination on the Archives dashboard."),
     }
     if module:
         key = module.strip().casefold()
@@ -448,6 +458,11 @@ async def echo_page():
     return FileResponse(WEBSITE / "echo.html")
 
 
+@app.get("/archives", include_in_schema=False)
+async def archives_page():
+    return FileResponse(WEBSITE / "archives.html")
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok", "service": "nexus"}
@@ -463,6 +478,10 @@ async def discord_login(request: Request):
             oauth_states.pop(expired_state, None)
     state = secrets.token_urlsafe(32)
     oauth_states[state] = now + 600
+    return_path = request.query_params.get("next", "/server-management")
+    if not return_path.startswith("/") or return_path.startswith("//") or "\\" in return_path:
+        return_path = "/server-management"
+    oauth_return_paths[state] = return_path
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
         "redirect_uri": OAUTH_REDIRECT_URI,
@@ -482,6 +501,7 @@ async def discord_callback(request: Request):
     state = request.query_params.get("state")
     saved_state = request.cookies.get("nexus_oauth_state")
     expiry = oauth_states.pop(state or "", 0)
+    return_path = oauth_return_paths.pop(state or "", "/server-management")
     if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state) or expiry < time.time():
         return JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please try again."}, status_code=400)
     try:
@@ -527,7 +547,7 @@ async def discord_callback(request: Request):
             "user": user,
             "expires_at": time.time() + int(token_data.get("expires_in", 3600)),
         }
-        response = RedirectResponse("/server-management", status_code=303)
+        response = RedirectResponse(return_path, status_code=303)
         response.delete_cookie("nexus_oauth_state", path="/", secure=_cookie_secure(request), httponly=True, samesite="lax")
         response.set_cookie(
             "nexus_session", _seal_session(session_data), httponly=True, secure=_cookie_secure(request),
@@ -643,7 +663,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         if not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         body = await request.json()
-        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "roles_settings", "general", "echo"}:
+        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "roles_settings", "general", "echo", "archives"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
         values = body.get("values")
         if not isinstance(values, dict):

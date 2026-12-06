@@ -25,7 +25,9 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q bot
       - name: Validate dashboard JavaScript
-        run: node --check website/dashboard.js
+        run: |
+          node --check website/dashboard.js
+          node --check website/archives.js
       - name: Validate Echo intent matching and dashboard script
         run: |
           python - <<'PY'
@@ -46,7 +48,9 @@ jobs:
         run: |
           python - <<'PY'
           from bot import server_management as management
+          from bot import archives
 
+          archive_module = archives.install(management.bot, management)
           names = {command.name for command in management.bot.tree.get_commands()}
           expected = {
               "tickets", "roles", "moderation", "automod",
@@ -56,6 +60,9 @@ jobs:
           }
           missing = expected - names
           assert not missing, f"Missing module commands: {sorted(missing)}"
+          assert management.bot.tree.get_command("archive") is archive_module.group
+          assert management.bot.tree.get_command("quote") is not None
+          assert {command.name for command in archive_module.group.commands} >= {"conversation", "list", "search", "view", "delete"}
           assert "restore" not in names, "Legacy restore command is still registered"
           assert "setup" not in names and "lock" not in names, "A legacy utility command is still exposed at the root"
           panel_names = {"tickets", "roles", "moderation", "automod", "events", "welcome", "logging"}

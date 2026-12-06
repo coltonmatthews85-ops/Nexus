@@ -91,6 +91,9 @@ class ArchivesModule:
             await self.save_quote(interaction, text, author, source)
 
         async def quote_message_callback(interaction: discord.Interaction, message: discord.Message):
+            if not interaction.guild or not self.management.gcfg(interaction.guild.id).get("enabled_modules", {}).get("archives", False):
+                await interaction.response.send_message("ARCHIVES is disabled in this server. Enable it from the NEXUS website.", ephemeral=True)
+                return
             await self.save_quote(interaction, message.content, source_message=message)
 
         self.quote_context = app_commands.ContextMenu(name="Quote message", callback=quote_message_callback)

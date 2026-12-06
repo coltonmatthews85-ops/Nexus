@@ -1,0 +1,265 @@
+"""ARCHIVES — explicit conversation and quote preservation for NEXUS."""
+from __future__ import annotations
+import copy, io, re, secrets, asyncio
+from datetime import datetime, timezone
+from typing import Any
+import discord
+from discord import app_commands
+
+MAX_MESSAGES = 500
+MAX_BYTES = 3_500_000
+LINK_RE = re.compile(r"(?:https?://)?(?:canary\.|ptb\.)?discord(?:app)?\.com/channels/(\d+)/(\d+)/(\d+)", re.I)
+ID_RE = re.compile(r"^\d{15,22}$")
+
+def bucket(management: Any, guild_id: int) -> dict:
+    cfg = management.gcfg(guild_id)
+    cfg.setdefault("archives", {"identity": {"display_name": "Archives", "avatar_url": None}, "archive_channel_id": None, "retention_days": 0})
+    cfg.setdefault("archive_library", {"conversations": [], "quotes": []})
+    cfg["archive_library"].setdefault("conversations", [])
+    cfg["archive_library"].setdefault("quotes", [])
+    return cfg
+
+async def persist(management: Any) -> None:
+    future = management.save_config(management.config)
+    if future is not None:
+        await asyncio.wrap_future(future)
+
+def parse_ref(value: str) -> tuple[int | None, int]:
+    match = LINK_RE.search(value.strip())
+    if match:
+        return int(match.group(2)), int(match.group(3))
+    if ID_RE.fullmatch(value.strip()):
+        return None, int(value.strip())
+    raise ValueError("Use a Discord message link or message ID.")
+
+def archive_text(record: dict) -> str:
+    lines = [
+        f"ARCHIVE: {record.get('title', 'Conversation')}",
+        f"Server: {record.get('guild_name', '')}",
+        f"Channel: #{record.get('channel_name', '')}",
+        f"Messages: {len(record.get('messages', []))}",
+        f"First: {record.get('first_message_url', '')}",
+        f"Last: {record.get('last_message_url', '')}", "",
+    ]
+    for msg in record.get("messages", []):
+        lines.extend([f"[{msg.get('created_at', '')}] {msg.get('author_name', 'Unknown')}:", msg.get("content") or "[No text content]"])
+        for item in msg.get("attachments", []):
+            lines.append(f"Attachment: {item.get('filename', 'file')} — {item.get('url', '')}")
+        lines.append("")
+    return "\n".join(lines)
+
+def snapshot(message: discord.Message) -> dict:
+    return {
+        "id": str(message.id), "author_id": str(message.author.id),
+        "author_name": str(message.author.display_name)[:100],
+        "content": message.content or "",
+        "created_at": message.created_at.astimezone(timezone.utc).isoformat(),
+        "jump_url": message.jump_url,
+        "attachments": [{"filename": a.filename[:160], "url": a.url} for a in message.attachments[:10]],
+    }
+
+class ArchivesModule:
+    def __init__(self, bot: discord.Client, management: Any):
+        self.bot, self.management = bot, management
+        self.group = app_commands.Group(name="archive", description="Save and retrieve server conversations.")
+
+        @self.group.command(name="conversation", description="Save every message between two messages.")
+        @app_commands.describe(first_message="First message link or ID", last_message="Last message link or ID", channel="Source channel when using IDs", title="Archive title")
+        @app_commands.checks.has_permissions(manage_messages=True)
+        async def conversation(interaction: discord.Interaction, first_message: str, last_message: str, channel: discord.TextChannel | None = None, title: str | None = None):
+            await self.save_conversation(interaction, first_message, last_message, channel, title)
+
+        @self.group.command(name="list", description="List saved conversations and quotes.")
+        async def list_saved(interaction: discord.Interaction):
+            await self.list_saved(interaction)
+
+        @self.group.command(name="view", description="Download a saved archive by its ID.")
+        @app_commands.describe(archive_id="The short ID shown in the archive list")
+        async def view_saved(interaction: discord.Interaction, archive_id: str):
+            await self.view_saved(interaction, archive_id)
+
+        @self.group.command(name="delete", description="Delete a saved archive.")
+        @app_commands.describe(archive_id="The short ID shown in the archive list")
+        @app_commands.checks.has_permissions(manage_messages=True)
+        async def delete_saved(interaction: discord.Interaction, archive_id: str):
+            await self.delete_saved(interaction, archive_id)
+
+        @bot.tree.command(name="quote", description="Save a quote to this server's Archives.")
+        @app_commands.describe(text="Quote text", author="Who said it", source="Optional source URL")
+        async def quote(interaction: discord.Interaction, text: str, author: str | None = None, source: str | None = None):
+            await self.save_quote(interaction, text, author, source)
+
+        self.quote_context = app_commands.ContextMenu(name="Quote message", callback=self.quote_message)
+        self.quote_context.guild_only = True
+        bot.tree.add_command(self.group)
+        bot.tree.add_command(self.quote_context)
+
+    async def archive_destination(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            await interaction.response.send_message("Archives can only be used in a server.", ephemeral=True)
+            return None
+        cfg = bucket(self.management, interaction.guild.id)
+        channel_id = cfg["archives"].get("archive_channel_id")
+        channel = interaction.guild.get_channel(int(channel_id)) if str(channel_id or "").isdigit() else None
+        if not isinstance(channel, discord.TextChannel):
+            await interaction.response.send_message("Set an Archive destination channel in the NEXUS Archives dashboard first.", ephemeral=True)
+            return None
+        perms = channel.permissions_for(interaction.guild.me)
+        if not (perms.view_channel and perms.send_messages and perms.attach_files):
+            await interaction.response.send_message("I need View Channel, Send Messages, and Attach Files in the Archive destination.", ephemeral=True)
+            return None
+        return cfg, channel
+
+    async def save_conversation(self, interaction, first_ref, last_ref, source_channel, title):
+        if not interaction.guild:
+            await interaction.response.send_message("Archives can only be used in a server.", ephemeral=True); return
+        try:
+            first_channel, first_id = parse_ref(first_ref)
+            last_channel, last_id = parse_ref(last_ref)
+        except ValueError as exc:
+            await interaction.response.send_message(str(exc), ephemeral=True); return
+        if first_channel and last_channel and first_channel != last_channel:
+            await interaction.response.send_message("Both links must point to the same channel.", ephemeral=True); return
+        channel_id = first_channel or last_channel or (source_channel.id if source_channel else None)
+        if not channel_id or (source_channel and source_channel.id != channel_id):
+            await interaction.response.send_message("Provide a source channel, or use two message links from the same channel.", ephemeral=True); return
+        channel = interaction.guild.get_channel(channel_id)
+        if not isinstance(channel, discord.TextChannel):
+            await interaction.response.send_message("That source channel is unavailable or is not a text channel.", ephemeral=True); return
+        perms = channel.permissions_for(interaction.guild.me)
+        if not (perms.view_channel and perms.read_message_history):
+            await interaction.response.send_message("I need View Channel and Read Message History in the source channel.", ephemeral=True); return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            first = await channel.fetch_message(first_id)
+            last = await channel.fetch_message(last_id)
+            if first.created_at > last.created_at:
+                raise ValueError("The first message must be older than the last message.")
+            messages = [first]
+            async for item in channel.history(after=first, before=last, oldest_first=True, limit=MAX_MESSAGES - 1):
+                messages.append(item)
+            if first.id != last.id:
+                messages.append(last)
+            messages.sort(key=lambda m: m.created_at)
+            if len(messages) > MAX_MESSAGES:
+                raise ValueError(f"This range exceeds {MAX_MESSAGES} messages. Split it into smaller archives.")
+            record = {
+                "id": secrets.token_hex(4), "type": "conversation",
+                "title": (title or f"#{channel.name} conversation")[:100],
+                "guild_id": str(interaction.guild.id), "guild_name": interaction.guild.name[:100],
+                "channel_id": str(channel.id), "channel_name": channel.name[:100],
+                "created_by": str(interaction.user.id), "created_by_name": str(interaction.user)[:100],
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "first_message_id": str(first.id), "last_message_id": str(last.id),
+                "first_message_url": first.jump_url, "last_message_url": last.jump_url,
+                "messages": [snapshot(m) for m in messages],
+            }
+            rendered = archive_text(record)
+            if len(rendered.encode("utf-8")) > MAX_BYTES:
+                raise ValueError("This conversation is too large to store. Split it into smaller ranges.")
+            destination = await self.archive_destination(interaction)
+            if destination is None: return
+            cfg, archive_channel = destination
+            library = cfg["archive_library"]
+            library["conversations"].append(record)
+            library["conversations"] = library["conversations"][-40:]
+            await persist(self.management)
+            embed = discord.Embed(
+                title=f"Conversation archived: {record['title']}",
+                description=f"Saved **{len(messages)} messages** from {channel.mention}.\n[First message]({first.jump_url}) · [Last message]({last.jump_url})",
+                color=discord.Color.from_rgb(120, 145, 255),
+            )
+            embed.set_author(name=cfg["archives"].get("identity", {}).get("display_name") or "Archives")
+            embed.set_footer(text=f"NEXUS Archives · {record['id']}")
+            posted = await archive_channel.send(embed=embed, file=discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.txt"), allowed_mentions=discord.AllowedMentions.none())
+            record["archive_post_url"] = posted.jump_url
+            await persist(self.management)
+            await interaction.followup.send(f"Saved **{len(messages)} messages** as archive {record['id']}. [Open archive]({posted.jump_url})", ephemeral=True)
+        except discord.NotFound:
+            await interaction.followup.send("I couldn't find one of those messages. Check the links and try again.", ephemeral=True)
+        except discord.Forbidden:
+            await interaction.followup.send("Discord denied access. Check the bot's source and destination channel permissions.", ephemeral=True)
+        except ValueError as exc:
+            await interaction.followup.send(str(exc), ephemeral=True)
+        except Exception:
+            await interaction.followup.send("The conversation could not be archived. Check the NEXUS logs.", ephemeral=True)
+            raise
+
+    async def save_quote(self, interaction, text, author=None, source=None, source_message=None):
+        if not interaction.guild:
+            await interaction.response.send_message("Quotes can only be saved in a server.", ephemeral=True); return
+        content = (source_message.content if source_message else text).strip()
+        if not content:
+            await interaction.response.send_message("There is no text to quote.", ephemeral=True); return
+        if len(content) > 3500:
+            await interaction.response.send_message("Quotes must be 3,500 characters or fewer.", ephemeral=True); return
+        destination = await self.archive_destination(interaction)
+        if destination is None: return
+        cfg, channel = destination
+        if source_message:
+            author_name, source_url = source_message.author.display_name, source_message.jump_url
+            source_channel_id, source_message_id = str(source_message.channel.id), str(source_message.id)
+        else:
+            author_name, source_url = (author or interaction.user.display_name)[:100], (source or "")[:500]
+            source_channel_id = source_message_id = ""
+        record = {
+            "id": secrets.token_hex(4), "type": "quote", "text": content,
+            "author": author_name, "source_url": source_url,
+            "source_channel_id": source_channel_id, "source_message_id": source_message_id,
+            "created_by": str(interaction.user.id), "created_by_name": str(interaction.user)[:100],
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        cfg["archive_library"]["quotes"].append(record)
+        cfg["archive_library"]["quotes"] = cfg["archive_library"]["quotes"][-150:]
+        await persist(self.management)
+        embed = discord.Embed(description=f"> {content}", color=discord.Color.from_rgb(120, 145, 255))
+        embed.add_field(name="Attributed to", value=author_name[:256], inline=True)
+        if source_url.startswith("https://"):
+            embed.add_field(name="Source", value=f"[Open source]({source_url})", inline=True)
+        embed.set_author(name=cfg["archives"].get("identity", {}).get("display_name") or "Archives")
+        embed.set_footer(text=f"NEXUS Archives · Quote {record['id']}")
+        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await interaction.response.send_message(f"Quote saved as {record['id']}.", ephemeral=True)
+
+    async def quote_message(self, interaction: discord.Interaction, message: discord.Message):
+        await self.save_quote(interaction, message.content, source_message=message)
+
+    async def list_saved(self, interaction):
+        if not interaction.guild:
+            await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
+        library = bucket(self.management, interaction.guild.id)["archive_library"]
+        rows = [f"Conversation · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
+        rows += [f"Quote · {r['id']} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
+        embed = discord.Embed(title="NEXUS Archives", description="\n".join(rows) if rows else "Nothing has been archived yet.", color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    async def view_saved(self, interaction, archive_id):
+        if not interaction.guild:
+            await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
+        library = bucket(self.management, interaction.guild.id)["archive_library"]
+        record = next((r for key in ("conversations", "quotes") for r in library[key] if r.get("id") == archive_id), None)
+        if not record:
+            await interaction.response.send_message("I couldn't find that archive ID.", ephemeral=True); return
+        content = archive_text(record) if record.get("type") == "conversation" else f"> {record.get('text','')}\n\n— {record.get('author','Unknown')}\n{record.get('source_url','')}"
+        await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.txt"), ephemeral=True)
+
+    async def delete_saved(self, interaction, archive_id):
+        if not interaction.guild:
+            await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
+        cfg = bucket(self.management, interaction.guild.id)
+        lib = cfg["archive_library"]
+        before = len(lib["conversations"]) + len(lib["quotes"])
+        lib["conversations"] = [r for r in lib["conversations"] if r.get("id") != archive_id]
+        lib["quotes"] = [r for r in lib["quotes"] if r.get("id") != archive_id]
+        if before == len(lib["conversations"]) + len(lib["quotes"]):
+            await interaction.response.send_message("I couldn't find that archive ID.", ephemeral=True); return
+        await persist(self.management)
+        await interaction.response.send_message(f"Deleted archive {archive_id} from the saved library. The Discord channel copy remains.", ephemeral=True)
+
+def install(bot: discord.Client, management: Any) -> ArchivesModule:
+    existing = getattr(bot, "_nexus_archives_module", None)
+    if existing is not None:
+        return existing
+    module = ArchivesModule(bot, management)
+    setattr(bot, "_nexus_archives_module", module)
+    return module

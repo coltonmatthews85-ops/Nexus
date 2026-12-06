@@ -145,9 +145,7 @@ class EchoModule:
         cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
         if not cfg.get("enabled"):
             return
-        channel_ids = cfg.get("listen_channel_ids", [])
-        if channel_ids and str(message.channel.id) not in {str(item) for item in channel_ids}:
-            return
+        # Echo intentionally listens in every channel where Discord grants access.
         identity = cfg.get("identity", {})
         name = identity.get("display_name") or "Echo"
         if not _contains_name(message.content or "", name, self.bot.user.id if self.bot.user else None):

@@ -4284,7 +4284,7 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
             if isinstance(target, app_commands.Group):
                 for child in target.commands:
                     add_module_check(child)
-            else:
+            elif hasattr(target, 'add_check'):
                 target.add_check(check)
         add_module_check(command)
         bot.tree.add_command(command, guild=guild)

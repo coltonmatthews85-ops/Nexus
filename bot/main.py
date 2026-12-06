@@ -500,7 +500,8 @@ async def discord_callback(request: Request):
     code = request.query_params.get("code")
     state = request.query_params.get("state")
     saved_state = request.cookies.get("nexus_oauth_state")
-    expiry = oauth_states.pop(state or "", 0)\n    return_path = oauth_return_paths.pop(state or "", "/server-management")
+    expiry = oauth_states.pop(state or "", 0)
+    return_path = oauth_return_paths.pop(state or "", "/server-management")
     if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state) or expiry < time.time():
         return JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please try again."}, status_code=400)
     try:

@@ -112,13 +112,22 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
             await interaction.response.send_message("I don't recognize that module. Run /nexus to see the module directory.", ephemeral=True)
             return
         title, description = guides[key]
-        enabled_key = key.replace(" ", "_")
+        enabled_key = {
+            "memes, stickers & emojis": "memes_media",
+            "levels & social": "levels_social",
+        }.get(key, key.replace(" ", "_"))
         status = "Enabled in this server" if enabled.get(enabled_key, False) else "Not enabled in this server"
         embed = discord.Embed(title=f"{title} | Quick guide", description=description, color=discord.Color.blurple())
         embed.add_field(name="Module status", value=status, inline=False)
         embed.add_field(name="Configuration", value=f"[Open the NEXUS dashboard]({SITE_URL}/)", inline=False)
     else:
-        active = [guides[key][0] for key in guides if enabled.get(key.replace(" ", "_"), False)]
+        active = [
+            guides[key][0] for key in guides
+            if enabled.get({
+                "memes, stickers & emojis": "memes_media",
+                "levels & social": "levels_social",
+            }.get(key, key.replace(" ", "_")), False)
+        ]
         embed = discord.Embed(
             title="NEXUS | Quick help",
             description=("Enabled modules: " + ", ".join(active) if active else "No modules are enabled in this server yet.") +

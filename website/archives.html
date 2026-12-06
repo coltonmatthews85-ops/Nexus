@@ -4,6 +4,20 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090b12"><title>ARCHIVES — NEXUS</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/dashboard.css">
+<style>
+.book-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.book-card{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;padding:14px;border:1px solid var(--line,#293247);border-radius:16px;background:rgba(255,255,255,.025);min-width:0}
+.book-cover{width:104px;height:140px;object-fit:cover;border-radius:9px;background:linear-gradient(145deg,#263655,#121a2c);display:grid;place-items:center}
+.book-cover-empty{width:104px;height:140px;border-radius:9px;background:linear-gradient(145deg,#263655,#121a2c);display:grid;place-items:center;color:#aab6d0;font-size:12px;text-align:center;padding:8px}
+.book-info{min-width:0;display:flex;flex-direction:column;gap:8px}
+.book-info strong{overflow-wrap:anywhere}
+.book-info small{color:var(--muted,#9aa6bd)}
+.book-info input[type=file]{max-width:100%;font-size:12px}
+.book-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.book-actions button{font-size:12px}
+.archive-avatar-preview{width:76px;height:76px;object-fit:cover;border-radius:14px;border:1px solid #303950}
+@media(max-width:560px){.book-card{grid-template-columns:84px minmax(0,1fr)}.book-cover,.book-cover-empty{width:84px;height:116px}}
+</style>
 </head>
 <body>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Directory</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
@@ -40,7 +54,7 @@
           <article class="overview-card"><span class="overview-icon">❞</span><div><strong>Quotes</strong><small id="quote-count">0 saved quotes</small></div><button class="text-action" data-go="quotes">View</button></article>
           <article class="overview-card"><span class="overview-icon">⌖</span><div><strong>Archive destination</strong><small id="archive-destination-status">Not configured</small></div><button class="text-action" data-go="settings">Configure</button></article>
         </div>
-        <div class="overview-note"><strong>How conversation archiving works</strong><p>Use <code>/archive conversation</code> with a first-message link and a last-message link. NEXUS fetches and saves every message between them, including both endpoints, then posts a text transcript to your chosen Archive channel.</p></div>
+        <div class="overview-note"><strong>How conversation archiving works</strong><p>Use <code>/archive conversation</code> with a first-message link and a last-message link. Give it a title to name the book/page. NEXUS saves the messages in your Book Catalog; add a cover here and recall it later with <code>/archive unshelve</code>.</p></div>
         <div class="overview-note"><strong>How quoting works</strong><p>Use <code>/quote</code> to save text manually, or right-click a message and choose Apps → Quote message. Quotes are saved to this server's library and posted to the Archive channel.</p></div>
       </section>
       <section class="tab-panel hidden identity-panel" id="tab-identity">
@@ -48,7 +62,9 @@
         <div class="module-identity"><div><div class="eyebrow">IDENTITY SETTINGS</div><h3>Module appearance</h3><p class="hint">This identity labels archive embeds. It does not change the main NEXUS bot profile.</p></div>
           <div class="identity-fields">
             <label>Display name<input id="archive-display-name" maxlength="80" placeholder="Archives"></label>
-            <label>Avatar image URL<input id="archive-avatar-url" type="url" placeholder="https://example.com/avatar.png"><span class="hint">Optional public HTTPS image URL.</span></label>
+            <label>Avatar image URL<input id="archive-avatar-url" type="url" placeholder="https://example.com/avatar.png"><span class="hint">Optional public HTTPS image URL, or upload a file below.</span></label>
+            <label>Upload profile picture<input id="archive-avatar-file" type="file" accept="image/*"><span class="hint">PNG, JPG, or WEBP. The image is resized before saving.</span></label>
+            <img id="archive-avatar-preview" class="archive-avatar-preview" alt="Archives profile picture preview" hidden>
             <div class="actions"><button class="primary-button" id="save-identity" type="button">Save identity</button><span id="identity-status" class="save-status"></span></div>
           </div>
         </div>
@@ -62,7 +78,7 @@
         </div>
       </section>
       <section class="tab-panel hidden" id="tab-conversations">
-        <div class="section-title"><div><div class="eyebrow">SAVED RECORDS</div><h2>Conversations</h2><p>Saved message ranges from your server.</p></div><button class="primary-button" id="refresh-library" type="button">Refresh</button></div>
+        <div class="section-title"><div><div class="eyebrow">SAVED RECORDS</div><h2>Book Catalog</h2><p>Each saved conversation is a named book. Add a cover, then unshelve it by its page name in Discord.</p></div><button class="primary-button" id="refresh-library" type="button">Refresh</button></div>
         <div id="conversation-list" class="archive-list"><p class="hint">No conversations saved yet.</p></div>
       </section>
       <section class="tab-panel hidden" id="tab-quotes">

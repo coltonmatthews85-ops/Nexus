@@ -79,8 +79,31 @@ def _firebase_endpoint() -> str:
         raise RuntimeError('FIREBASE_URL must use HTTPS.')
     return f'{FIREBASE_URL}/mahoraga.json'
 
-def _cloud_push(raw_json: str):
-    """Write one immutable snapshot to Firebase using server-only OAuth credentials."""
+_CLOUD_COMMITTED_SNAPSHOT: dict | None = None
+_CLOUD_SNAPSHOT_LOCK = threading.RLock()
+
+
+def _firebase_changed_paths(before: Any, after: Any, prefix: str = '') -> dict:
+    """Build a Firebase multi-location PATCH containing only changed leaf values."""
+    changes = {}
+    if isinstance(before, dict) and isinstance(after, dict):
+        for key in before.keys() | after.keys():
+            path = f'{prefix}/{key}' if prefix else str(key)
+            if key not in after:
+                changes[path] = None
+            elif key not in before:
+                changes[path] = after[key]
+            else:
+                changes.update(_firebase_changed_paths(before[key], after[key], path))
+    elif before != after:
+        if prefix:
+            changes[prefix] = after
+    return changes
+
+
+def _cloud_push(snapshot: dict):
+    """Persist only changed Firebase paths; the worker keeps writes ordered."""
+    global _CLOUD_COMMITTED_SNAPSHOT
     if not FIREBASE_URL:
         return
     last_error = None
@@ -90,13 +113,29 @@ def _cloud_push(raw_json: str):
                 'Content-Type': 'application/json',
                 'Authorization': _firebase_authorization_header(),
             }
-            req = urllib.request.Request(
-                _firebase_endpoint(), data=raw_json.encode('utf-8'),
-                method='PUT', headers=headers
-            )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                print(f'Firebase cloud save confirmed. HTTP {resp.status}.', flush=True)
-                return
+            with _CLOUD_SNAPSHOT_LOCK:
+                baseline = _CLOUD_COMMITTED_SNAPSHOT
+                if baseline is None:
+                    method = 'PUT'
+                    payload = json.dumps(snapshot, ensure_ascii=False, allow_nan=False).encode('utf-8')
+                else:
+                    changes = _firebase_changed_paths(baseline, snapshot)
+                    if not changes:
+                        _CLOUD_COMMITTED_SNAPSHOT = copy.deepcopy(snapshot)
+                        return
+                    method = 'PATCH'
+                    payload = json.dumps(changes, ensure_ascii=False, allow_nan=False).encode('utf-8')
+                req = urllib.request.Request(
+                    _firebase_endpoint(), data=payload, method=method, headers=headers
+                )
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    _CLOUD_COMMITTED_SNAPSHOT = copy.deepcopy(snapshot)
+                    print(
+                        f'Firebase cloud save confirmed. HTTP {resp.status}. '
+                        f'method={method} bytes={len(payload)}',
+                        flush=True,
+                    )
+                    return
         except Exception as exc:
             last_error = exc
             if attempt < 2:
@@ -107,6 +146,7 @@ def _cloud_push(raw_json: str):
 
 def _cloud_load() -> dict | None:
     """Load the cloud snapshot. A configured-but-broken cloud connection is fatal."""
+    global _CLOUD_COMMITTED_SNAPSHOT
     if not FIREBASE_URL:
         return None
     headers = {'Authorization': _firebase_authorization_header()}
@@ -115,10 +155,12 @@ def _cloud_load() -> dict | None:
         with urllib.request.urlopen(req, timeout=20) as resp:
             payload = json.loads(resp.read().decode('utf-8'))
             if payload is None:
+                _CLOUD_COMMITTED_SNAPSHOT = None
                 print('Firebase database is empty; checking for a one-time local migration.', flush=True)
                 return None
             if not isinstance(payload, dict):
                 raise RuntimeError('Firebase config data is not a JSON object; refusing to overwrite it.')
+            _CLOUD_COMMITTED_SNAPSHOT = copy.deepcopy(payload)
             print('Firebase cloud config loaded successfully.', flush=True)
             return payload
     except Exception as exc:
@@ -213,7 +255,9 @@ def save_config(data: dict):
                 except OSError:
                     pass
         if FIREBASE_URL:
-            return _CLOUD_SAVE_EXECUTOR.submit(_cloud_push, raw)
+            # Queue the immutable snapshot; the single worker compares it with
+            # the last confirmed cloud version and sends only changed paths.
+            return _CLOUD_SAVE_EXECUTOR.submit(_cloud_push, snapshot)
     return None
 
 def load_config() -> dict:

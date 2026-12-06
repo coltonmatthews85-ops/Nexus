@@ -443,6 +443,11 @@ async def server_management_page():
     return FileResponse(WEBSITE / "server-management.html")
 
 
+@app.get("/echo", include_in_schema=False)
+async def echo_page():
+    return FileResponse(WEBSITE / "echo.html")
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok", "service": "nexus"}
@@ -638,7 +643,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         if not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         body = await request.json()
-        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "roles_settings", "general"}:
+        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "roles_settings", "general", "echo"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
         values = body.get("values")
         if not isinstance(values, dict):

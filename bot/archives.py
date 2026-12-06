@@ -89,6 +89,65 @@ def identity_avatar_attachment(identity: dict) -> discord.File | None:
     return None
 
 
+class ArchiveBookView(discord.ui.View):
+    """Native Discord book reader with eight chat panels per page."""
+
+    def __init__(self, record: dict):
+        super().__init__(timeout=900)
+        self.record = record
+        self.entries = []
+        for msg in record.get("messages", []):
+            reply = msg.get("reply_to") or {}
+            if reply:
+                self.entries.append({"kind": "reply", "author": reply.get("author_name", "Unknown"),
+                                     "content": reply.get("content") or "[No text content]",
+                                     "url": reply.get("jump_url", ""), "stamp": "Original message"})
+            attachments = msg.get("attachments") or []
+            body = msg.get("content") or "[No text content]"
+            if attachments:
+                body += "\\n" + "\\n".join(f"Attachment: {a.get('filename', 'file')} — {a.get('url', '')}" for a in attachments[:5])
+            self.entries.append({"kind": "message", "author": msg.get("author_name", "Unknown"),
+                                 "content": body, "url": msg.get("jump_url", ""),
+                                 "stamp": msg.get("created_at", "")})
+        self.pages = [self.entries[i:i + 8] for i in range(0, len(self.entries), 8)] or [[]]
+        self.page = 0
+        self._sync_buttons()
+
+    def _sync_buttons(self):
+        self.previous.disabled = self.page <= 0
+        self.next.disabled = self.page >= len(self.pages) - 1
+
+    def make_embed(self):
+        record = self.record
+        embed = discord.Embed(
+            title=f"📖 {str(record.get('title', 'Conversation'))[:240]}",
+            description=f"**{record.get('guild_name', 'Server')}** · #{record.get('channel_name', 'unknown')}\\n"
+                        f"{len(record.get('messages', []))} messages · Page {self.page + 1} of {len(self.pages)}",
+            color=discord.Color.from_rgb(120, 145, 255),
+        )
+        for entry in self.pages[self.page]:
+            author = discord.utils.escape_markdown(str(entry["author"]))[:180]
+            name = (f"↳ Replying to {author}" if entry["kind"] == "reply" else f"{author} · {entry['stamp']}")[:256]
+            value = discord.utils.escape_mentions(str(entry["content"]))[:850]
+            if entry.get("url", "").startswith("https://discord.com/channels/"):
+                value += f"\\n[Open in Discord]({entry['url']})"
+            embed.add_field(name=name or "Message", value=value or "[No text content]", inline=False)
+        embed.set_footer(text=f"NEXUS Archives · {record.get('id', '')} · Use the arrows to turn pages")
+        return embed
+
+    @discord.ui.button(label="Previous", emoji="◀️", style=discord.ButtonStyle.secondary)
+    async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.page = max(0, self.page - 1)
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.make_embed(), view=self)
+
+    @discord.ui.button(label="Next", emoji="▶️", style=discord.ButtonStyle.primary)
+    async def next(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.page = min(len(self.pages) - 1, self.page + 1)
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.make_embed(), view=self)
+
+
 def snapshot(message: discord.Message, reply_to: dict | None = None) -> dict:
     return {
         "id": str(message.id), "author_id": str(message.author.id),
@@ -246,31 +305,23 @@ class ArchivesModule:
                 return message.id, {"id": str(resolved.id), "author_name": str(resolved.author.display_name)[:100], "content": (resolved.content or "[No text content]")[:1500], "jump_url": resolved.jump_url}
             reply_map = dict(await asyncio.gather(*(resolve_reply(item) for item in messages)))
             record["messages"] = [snapshot(m, reply_map.get(m.id)) for m in messages]
-            rendered = archive_text(record)
-            if len(rendered.encode("utf-8")) > MAX_BYTES:
-                raise ValueError("This conversation is too large to store. Split it into smaller ranges.")
             cfg, archive_channel = destination
             library = cfg["archive_library"]
             library["conversations"].append(record)
             library["conversations"] = library["conversations"][-15:]
             await persist(self.management)
-            embed = discord.Embed(
-                title=f"Conversation archived: {record['title']}",
-                description=f"Saved **{len(messages)} messages** from {channel.mention}.\n[First message]({first.jump_url}) · [Last message]({last.jump_url})",
-                color=discord.Color.from_rgb(120, 145, 255),
-            )
             identity = cfg["archives"].get("identity", {})
-            # Keep custom avatars out of author.icon_url: Discord rejects some
-            # stored/imported URL forms there. Uploaded PNG identities are shown
-            # safely as an attachment thumbnail below.
+            reader = ArchiveBookView(record)
+            embed = reader.make_embed()
             embed.set_author(name=identity.get("display_name") or "Archives")
-            files = [discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.html")]
             avatar_file = identity_avatar_attachment(identity)
             if avatar_file:
-                files.append(avatar_file)
                 embed.set_thumbnail(url="attachment://archives-avatar.png")
-            embed.set_footer(text=f"NEXUS Archives · {record['id']}")
-            posted = await archive_channel.send(embed=embed, files=files, allowed_mentions=discord.AllowedMentions.none())
+            posted = await archive_channel.send(
+                embed=embed, view=reader,
+                files=[avatar_file] if avatar_file else [],
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
             record["archive_post_url"] = posted.jump_url
             await persist(self.management)
             await interaction.followup.send(f"Saved **{len(messages)} messages** as archive {record['id']}. [Open archive]({posted.jump_url})", ephemeral=True)
@@ -416,8 +467,8 @@ class ArchivesModule:
                 embed.add_field(name="Original message", value=f"[Jump back to message]({source_url})", inline=False)
             await interaction.response.send_message(embed=embed, ephemeral=True)
             return
-        content = archive_text(record)
-        await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.html"), ephemeral=True)
+        reader = ArchiveBookView(record)
+        await interaction.response.send_message(embed=reader.make_embed(), view=reader, ephemeral=True)
 
     async def unshelve_saved(self, interaction, page_name):
         if not interaction.guild:
@@ -433,26 +484,21 @@ class ArchivesModule:
             names = "\n".join(f"• {r.get('title', 'Untitled')} · {r.get('id')}" for r in matches[:8])
             await interaction.response.send_message("More than one book matches that name. Try its full page name or ID:\n" + names, ephemeral=True); return
         record = matches[0]
-        transcript = archive_text(record)
-        files = [discord.File(io.BytesIO(transcript.encode("utf-8")), filename=f"book-{record['id']}.html")]
-        embed = discord.Embed(
-            title=f"Unshelved: {record.get('title', 'Untitled')}"[:256],
-            description=f"{len(record.get('messages', []))} messages · #{record.get('channel_name', 'unknown')}\n[Open original conversation]({record.get('first_message_url', '')})",
-            color=discord.Color.from_rgb(120, 145, 255),
-        )
+        reader = ArchiveBookView(record)
+        embed = reader.make_embed()
         cover = record.get("cover_image")
+        files = []
         if isinstance(cover, str) and cover.startswith("data:image/") and ";base64," in cover:
             try:
                 raw_cover = base64.b64decode(cover.split(",", 1)[1], validate=True)
                 if raw_cover:
                     files.append(discord.File(io.BytesIO(raw_cover), filename="book-cover.jpg"))
-                    embed.set_image(url="attachment://book-cover.jpg")
+                    embed.set_thumbnail(url="attachment://book-cover.jpg")
             except Exception:
                 pass
         elif isinstance(cover, str) and cover.startswith("https://"):
-            embed.set_image(url=cover)
-        embed.set_footer(text=f"NEXUS Archives · Book {record.get('id')}")
-        await interaction.response.send_message(embed=embed, files=files, ephemeral=True)
+            embed.set_thumbnail(url=cover)
+        await interaction.response.send_message(embed=embed, view=reader, files=files, ephemeral=True)
 
     async def delete_saved(self, interaction, archive_id):
         if not interaction.guild:

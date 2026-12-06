@@ -73,6 +73,12 @@ class ArchivesModule:
         async def list_saved(interaction: discord.Interaction):
             await self.list_saved(interaction)
 
+        @self.group.command(name="search", description="Search saved conversations and quotes.")
+        @app_commands.describe(query="Words to search for in saved titles, messages, and quotes")
+        @app_commands.checks.has_permissions(manage_messages=True)
+        async def search_saved(interaction: discord.Interaction, query: str):
+            await self.search_saved(interaction, query)
+
         @self.group.command(name="view", description="Download a saved archive by its ID.")
         @app_commands.describe(archive_id="The short ID shown in the archive list")
         @app_commands.checks.has_permissions(manage_messages=True)
@@ -243,6 +249,24 @@ class ArchivesModule:
         rows = [f"Conversation · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
         rows += [f"Quote · {r['id']} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
         embed = discord.Embed(title="NEXUS Archives", description="\n".join(rows) if rows else "Nothing has been archived yet.", color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    async def search_saved(self, interaction, query):
+        if not interaction.guild:
+            await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
+        needle = query.strip().casefold()
+        if len(needle) < 2:
+            await interaction.response.send_message("Enter at least two characters to search.", ephemeral=True); return
+        library = bucket(self.management, interaction.guild.id)["archive_library"]
+        results = []
+        for record in reversed(library["conversations"]):
+            haystack = (record.get("title", "") + " " + " ".join(m.get("content", "") for m in record.get("messages", []))).casefold()
+            if needle in haystack:
+                results.append(f"Conversation · {record.get('id')} · {record.get('title', 'Untitled')} · {len(record.get('messages', []))} messages")
+        for record in reversed(library["quotes"]):
+            if needle in (record.get("text", "") + " " + record.get("author", "")).casefold():
+                results.append(f"Quote · {record.get('id')} · {record.get('author', 'Unknown')}")
+        embed = discord.Embed(title="Archive search", description="\\n".join(results[:10]) if results else "No saved records matched that search.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     async def view_saved(self, interaction, archive_id):

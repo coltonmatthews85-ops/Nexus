@@ -4596,10 +4596,43 @@ async def api_update_archives(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    allowed = {'enabled', 'archive_channel_id', 'display_name', 'avatar_url'}
+    allowed = {'enabled', 'archive_channel_id', 'display_name', 'avatar_url', 'archive_id', 'cover_image'}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Invalid Archives settings')
     current = cfg.setdefault('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})
+    # Conversation covers are saved against the named book in the server catalog.
+    if 'archive_id' in payload:
+        archive_id = str(payload.get('archive_id') or '').strip()
+        library = cfg.setdefault('archive_library', {'conversations': [], 'quotes': []})
+        book = next((item for item in library.setdefault('conversations', []) if item.get('id') == archive_id), None)
+        if not book:
+            raise web.HTTPNotFound(text='That conversation book could not be found.')
+        cover = payload.get('cover_image')
+        if cover in ('', None):
+            book['cover_image'] = None
+        elif isinstance(cover, str) and cover.startswith(('data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,')):
+            try:
+                raw = base64.b64decode(cover.split(',', 1)[1], validate=True)
+                if not raw or len(raw) > 5 * 1024 * 1024:
+                    raise ValueError('cover size')
+                with Image.open(io.BytesIO(raw)) as source:
+                    source.seek(0)
+                    image = ImageOps.exif_transpose(source).convert('RGB')
+                    image = ImageOps.fit(image, (480, 640), method=Image.Resampling.LANCZOS)
+                    output = io.BytesIO()
+                    image.save(output, format='JPEG', quality=82, optimize=True)
+                    book['cover_image'] = 'data:image/jpeg;base64,' + base64.b64encode(output.getvalue()).decode('ascii')
+            except Exception:
+                raise web.HTTPBadRequest(text='The book cover could not be processed. Try a PNG, JPG, or WEBP image.')
+        else:
+            raise web.HTTPBadRequest(text='Upload a supported book-cover image.')
+        cloud_save = save_config(config)
+        if cloud_save is not None:
+            try:
+                await asyncio.wrap_future(cloud_save)
+            except Exception as exc:
+                raise web.HTTPBadGateway(text=f'Could not persist the book cover: {type(exc).__name__}')
+        return web.json_response({'ok': True, 'archive_id': archive_id, 'cover_image': book.get('cover_image')})
     enabled = payload.get('enabled', bool(cfg.get('enabled_modules', {}).get('archives', False)))
     if not isinstance(enabled, bool):
         raise web.HTTPBadRequest(text='enabled must be true or false')
@@ -4615,6 +4648,14 @@ async def api_update_archives(request: web.Request):
         raise web.HTTPBadRequest(text='Archives display name must be 1–80 characters')
     if avatar in ('', None):
         avatar = None
+    elif isinstance(avatar, str) and avatar.startswith(('data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,')):
+        try:
+            stored_image = base64.b64decode(avatar.split(',', 1)[1], validate=True)
+            if not stored_image or len(stored_image) > 5 * 1024 * 1024:
+                raise ValueError('image size')
+            avatar = 'data:image/png;base64,' + base64.b64encode(_normalize_webhook_avatar(stored_image)).decode('ascii')
+        except Exception:
+            raise web.HTTPBadRequest(text='The uploaded Archives profile picture is invalid. Choose another image.')
     elif not isinstance(avatar, str) or len(avatar) > 2000 or urllib.parse.urlparse(avatar).scheme != 'https' or not urllib.parse.urlparse(avatar).netloc:
         raise web.HTTPBadRequest(text='Avatar must be a public HTTPS image URL')
     modules = cfg.setdefault('enabled_modules', {})

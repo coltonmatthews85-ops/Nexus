@@ -4745,26 +4745,27 @@ async def api_update_echo(request: web.Request):
         raise web.HTTPBadRequest(text='Echo display name must be 1–80 characters')
     if avatar in ('', None):
         avatar = None
-    elif isinstance(avatar, str) and avatar.startswith('data:image/png;base64,'):
+    elif isinstance(avatar, str) and avatar.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,')):
         try:
             stored_image = base64.b64decode(avatar.split(',', 1)[1], validate=True)
-            if not stored_image.startswith(b'\x89PNG\r\n\x1a\n'):
-                raise ValueError('not a PNG')
             if not stored_image or len(stored_image) > 8 * 1024 * 1024:
                 raise ValueError('image size')
-            avatar = 'data:image/png;base64,' + base64.b64encode(_normalize_webhook_avatar(stored_image)).decode('ascii')
+            normalized = _normalize_webhook_avatar(stored_image)
+            mime = 'image/gif' if normalized.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
+            avatar = f'data:{mime};base64,' + base64.b64encode(normalized).decode('ascii')
         except Exception:
-            raise web.HTTPBadRequest(text='The uploaded Echo image is invalid. Choose another image.')
+            raise web.HTTPBadRequest(text='The uploaded Echo image is invalid. Choose a PNG, GIF, or JPEG image.')
     elif not isinstance(avatar, str) or len(avatar) > 2000 or urllib.parse.urlparse(avatar).scheme != 'https' or not urllib.parse.urlparse(avatar).netloc:
         raise web.HTTPBadRequest(text='Echo avatar must be a public HTTPS image link')
     else:
         try:
-            imported = await _download_webhook_avatar(avatar, png_only=True)
+            imported = await _download_webhook_avatar(avatar)
         except RuntimeError as exc:
             raise web.HTTPBadRequest(text=str(exc))
         if not imported:
             raise web.HTTPBadRequest(text='NEXUS could not import an image from that link.')
-        avatar = 'data:image/png;base64,' + base64.b64encode(imported).decode('ascii')
+        mime = 'image/gif' if imported.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
+        avatar = f'data:{mime};base64,' + base64.b64encode(imported).decode('ascii')
     if not isinstance(starters, list) or len(starters) > 30:
         raise web.HTTPBadRequest(text='Echo can have up to 30 starter triggers')
     clean_starters = []

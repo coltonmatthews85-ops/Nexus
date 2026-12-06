@@ -293,13 +293,13 @@ class ArchivesModule:
         library = bucket(self.management, interaction.guild.id)["archive_library"]
         results = []
         for record in reversed(library["conversations"]):
-            haystack = (record.get("title", "") + " " + " ".join(m.get("content", "") for m in record.get("messages", []))).casefold()
+            haystack = (record.get("title", "") + " " + record.get("channel_name", "") + " " + " ".join(m.get("author_name", "") + " " + m.get("content", "") for m in record.get("messages", []))).casefold()
             if needle in haystack:
                 results.append(f"Conversation · {record.get('id')} · {record.get('title', 'Untitled')} · {len(record.get('messages', []))} messages")
         for record in reversed(library["quotes"]):
             if needle in (record.get("title", "") + " " + record.get("text", "") + " " + record.get("author", "")).casefold():
                 results.append(f"Quote · {record.get('id')} · {record.get('title', 'Untitled quote')} · {record.get('author', 'Unknown')}")
-        embed = discord.Embed(title="Archive search", description="\\n".join(results[:10]) if results else "No saved records matched that search.", color=discord.Color.blurple())
+        embed = discord.Embed(title="Archive search", description="\n".join(results[:10]) if results else "No saved records matched that search.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     async def view_saved(self, interaction, archive_id):

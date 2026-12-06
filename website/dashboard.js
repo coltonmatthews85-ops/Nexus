@@ -195,6 +195,7 @@ function populate(data){
   const identity=data.server_management_identity||{};
   if($("sm-display-name"))$("sm-display-name").value=identity.display_name||"Server Management";
   if($("sm-avatar-file"))$("sm-avatar-file").value="";
+  if($("sm-avatar-url"))$("sm-avatar-url").value="";
   if($("sm-avatar-preview")){$("sm-avatar-preview").hidden=true;$("sm-avatar-preview").removeAttribute("src");}
   if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=(identity.avatar_url||"")?"A profile picture is saved. Choose a file to replace it.":"No profile picture saved.";
   $("sidebar-server-name").textContent=serverName;
@@ -488,6 +489,7 @@ $("sm-avatar-file").addEventListener("change",async()=>{
   const file=$("sm-avatar-file").files?.[0];
   selectedAvatarData=null;
   if(!file){$("sm-avatar-preview").hidden=true;$("sm-avatar-placeholder").textContent="No new image selected";return;}
+  $("sm-avatar-url").value="";
   if(!file.type.startsWith("image/")){toast("Choose an image file.");$("sm-avatar-file").value="";return;}
   if(file.size>10*1024*1024){toast("Choose an image smaller than 10 MB.");$("sm-avatar-file").value="";return;}
   try{
@@ -513,15 +515,18 @@ $("sm-save-identity").addEventListener("click",async()=>{
   button.disabled=true;status.textContent="Saving identity…";
   try{
     const identityValues={display_name:value("sm-display-name").trim()};
+    const avatarUrl=value("sm-avatar-url").trim();
     if(selectedAvatarData)identityValues.avatar_url=selectedAvatarData;
+    else if(avatarUrl)identityValues.avatar_url=avatarUrl;
     const result=await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{
       method:"PATCH",body:JSON.stringify({section:"identity",values:identityValues})
     });
-    status.textContent=selectedAvatarData?"Profile picture uploaded and saved. New module messages will use it.":"Identity saved.";
+    status.textContent=selectedAvatarData?"Profile picture uploaded and saved. New module messages will use it.":avatarUrl?"Image URL imported and saved. New module messages will use it.":"Identity saved.";
     currentConfig.server_management_identity=result.server_management_identity;
     selectedAvatarData=null;
     $("sm-avatar-file").value="";
-    $("sm-avatar-placeholder").textContent="A profile picture is saved. Choose a file to replace it.";
+    $("sm-avatar-url").value="";
+    $("sm-avatar-placeholder").textContent="A profile picture is saved. Choose a file or paste a URL to replace it.";
     toast("SERVER MANAGEMENT identity saved.");
   }catch(error){status.textContent="Could not save";toast(error.message);}
   finally{button.disabled=false;}

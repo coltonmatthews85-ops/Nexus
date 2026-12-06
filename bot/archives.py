@@ -205,12 +205,10 @@ class ArchivesModule:
                 color=discord.Color.from_rgb(120, 145, 255),
             )
             identity = cfg["archives"].get("identity", {})
-            avatar = identity.get("avatar_url")
-            avatar_is_url = isinstance(avatar, str) and avatar.startswith(("https://", "http://"))
-            embed.set_author(
-                name=identity.get("display_name") or "Archives",
-                icon_url=avatar if avatar_is_url else discord.utils.MISSING,
-            )
+            # Keep custom avatars out of author.icon_url: Discord rejects some
+            # stored/imported URL forms there. Uploaded PNG identities are shown
+            # safely as an attachment thumbnail below.
+            embed.set_author(name=identity.get("display_name") or "Archives")
             files = [discord.File(io.BytesIO(rendered.encode("utf-8")), filename=f"conversation-{record['id']}.txt")]
             avatar_file = identity_avatar_attachment(identity)
             if avatar_file:
@@ -264,13 +262,10 @@ class ArchivesModule:
         if source_url.startswith("https://"):
             embed.add_field(name="Source", value=f"[Open source]({source_url})", inline=True)
         identity = cfg["archives"].get("identity", {})
-        avatar = identity.get("avatar_url")
-        avatar_is_url = isinstance(avatar, str) and avatar.startswith(("https://", "http://"))
+        # Avoid passing stored/imported avatar strings to Discord's
+        # author.icon_url field; use the attachment thumbnail for PNG avatars.
         avatar_file = identity_avatar_attachment(identity)
-        embed.set_author(
-            name=identity.get("display_name") or "Archives",
-            icon_url=avatar if avatar_is_url else discord.utils.MISSING,
-        )
+        embed.set_author(name=identity.get("display_name") or "Archives")
         if avatar_file:
             embed.set_thumbnail(url="attachment://archives-avatar.png")
         embed.set_footer(text=f"NEXUS Archives · Quote {record['id']}")

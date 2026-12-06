@@ -382,7 +382,7 @@ class ArchivesModule:
             await interaction.response.send_message(embed=embed, ephemeral=True)
             return
         content = archive_text(record)
-        await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.txt"), ephemeral=True)
+        await interaction.response.send_message(file=discord.File(io.BytesIO(content.encode("utf-8")), filename=f"archive-{archive_id}.html"), ephemeral=True)
 
     async def unshelve_saved(self, interaction, page_name):
         if not interaction.guild:
@@ -399,7 +399,7 @@ class ArchivesModule:
             await interaction.response.send_message("More than one book matches that name. Try its full page name or ID:\n" + names, ephemeral=True); return
         record = matches[0]
         transcript = archive_text(record)
-        files = [discord.File(io.BytesIO(transcript.encode("utf-8")), filename=f"book-{record['id']}.txt")]
+        files = [discord.File(io.BytesIO(transcript.encode("utf-8")), filename=f"book-{record['id']}.html")]
         embed = discord.Embed(
             title=f"Unshelved: {record.get('title', 'Untitled')}"[:256],
             description=f"{len(record.get('messages', []))} messages · #{record.get('channel_name', 'unknown')}\n[Open original conversation]({record.get('first_message_url', '')})",

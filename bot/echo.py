@@ -62,7 +62,8 @@ def _intent(content: str, starters: list[dict]) -> dict | None:
                 matches.append((len(phrase), starter))
     if not matches:
         return None
-    return max(matches, key=lambda item: item[0])[1]
+    priority = {'commands': 6, 'rules': 5, 'tickets': 5, 'staff': 4, 'links': 4, 'help': 1}
+    return max(matches, key=lambda item: (priority.get(str(item[1].get('intent', 'custom')), 2), item[0]))[1]
 
 def _module_guide(guild: discord.Guild, intent: str, cfg: dict) -> discord.Embed | str | None:
     modules = cfg.get("enabled_modules", {})

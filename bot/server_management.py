@@ -486,7 +486,7 @@ async def _download_webhook_avatar(url: str | None, *, png_only: bool = False) -
                 data = await response.content.read(8 * 1024 * 1024 + 1)
                 if not data or len(data) > 8 * 1024 * 1024:
                     raise RuntimeError('The image must be smaller than 8 MB.')
-                if png_only and not data.startswith(b'\\x89PNG\\r\\n\\x1a\\n'):
+                if png_only and not data.startswith(b'\x89PNG\r\n\x1a\n'):
                     raise RuntimeError('Echo profile links must point to a PNG image. You can also upload a PNG file directly.')
                 return _normalize_webhook_avatar(data)
     raise RuntimeError('NEXUS could not follow the image link.');
@@ -4748,7 +4748,7 @@ async def api_update_echo(request: web.Request):
     elif isinstance(avatar, str) and avatar.startswith('data:image/png;base64,'):
         try:
             stored_image = base64.b64decode(avatar.split(',', 1)[1], validate=True)
-            if not stored_image.startswith(b'\\x89PNG\\r\\n\\x1a\\n'):
+            if not stored_image.startswith(b'\x89PNG\r\n\x1a\n'):
                 raise ValueError('not a PNG')
             if not stored_image or len(stored_image) > 8 * 1024 * 1024:
                 raise ValueError('image size')

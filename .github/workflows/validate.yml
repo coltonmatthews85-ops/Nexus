@@ -62,7 +62,7 @@ jobs:
           assert not missing, f"Missing module commands: {sorted(missing)}"
           assert management.bot.tree.get_command("archive") is archive_module.group
           assert management.bot.tree.get_command("quote") is not None
-          assert {command.name for command in archive_module.group.commands} >= {"conversation", "list", "view", "delete"}
+          assert {command.name for command in archive_module.group.commands} >= {"conversation", "list", "search", "view", "delete"}
           assert "restore" not in names, "Legacy restore command is still registered"
           assert "setup" not in names and "lock" not in names, "A legacy utility command is still exposed at the root"
           panel_names = {"tickets", "roles", "moderation", "automod", "events", "welcome", "logging"}

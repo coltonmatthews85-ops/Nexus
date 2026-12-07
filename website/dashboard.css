@@ -163,3 +163,41 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 
 #conversation-list.archive-list{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));align-items:start}
 #quote-list.archive-list{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));align-items:start}
+
+
+/* Unified module form layout — spacious identity/settings panels. */
+.echo-panel,.games-panel,.panel.controls,.tab-panel .panel{
+  padding:28px!important;
+  border-radius:10px;
+  background:linear-gradient(145deg,#121a29,#0e1420);
+}
+.echo-panel h2,.games-panel h2{margin-bottom:12px}
+.echo-field,.games-field,.wide-field{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  gap:9px!important;margin:18px 0!important;
+  color:#aeb7cc!important;font-size:14px!important;font-weight:700!important;
+}
+.echo-field input,.echo-field textarea,.echo-field select,
+.games-field input,.games-field textarea,.games-field select,
+.wide-field input,.wide-field textarea,.wide-field select,
+.controls label input:not([type=checkbox]),.controls label textarea,.controls label select{
+  display:block;width:100%;min-height:52px;padding:14px 15px;
+  border:1px solid #303950;border-radius:7px;background:#0c111b;
+  color:var(--text);font:14px Manrope;
+}
+.echo-field textarea,.games-field textarea,.wide-field textarea,.controls label textarea{min-height:100px}
+.echo-field small,.games-field small,.wide-field .hint,.controls .hint,
+.echo-muted,.games-muted{font-size:14px;line-height:1.65}
+.echo-panel .echo-muted,.games-panel .games-muted{margin:8px 0 14px}
+.echo-check,.games-check,.switch{font-size:14px}
+.echo-check input,.games-check input,.switch input{width:18px;height:18px}
+.echo-panel .echo-button,.games-panel .games-button{padding:13px 18px;font-size:13px}
+.echo-panel img,.games-panel img{object-fit:cover}
+.controls label{font-size:14px!important;gap:9px!important}
+.controls .setting{font-size:13px}
+.controls input[type=file],.echo-field input[type=file],.games-field input[type=file]{
+  min-height:54px;padding:12px 14px;font-size:13px;
+}
+@media(max-width:600px){
+  .echo-panel,.games-panel,.panel.controls,.tab-panel .panel{padding:18px!important}
+}

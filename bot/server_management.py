@@ -4837,7 +4837,7 @@ async def api_update_games(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings'}
+    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings', 'raid_manager_role_ids'}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Invalid Games settings')
     current = copy.deepcopy(cfg.get('games') or {})
@@ -4882,13 +4882,27 @@ async def api_update_games(request: web.Request):
     announce = payload.get('announce_raid_openings', raid.get('announce_raid_openings', True))
     if not isinstance(announce, bool):
         raise web.HTTPBadRequest(text='Raid announcements must be true or false')
+    manager_roles = payload.get('raid_manager_role_ids', raid.get('raid_manager_role_ids', []))
+    if not isinstance(manager_roles, list) or len(manager_roles) > 20:
+        raise web.HTTPBadRequest(text='Choose up to 20 Raid Manager roles.')
+    clean_manager_roles = []
+    for raw_role_id in manager_roles:
+        try:
+            role_id = int(raw_role_id)
+        except (TypeError, ValueError):
+            raise web.HTTPBadRequest(text='A Raid Manager role selection is invalid.')
+        role = guild.get_role(role_id)
+        if not role or role.is_default() or role.managed:
+            raise web.HTTPBadRequest(text='Every Raid Manager role must be an existing, assignable server role.')
+        clean_manager_roles.append(str(role.id))
+    clean_manager_roles = list(dict.fromkeys(clean_manager_roles))
     modules = cfg.setdefault('enabled_modules', {})
     previous = bool(modules.get('games', False))
     if enabled != previous and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A module command update is already in progress.')
     cfg['games'] = {
         'identity': {'display_name': name, 'avatar_url': avatar},
-        'raid_config': {'announcement_channel_id': str(channel_id) if channel_id else None, 'announce_raid_openings': announce},
+        'raid_config': {'announcement_channel_id': str(channel_id) if channel_id else None, 'announce_raid_openings': announce, 'raid_manager_role_ids': clean_manager_roles},
     }
     modules['games'] = enabled
     cloud_save = save_config(config)

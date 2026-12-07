@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import os
 import discord
+from discord import app_commands
 
 
 def install(client: discord.Client, management):
-    """Register Games command entry points; all builder data is managed in the NEXUS console."""
+    """Register the /raid builder hub; configuration lives in /games."""
     base_url = os.getenv("SITE_URL", "https://nexus-ddby.onrender.com").rstrip("/")
+    raid_group = app_commands.Group(name="raid", description="Open a NEXUS raid content builder.")
 
     def allowed(interaction: discord.Interaction, key: str) -> bool:
         if not interaction.guild or not isinstance(interaction.user, discord.Member):
@@ -14,73 +16,43 @@ def install(client: discord.Client, management):
         if interaction.user.guild_permissions.administrator or interaction.user.id == interaction.guild.owner_id:
             return True
         cfg = management.gcfg(interaction.guild.id)
-        access = (cfg.get("games") or {}).get("raid_config", {}).get("builder_access", {})
-        rule = access.get(key, {"mode": "roles", "role_ids": (cfg.get("games") or {}).get("raid_config", {}).get("raid_manager_role_ids", []) if key == "manage" else []})
+        raid_cfg = (cfg.get("games") or {}).get("raid_config", {})
+        fallback = raid_cfg.get("raid_manager_role_ids", []) if key == "manage" else []
+        rule = raid_cfg.get("builder_access", {}).get(key, {"mode": "roles", "role_ids": fallback})
         if rule.get("mode") == "open":
             return True
         ids = {str(x) for x in rule.get("role_ids", [])}
         return any(str(role.id) in ids for role in interaction.user.roles)
 
-    async def open_console(interaction: discord.Interaction, section: str, access_key: str):
-        if not interaction.guild:
-            await interaction.response.send_message("Use this command in a server.", ephemeral=True)
+    async def open_builder(interaction: discord.Interaction, section: str, key: str):
+        guild = interaction.guild
+        if not guild:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
             return
-        if not management.gcfg(interaction.guild.id).get("enabled_modules", {}).get("games", False):
+        if not management.gcfg(guild.id).get("enabled_modules", {}).get("games", False):
             await interaction.response.send_message("Games is disabled. Enable it in the NEXUS dashboard first.", ephemeral=True)
             return
-        if not allowed(interaction, access_key):
-            await interaction.response.send_message("You don't have permission to use this Games builder. Ask a server administrator to update its access setting in the NEXUS Raid Workshop.", ephemeral=True)
+        if not allowed(interaction, key):
+            await interaction.response.send_message("You don't have permission to use this builder in this server. Ask an administrator to update its access setting in /games.", ephemeral=True)
             return
-        await interaction.response.send_message(
-            f"Open the **NEXUS Raid Workshop**: {base_url}/raids?guild_id={interaction.guild.id}&builder={access_key}&section={section}\n"
-            "Sign in with Discord. This workshop is locked to the server where you ran the command.",
-            ephemeral=True,
-        )
+        url = f"{base_url}/games?guild_id={guild.id}&builder={key}&section={section}"
+        await interaction.response.send_message(f"Open the **NEXUS Games dashboard**: {url}\nThis builder is locked to the server where you ran the command.", ephemeral=True)
 
-    @client.tree.command(name="raids", description="Open the NEXUS Raid Workshop and raid controls.")
-    async def raids_command(interaction: discord.Interaction):
-        await open_console(interaction, "overview", "manage")
+    @raid_group.command(name="boss", description="Open the Boss Builder.")
+    async def boss(interaction: discord.Interaction):
+        await open_builder(interaction, "bosses", "bosses")
 
-    @client.tree.command(name="technique_builder", description="Open the raid technique builder.")
-    async def technique_builder(interaction: discord.Interaction):
-        await open_console(interaction, "techniques", "techniques")
+    @raid_group.command(name="technique", description="Open the Technique Builder.")
+    async def technique(interaction: discord.Interaction):
+        await open_builder(interaction, "techniques", "techniques")
 
-    @client.tree.command(name="crate_builder", description="Open the reward crate builder.")
-    async def crate_builder(interaction: discord.Interaction):
-        await open_console(interaction, "crates", "crates")
+    @raid_group.command(name="crate", description="Open the Crate Builder.")
+    async def crate(interaction: discord.Interaction):
+        await open_builder(interaction, "crates", "crates")
 
-    @client.tree.command(name="create_boss", description="Open the boss builder.")
-    async def create_boss(interaction: discord.Interaction):
-        await open_console(interaction, "bosses", "bosses")
+    @raid_group.command(name="rewards", description="Open the Boss Rewards Builder.")
+    async def rewards(interaction: discord.Interaction):
+        await open_builder(interaction, "rewards", "rewards")
 
-    @client.tree.command(name="boss_rewards", description="Open boss reward settings.")
-    async def boss_rewards(interaction: discord.Interaction):
-        await open_console(interaction, "rewards", "rewards")
-
-    @client.tree.command(name="raid_spawn", description="Open raid launch controls.")
-    async def raid_spawn(interaction: discord.Interaction):
-        await open_console(interaction, "launch", "manage")
-
-    @client.tree.command(name="builder_clone", description="Open the Raid Workshop advanced content editor to duplicate builder data.")
-    async def builder_clone(interaction: discord.Interaction):
-        await open_console(interaction, "advanced", "manage")
-
-    @client.tree.command(name="builder_audit", description="Open the Raid Workshop to review and validate raid content.")
-    async def builder_audit(interaction: discord.Interaction):
-        await open_console(interaction, "advanced", "manage")
-
-    @client.tree.command(name="raid_close", description="Open active raid controls.")
-    async def raid_close(interaction: discord.Interaction):
-        await open_console(interaction, "active", "manage")
-
-    return [
-        client.tree.get_command("raids"),
-        client.tree.get_command("technique_builder"),
-        client.tree.get_command("crate_builder"),
-        client.tree.get_command("create_boss"),
-        client.tree.get_command("boss_rewards"),
-        client.tree.get_command("raid_spawn"),
-        client.tree.get_command("raid_close"),
-        client.tree.get_command("builder_clone"),
-        client.tree.get_command("builder_audit"),
-    ]
+    client.tree.add_command(raid_group)
+    return [raid_group]

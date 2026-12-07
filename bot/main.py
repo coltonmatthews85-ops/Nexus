@@ -486,6 +486,11 @@ async def games_page():
     return FileResponse(WEBSITE / "games.html")
 
 
+@app.get("/raids", include_in_schema=False)
+async def raids_page():
+    return FileResponse(WEBSITE / "raids.html")
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok", "service": "nexus"}

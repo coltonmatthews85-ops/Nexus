@@ -659,6 +659,18 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
         status, payload = await _management_request(
             "GET", f"/api/guilds/{guild_id}/config", params={"user_id": session_data["user"]["id"]},
         )
+        if status == 200 and builder and isinstance(payload, dict):
+            library = payload.get("raid_library", {})
+            if builder == "techniques":
+                payload["raid_library"] = {"techniques": library.get("techniques", {})}
+            elif builder == "crates":
+                payload["raid_library"] = {"crates": library.get("crates", {})}
+            elif builder == "bosses":
+                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": library.get("bosses", [])}
+            elif builder == "rewards":
+                payload["raid_library"] = {"bosses": library.get("bosses", [])}
+            else:
+                payload["raid_library"] = library
         return JSONResponse(payload, status_code=status)
     except Exception:
         log.exception("Dashboard config read failed")
@@ -710,6 +722,16 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         values = body.get("values")
         if not isinstance(values, dict):
             return JSONResponse({"detail": "Settings payload must be an object."}, status_code=400)
+        if body.get("section") == "games" and builder:
+            allowed_fields = {
+                "techniques": {"custom_techniques"},
+                "crates": {"custom_crates"},
+                "bosses": {"custom_bosses"},
+                "rewards": {"custom_bosses"},
+                "manage": {"display_name", "avatar_url", "announcement_channel_id", "announce_raid_openings", "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings", "custom_techniques", "custom_crates", "custom_bosses"},
+            }[builder]
+            if set(values) - allowed_fields:
+                return JSONResponse({"detail": "This builder cannot modify those settings. Open the appropriate builder or ask an administrator."}, status_code=403)
         section = body["section"]
         status, payload = await _management_request(
             "PUT", f"/api/guilds/{guild_id}/{section}", payload=values

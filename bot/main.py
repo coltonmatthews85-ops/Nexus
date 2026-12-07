@@ -647,7 +647,14 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
     if not session_data:
         return JSONResponse({"detail": "Sign in required."}, status_code=401)
     try:
-        if not await _verify_guild_access(session_data, guild_id):
+        builder = request.query_params.get("builder", "")
+        if builder:
+            if builder not in {"techniques", "crates", "bosses", "rewards", "manage"}:
+                return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
+            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
+            if auth_status != 200 or not auth_data.get("allowed"):
+                return JSONResponse({"detail": "You do not have permission to open this builder in this server."}, status_code=403)
+        elif not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         status, payload = await _management_request(
             "GET", f"/api/guilds/{guild_id}/config", params={"user_id": session_data["user"]["id"]},
@@ -688,11 +695,18 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
     if not _same_origin(request):
         return JSONResponse({"detail": "Request origin could not be verified."}, status_code=403)
     try:
-        if not await _verify_guild_access(session_data, guild_id):
-            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         body = await request.json()
         if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "roles_settings", "general", "echo", "archives", "games"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
+        builder = body.get("builder", "")
+        if body.get("section") == "games" and builder:
+            if builder not in {"techniques", "crates", "bosses", "rewards", "manage"}:
+                return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
+            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
+            if auth_status != 200 or not auth_data.get("allowed"):
+                return JSONResponse({"detail": "You do not have permission to edit this builder in this server."}, status_code=403)
+        elif not await _verify_guild_access(session_data, guild_id):
+            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         values = body.get("values")
         if not isinstance(values, dict):
             return JSONResponse({"detail": "Settings payload must be an object."}, status_code=400)

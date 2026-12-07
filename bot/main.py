@@ -676,6 +676,10 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
                 payload["raid_library"] = {"bosses": library.get("bosses", [])}
             else:
                 payload["raid_library"] = library
+        elif status == 200 and request.query_params.get("admin") != "games" and isinstance(payload, dict):
+            # Other module dashboards must not expose Games setup or raid content.
+            payload["games"] = {"identity": {"display_name": "Games", "avatar_url": None}, "raid_config": {}}
+            payload["raid_library"] = {}
         return JSONResponse(payload, status_code=status)
     except Exception:
         log.exception("Dashboard config read failed")

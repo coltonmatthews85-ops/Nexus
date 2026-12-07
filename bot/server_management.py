@@ -4944,8 +4944,19 @@ async def api_update_games(request: web.Request):
     clean_access = copy.deepcopy(raid.get('builder_access', {}))
     for key in ('techniques', 'crates', 'bosses', 'rewards', 'manage'):
         rule = builder_access.get(key, clean_access.get(key, {'mode': 'roles', 'role_ids': []}))
-        if not isinstance(rule, dict) or rule.get('mode') != 'roles':
-            raise web.HTTPBadRequest(text=f'{key} builder access must be restricted to selected roles. Open access is not allowed.')
+        # Reward editing and raid management are never delegated to roles.
+        if key in {'rewards', 'manage'}:
+            clean_access[key] = {'mode': 'roles', 'role_ids': []}
+            continue
+        if not isinstance(rule, dict):
+            raise web.HTTPBadRequest(text=f'Invalid access rule for {key}.')
+        # Migrate legacy "open" rules to locked-by-default; an admin must
+        # explicitly select builder roles again.
+        if rule.get('mode') == 'open':
+            clean_access[key] = {'mode': 'roles', 'role_ids': []}
+            continue
+        if rule.get('mode') != 'roles':
+            raise web.HTTPBadRequest(text=f'{key} builder access must be restricted to selected roles.')
         role_ids = rule.get('role_ids', [])
         if not isinstance(role_ids, list) or len(role_ids) > 20:
             raise web.HTTPBadRequest(text=f'Choose up to 20 roles for {key}.')
@@ -4955,7 +4966,7 @@ async def api_update_games(request: web.Request):
             if not role or role.is_default() or role.managed:
                 raise web.HTTPBadRequest(text=f'Invalid role selected for {key}.')
             valid_ids.append(str(role.id))
-        clean_access[key] = {'mode': rule['mode'], 'role_ids': list(dict.fromkeys(valid_ids))}
+        clean_access[key] = {'mode': 'roles', 'role_ids': list(dict.fromkeys(valid_ids))}
     raid_settings = payload.get('raid_settings', raid.get('raid_settings', {}))
     if not isinstance(raid_settings, dict):
         raise web.HTTPBadRequest(text='Raid settings must be an object.')

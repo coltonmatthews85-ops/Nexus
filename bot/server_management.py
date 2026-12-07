@@ -4511,6 +4511,7 @@ async def api_guild_config(request: web.Request):
         'echo': copy.deepcopy(cfg.get('echo', {})),
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
+        'games': copy.deepcopy(cfg.get('games', {'identity': {'display_name': 'Games', 'avatar_url': None}, 'raid_config': {'announcement_channel_id': None, 'announce_raid_openings': True}})),
         # Keep dashboard config responses small. Book-cover originals remain in
         # storage; the Archives page receives compact thumbnails for its catalog.
         'archive_library': {
@@ -4828,6 +4829,69 @@ async def api_update_archives(request: web.Request):
         task = asyncio.create_task(_finish_archives_toggle(guild, enabled, previous))
         _module_sync_tasks[guild.id] = task
     return web.json_response({'ok': True, 'archives': copy.deepcopy(cfg['archives']), 'modules': copy.deepcopy(modules), 'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle', 'enabled': enabled}))})
+
+
+async def api_update_games(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings'}
+    if not isinstance(payload, dict) or set(payload) - allowed:
+        raise web.HTTPBadRequest(text='Invalid Games settings')
+    current = copy.deepcopy(cfg.get('games') or {})
+    identity = current.get('identity') if isinstance(current.get('identity'), dict) else {}
+    raid = current.get('raid_config') if isinstance(current.get('raid_config'), dict) else {}
+    enabled = payload.get('enabled', bool(cfg.setdefault('enabled_modules', {}).get('games', False)))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='Games enabled must be true or false')
+    name = payload.get('display_name', identity.get('display_name', 'Games'))
+    avatar = payload.get('avatar_url', identity.get('avatar_url'))
+    if not isinstance(name, str) or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Games display name must be 0–80 characters')
+    name = name.strip() or 'Games'
+    if avatar in ('', None):
+        avatar = None
+    elif not isinstance(avatar, str) or len(avatar) > 2000 or urllib.parse.urlparse(avatar).scheme != 'https' or not urllib.parse.urlparse(avatar).netloc:
+        raise web.HTTPBadRequest(text='Games avatar must be a public HTTPS image URL')
+    channel_id = payload.get('announcement_channel_id', raid.get('announcement_channel_id'))
+    if channel_id in ('', None):
+        channel_id = None
+    elif not str(channel_id).isdigit() or not isinstance(guild.get_channel(int(channel_id)), discord.TextChannel):
+        raise web.HTTPBadRequest(text='Choose a text channel from this server for raid announcements')
+    announce = payload.get('announce_raid_openings', raid.get('announce_raid_openings', True))
+    if not isinstance(announce, bool):
+        raise web.HTTPBadRequest(text='Raid announcements must be true or false')
+    modules = cfg.setdefault('enabled_modules', {})
+    previous = bool(modules.get('games', False))
+    if enabled != previous and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
+        raise web.HTTPConflict(text='A module command update is already in progress.')
+    cfg['games'] = {
+        'identity': {'display_name': name, 'avatar_url': avatar},
+        'raid_config': {'announcement_channel_id': str(channel_id) if channel_id else None, 'announce_raid_openings': announce},
+    }
+    modules['games'] = enabled
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try:
+            await asyncio.wrap_future(cloud_save)
+        except Exception as exc:
+            modules['games'] = previous
+            raise web.HTTPBadGateway(text=f'Could not persist Games settings: {type(exc).__name__}')
+    if enabled != previous:
+        _module_sync_status[guild.id] = {'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None}
+        async def finish_games_toggle():
+            try:
+                count = await sync_guild_module_commands(guild)
+                _module_sync_status[guild.id] = {'state': 'complete', 'enabled': enabled, 'commands_synced': count, 'error': None}
+            except Exception as exc:
+                modules['games'] = previous
+                save_config(config)
+                _module_sync_status[guild.id] = {'state': 'error', 'enabled': previous, 'commands_synced': None, 'error': str(exc)[:300]}
+        task = asyncio.create_task(finish_games_toggle())
+        _module_sync_tasks[guild.id] = task
+    return web.json_response({'ok': True, 'games': copy.deepcopy(cfg['games']), 'modules': copy.deepcopy(modules), 'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle', 'enabled': enabled}))})
 
 
 async def api_update_echo(request: web.Request):
@@ -5394,6 +5458,7 @@ async def start_internal_api():
     app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)
     app.router.add_put('/api/guilds/{guild_id}/echo', api_update_echo)
     app.router.add_put('/api/guilds/{guild_id}/archives', api_update_archives)
+    app.router.add_put('/api/guilds/{guild_id}/games', api_update_games)
     app.router.add_put('/api/guilds/{guild_id}/identity', api_update_identity)
     app.router.add_put('/api/guilds/{guild_id}/automod', api_update_automod)
     app.router.add_put('/api/guilds/{guild_id}/tickets', api_update_tickets)

@@ -193,7 +193,7 @@ function populate(data){
   const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{};
   const serverName=data.guild?.name||"Your server";
   const identity=data.server_management_identity||{};
-  if($("sm-display-name"))$("sm-display-name").value=identity.display_name||"Server Management";
+  if($("sm-display-name"))$("sm-display-name").value=(identity.display_name==="Server Management"&&!identity.avatar_url)?"":(identity.display_name||"");
   if($("sm-avatar-file"))$("sm-avatar-file").value="";
   if($("sm-avatar-url"))$("sm-avatar-url").value="";
   if($("sm-avatar-preview")){$("sm-avatar-preview").hidden=true;$("sm-avatar-preview").removeAttribute("src");}

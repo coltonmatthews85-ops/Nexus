@@ -654,6 +654,10 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
             if auth_status != 200 or not auth_data.get("allowed"):
                 return JSONResponse({"detail": "You do not have permission to open this builder in this server."}, status_code=403)
+        elif request.query_params.get("admin") == "games":
+            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": "manage"})
+            if auth_status != 200 or not auth_data.get("allowed"):
+                return JSONResponse({"detail": "Only this server's owner or an Administrator can access Games setup."}, status_code=403)
         elif not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         status, payload = await _management_request(
@@ -718,6 +722,10 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
             if auth_status != 200 or not auth_data.get("allowed"):
                 return JSONResponse({"detail": "You do not have permission to edit this builder in this server."}, status_code=403)
+        elif body.get("section") == "games":
+            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": "manage"})
+            if auth_status != 200 or not auth_data.get("allowed"):
+                return JSONResponse({"detail": "Only this server's owner or an Administrator can change Games setup."}, status_code=403)
         elif not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         values = body.get("values")

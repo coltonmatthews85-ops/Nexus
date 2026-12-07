@@ -4853,8 +4853,27 @@ async def api_update_games(request: web.Request):
     name = name.strip() or 'Games'
     if avatar in ('', None):
         avatar = None
+    elif isinstance(avatar, str) and avatar.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,', 'data:image/webp;base64,')):
+        try:
+            stored_image = base64.b64decode(avatar.split(',', 1)[1], validate=True)
+            if not stored_image or len(stored_image) > 5 * 1024 * 1024:
+                raise ValueError('image size')
+            normalized = _normalize_webhook_avatar(stored_image)
+            mime = 'image/gif' if normalized.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
+            avatar = f'data:{mime};base64,' + base64.b64encode(normalized).decode('ascii')
+        except Exception:
+            raise web.HTTPBadRequest(text='The uploaded Games profile picture is invalid. Choose a PNG, GIF, JPG, or WEBP image.')
     elif not isinstance(avatar, str) or len(avatar) > 2000 or urllib.parse.urlparse(avatar).scheme != 'https' or not urllib.parse.urlparse(avatar).netloc:
         raise web.HTTPBadRequest(text='Games avatar must be a public HTTPS image URL')
+    else:
+        try:
+            imported = await _download_webhook_avatar(avatar)
+        except RuntimeError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        if not imported:
+            raise web.HTTPBadRequest(text='NEXUS could not import an image from that link.')
+        mime = 'image/gif' if imported.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
+        avatar = f'data:{mime};base64,' + base64.b64encode(imported).decode('ascii')
     channel_id = payload.get('announcement_channel_id', raid.get('announcement_channel_id'))
     if channel_id in ('', None):
         channel_id = None

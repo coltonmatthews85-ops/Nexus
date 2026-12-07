@@ -4397,7 +4397,7 @@ async def _server_management_command_check(interaction: discord.Interaction) -> 
     return True
 
 
-async def _archives_command_check(interaction: discord.Interaction) -> bool:
+async def _games_command_check(interaction: discord.Interaction) -> bool:\n    if interaction.guild_id is None:\n        return False\n    enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('games', False)\n    if not enabled:\n        raise app_commands.CheckFailure('GAMES is disabled for this server. Enable it from the NEXUS website.')\n    return True\n\n\nasync def _archives_command_check(interaction: discord.Interaction) -> bool:
     if interaction.guild_id is None:
         return False
     enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('archives', False)
@@ -4413,11 +4413,11 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
     bot.tree.clear_commands(guild=guild)
     for template in _module_command_templates:
         command_name = str(getattr(template, 'name', '')).casefold()
-        module_key = 'archives' if command_name in {'archive', 'quote', 'quote message'} else 'server_management'
+        module_key = ('archives' if command_name in {'archive', 'quote', 'quote message'} else ('games' if command_name in {'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close'} else 'server_management'))
         if not modules.get(module_key, False):
             continue
         command = copy.deepcopy(template)
-        check = _archives_command_check if module_key == 'archives' else _server_management_command_check
+        check = _archives_command_check if module_key == 'archives' else (_games_command_check if module_key == 'games' else _server_management_command_check)
         def add_module_check(target):
             if isinstance(target, app_commands.Group):
                 for child in target.commands:

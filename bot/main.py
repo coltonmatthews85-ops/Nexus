@@ -667,9 +667,7 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
             elif builder == "crates":
                 payload["raid_library"] = {"crates": library.get("crates", {})}
             elif builder == "bosses":
-                reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
-                safe_bosses = [{k: v for k, v in boss.items() if k not in reward_fields} for boss in library.get("bosses", []) if isinstance(boss, dict)]
-                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": safe_bosses}
+                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": library.get("bosses", [])}
             elif builder == "rewards":
                 payload["raid_library"] = {"bosses": library.get("bosses", [])}
             else:

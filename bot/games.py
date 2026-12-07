@@ -15,6 +15,8 @@ def install(client: discord.Client, management):
             return False
         if interaction.user.guild_permissions.administrator or interaction.user.id == interaction.guild.owner_id:
             return True
+        if key in {"rewards", "manage"}:
+            return False
         cfg = management.gcfg(interaction.guild.id)
         raid_cfg = (cfg.get("games") or {}).get("raid_config", {})
         fallback = raid_cfg.get("raid_manager_role_ids", []) if key == "manage" else []

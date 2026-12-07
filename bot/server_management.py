@@ -4980,7 +4980,23 @@ async def api_update_games(request: web.Request):
             value = payload[field]
             if not isinstance(value, expected) or len(value) > 500:
                 raise web.HTTPBadRequest(text=f'Invalid {field} builder data.')
+            if expected is dict:
+                if any(not isinstance(item_key, str) or not item_key.strip() or len(item_key) > 80 or not isinstance(item_value, dict) for item_key, item_value in value.items()):
+                    raise web.HTTPBadRequest(text=f'Every {field} entry must have a short name/ID and an object value.')
+            else:
+                if any(not isinstance(item, dict) for item in value):
+                    raise web.HTTPBadRequest(text='Every custom boss entry must be an object.')
+                for boss in value:
+                    boss_name = boss.get('name')
+                    if not isinstance(boss_name, str) or not boss_name.strip() or len(boss_name) > 80:
+                        raise web.HTTPBadRequest(text='Every custom boss needs a name between 1 and 80 characters.')
             library_values[key] = value
+    try:
+        encoded_library = json.dumps(library_values, ensure_ascii=False, allow_nan=False).encode('utf-8')
+    except (TypeError, ValueError):
+        raise web.HTTPBadRequest(text='Builder data contains an invalid value.')
+    if len(encoded_library) > 1024 * 1024:
+        raise web.HTTPRequestEntityTooLarge(max_size=1024 * 1024, actual_size=len(encoded_library))
     modules = cfg.setdefault('enabled_modules', {})
     previous = bool(modules.get('games', False))
     if enabled != previous and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():

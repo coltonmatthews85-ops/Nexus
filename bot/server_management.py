@@ -4513,8 +4513,8 @@ async def api_builder_access(request: web.Request):
         member = guild.get_member(user_id) or await guild.fetch_member(user_id)
     except (discord.NotFound, discord.Forbidden, discord.HTTPException):
         raise web.HTTPForbidden(text='You are not a member of this server.')
-    if member.guild_permissions.administrator or member.id == guild.owner_id:
-        return web.json_response({'allowed': True, 'reason': 'administrator'})
+    if member.guild_permissions.administrator or member.id == guild.owner_id or (key == 'manage' and member.guild_permissions.manage_guild):
+        return web.json_response({'allowed': True, 'reason': 'administrator' if member.guild_permissions.administrator or member.id == guild.owner_id else 'manage_guild'})
     raid = (cfg.get('games') or {}).get('raid_config') or {}
     access = raid.get('builder_access') if isinstance(raid.get('builder_access'), dict) else {}
     default_roles = raid.get('raid_manager_role_ids', []) if key == 'manage' else []

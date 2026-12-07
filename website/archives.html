@@ -18,7 +18,17 @@
 .archive-avatar-preview{width:76px;height:76px;object-fit:cover;border-radius:14px;border:1px solid #303950}
 @media(max-width:560px){.book-card{grid-template-columns:84px minmax(0,1fr)}.book-cover,.book-cover-empty{width:84px;height:116px}}
 </style>
-</head>
+<style>
+.identity-echo-panel{background:linear-gradient(145deg,#121a29,#0e1420)!important;border:1px solid #303950!important;border-radius:9px!important;padding:18px!important;margin:14px 0!important;display:block!important}
+.identity-echo-field{display:flex!important;flex-direction:column!important;gap:7px!important;margin:15px 0!important;color:#aeb7cc!important;font-size:13px!important;font-weight:700!important}
+.identity-echo-field input{width:100%!important;box-sizing:border-box!important;background:#0c111b!important;color:#edf1fb!important;border:1px solid #303950!important;border-radius:6px!important;padding:12px 13px!important;min-height:48px!important;font:14px Manrope,Inter,system-ui,sans-serif!important}
+.identity-echo-field small{color:#97a4be!important;font-size:12px!important;line-height:1.6!important;font-weight:500!important}
+.identity-echo-row{display:flex!important;gap:12px!important;align-items:center!important;flex-wrap:wrap!important;margin-top:10px!important;color:#97a4be!important;font-size:12px!important}
+.identity-echo-row img{width:76px!important;height:76px!important;object-fit:cover!important;border-radius:12px!important;border:1px solid #303950!important}
+.identity-echo-actions{display:flex!important;gap:12px!important;align-items:center!important;flex-wrap:wrap!important;margin-top:16px!important}
+.identity-echo-actions button{border:0!important;border-radius:7px!important;padding:12px 16px!important;background:#dce1ff!important;color:#101321!important;font-weight:800!important;cursor:pointer!important}
+.identity-echo-status{color:#67d7df!important;font-size:12px!important}
+</style></head>
 <body>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Directory</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
 <main class="shell">
@@ -59,15 +69,12 @@
       </section>
       <section class="tab-panel hidden identity-panel" id="tab-identity">
         <div class="section-title"><div><div class="eyebrow">MODULE PROFILE</div><h2>Archives identity</h2><p>Choose the display name and avatar used on archive posts.</p></div></div>
-        <div class="module-identity"><div><div class="eyebrow">IDENTITY SETTINGS</div><h3>Module appearance</h3><p class="hint">This identity labels archive embeds. It does not change the main NEXUS bot profile.</p></div>
-          <div class="identity-fields">
-            <label>Display name<input id="archive-display-name" maxlength="80" placeholder="Archives"></label>
-            <label>Avatar image URL<input id="archive-avatar-url" type="url" placeholder="https://example.com/avatar.png"><span class="hint">Optional public HTTPS image URL, or upload a file below.</span></label>
-            <label>Upload profile picture<input id="archive-avatar-file" type="file" accept="image/*"><span class="hint">PNG, JPG, or WEBP. The image is resized before saving.</span></label>
-            <img id="archive-avatar-preview" class="archive-avatar-preview" alt="Archives profile picture preview" hidden>
-            <div class="actions"><button class="primary-button" id="save-identity" type="button">Save identity</button><span id="identity-status" class="save-status"></span></div>
-          </div>
-        </div>
+        <section class="identity-echo-panel">
+          <div class="identity-echo-field"><label for="archive-display-name">Display name</label><input id="archive-display-name" maxlength="80" placeholder="Archives"><small>Choose the name shown on archive posts. Leave blank to use the default Archives identity.</small></div>
+          <div class="identity-echo-field"><label for="archive-avatar-url">Avatar image URL</label><input id="archive-avatar-url" type="url" placeholder="https://…/image.jpg"><small>Paste a public HTTPS PNG, GIF, or JPEG image link. Animated GIFs are supported.</small></div>
+          <div class="identity-echo-field"><label for="archive-avatar-file">Upload downloaded image</label><input id="archive-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>PNG, GIF, or JPEG files. Maximum file size: 10 MB.</small><div class="identity-echo-row"><img id="archive-avatar-preview" alt="Archives profile picture preview" hidden><span id="archive-avatar-file-name">No new image selected</span></div></div>
+          <div class="identity-echo-actions"><button class="primary-button" id="save-identity" type="button">Save identity & access</button><span id="identity-status" class="identity-echo-status"></span></div>
+        </section>
       </section>
       <section class="tab-panel hidden" id="tab-settings">
         <div class="section-title"><div><div class="eyebrow">ARCHIVE CONFIGURATION</div><h2>Settings</h2><p>Choose where saved material is delivered.</p></div></div>

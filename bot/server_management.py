@@ -4496,6 +4496,38 @@ def _archive_cover_thumbnail(value: Any) -> str | None:
         return None
 
 
+
+async def api_builder_access(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+        user_id = int(payload.get('user_id', 0))
+        key = str(payload.get('builder', ''))
+    except Exception:
+        raise web.HTTPBadRequest(text='Invalid builder authorization request.')
+    if key not in {'techniques', 'crates', 'bosses', 'rewards', 'manage'} or not user_id:
+        raise web.HTTPBadRequest(text='Invalid builder authorization request.')
+    if not cfg.get('enabled_modules', {}).get('games', False):
+        raise web.HTTPForbidden(text='Games is disabled in this server.')
+    try:
+        member = guild.get_member(user_id) or await guild.fetch_member(user_id)
+    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+        raise web.HTTPForbidden(text='You are not a member of this server.')
+    if member.guild_permissions.administrator or member.id == guild.owner_id:
+        return web.json_response({'allowed': True, 'reason': 'administrator'})
+    raid = (cfg.get('games') or {}).get('raid_config') or {}
+    access = raid.get('builder_access') if isinstance(raid.get('builder_access'), dict) else {}
+    default_roles = raid.get('raid_manager_role_ids', []) if key == 'manage' else []
+    rule = access.get(key, {'mode': 'roles', 'role_ids': default_roles})
+    if not isinstance(rule, dict):
+        return web.json_response({'allowed': False})
+    if rule.get('mode') == 'open':
+        return web.json_response({'allowed': True, 'reason': 'open'})
+    role_ids = {str(x) for x in rule.get('role_ids', []) if str(x).isdigit()}
+    allowed = any(str(role.id) in role_ids for role in member.roles)
+    return web.json_response({'allowed': allowed, 'reason': 'role' if allowed else 'missing_role'})
+
+
 async def api_guild_config(request: web.Request):
     guild, cfg = await _api_guild(request)
     automod = copy.deepcopy(cfg.get('automod_settings', {}))
@@ -5541,6 +5573,7 @@ async def start_internal_api():
     app = web.Application(client_max_size=2 * 1024 * 1024)
     app.router.add_get('/', lambda _: web.Response(text='Server Management online'))
     app.router.add_get('/api/guilds/{guild_id}/config', api_guild_config)
+    app.router.add_post('/api/guilds/{guild_id}/builder-access', api_builder_access)
     app.router.add_get('/api/guilds/{guild_id}/resources', api_guild_resources)
     app.router.add_post('/api/guilds/{guild_id}/resources', api_create_guild_resource)
     app.router.add_put('/api/guilds/{guild_id}/modules', api_update_modules)

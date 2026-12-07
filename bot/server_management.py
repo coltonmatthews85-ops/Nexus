@@ -554,8 +554,18 @@ async def send_module_message(channel: discord.abc.Messageable, **kwargs):
     if guild is None or not isinstance(target, discord.TextChannel):
         raise RuntimeError('Branded module messages require a server text channel or thread.')
     identity = gcfg(guild.id).get('server_management_identity', {})
-    username = str(identity.get('display_name') or 'Server Management').strip()[:80] or 'Server Management'
+    configured_name = str(identity.get('display_name') or '').strip()[:80]
     avatar_url = identity.get('avatar_url') or None
+    # Empty identity means use NEXUS's real Discord account and avatar.
+    # Older saved defaults ("Server Management") are also treated as uncustomized.
+    if not configured_name and not avatar_url or configured_name == 'Server Management' and not avatar_url:
+        allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
+        delete_after = kwargs.pop('delete_after', None)
+        sent = await target.send(**kwargs, allowed_mentions=allowed_mentions)
+        if delete_after:
+            asyncio.create_task(sent.delete(delay=float(delete_after)))
+        return sent
+    username = configured_name or (bot.user.name if bot.user else 'NEXUS')
     key = (guild.id, target.id)
     webhook = _module_webhook_cache.get(key)
     if webhook is None:
@@ -624,6 +634,14 @@ async def send_module_interaction(interaction: discord.Interaction, *args, follo
             return await interaction.followup.send(**kwargs)
         return await interaction.response.send_message(**kwargs)
 
+    identity = gcfg(interaction.guild.id).get('server_management_identity', {})
+    configured_name = str(identity.get('display_name') or '').strip()
+    avatar_url = identity.get('avatar_url') or None
+    use_native_identity = (not configured_name and not avatar_url) or (configured_name == 'Server Management' and not avatar_url)
+    if use_native_identity:
+        if response_done or followup:
+            return await interaction.followup.send(**kwargs)
+        return await interaction.response.send_message(**kwargs)
     if not response_done:
         await interaction.response.defer(ephemeral=True)
     try:
@@ -4830,8 +4848,8 @@ async def api_update_echo(request: web.Request):
     cooldown = payload.get('cooldown_seconds', current.get('cooldown_seconds', 5))
     if not isinstance(enabled, bool):
         raise web.HTTPBadRequest(text='Echo enabled must be true or false')
-    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
-        raise web.HTTPBadRequest(text='Echo display name must be 1–80 characters')
+    if not isinstance(name, str) or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Echo display name must be 0–80 characters; leave it blank to use NEXUS')
     if avatar in ('', None):
         avatar = None
     elif isinstance(avatar, str) and avatar.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,')):
@@ -4924,8 +4942,8 @@ async def api_update_identity(request: web.Request):
     current = cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})
     name = payload.get('display_name', current.get('display_name', 'Server Management'))
     avatar_url = payload.get('avatar_url', current.get('avatar_url'))
-    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
-        raise web.HTTPBadRequest(text='Display name must be 1–80 characters')
+    if not isinstance(name, str) or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Display name must be 0–80 characters; leave it blank to use NEXUS')
     if avatar_url in ('', None):
         avatar_url = None
     elif isinstance(avatar_url, str) and avatar_url.startswith('data:image/png;base64,'):

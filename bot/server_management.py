@@ -4413,7 +4413,7 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
     bot.tree.clear_commands(guild=guild)
     for template in _module_command_templates:
         command_name = str(getattr(template, 'name', '')).casefold()
-        module_key = ('archives' if command_name in {'archive', 'quote', 'quote message'} else ('games' if command_name in {'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close'} else 'server_management'))
+        module_key = ('archives' if command_name in {'archive', 'quote', 'quote message'} else ('games' if command_name in {'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'} else 'server_management'))
         if not modules.get(module_key, False):
             continue
         command = copy.deepcopy(template)

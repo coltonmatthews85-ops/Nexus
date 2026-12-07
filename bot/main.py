@@ -732,6 +732,30 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
             }[builder]
             if set(values) - allowed_fields:
                 return JSONResponse({"detail": "This builder cannot modify those settings. Open the appropriate builder or ask an administrator."}, status_code=403)
+            if builder in {"bosses", "rewards"} and "custom_bosses" in values:
+                current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
+                if current_status != 200:
+                    return JSONResponse({"detail": "Could not verify the existing boss data before saving."}, status_code=503)
+                old_bosses = current_config.get("raid_library", {}).get("bosses", [])
+                new_bosses = values["custom_bosses"]
+                if not isinstance(old_bosses, list) or not isinstance(new_bosses, list):
+                    return JSONResponse({"detail": "Boss data must be a list."}, status_code=400)
+                reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
+                if builder == "rewards":
+                    if len(old_bosses) != len(new_bosses):
+                        return JSONResponse({"detail": "The Rewards Builder cannot add or remove bosses."}, status_code=403)
+                    for old_boss, new_boss in zip(old_bosses, new_bosses):
+                        if not isinstance(old_boss, dict) or not isinstance(new_boss, dict):
+                            return JSONResponse({"detail": "Invalid boss entry."}, status_code=400)
+                        if any(old_boss.get(k) != new_boss.get(k) for k in old_boss.keys() | new_boss.keys() if k not in reward_fields):
+                            return JSONResponse({"detail": "The Rewards Builder can only change boss reward fields."}, status_code=403)
+                else:
+                    old_by_name = {str(x.get("name", "")).casefold(): x for x in old_bosses if isinstance(x, dict)}
+                    new_by_name = {str(x.get("name", "")).casefold(): x for x in new_bosses if isinstance(x, dict)}
+                    for name, old_boss in old_by_name.items():
+                        new_boss = new_by_name.get(name)
+                        if new_boss and any(old_boss.get(k) != new_boss.get(k) for k in reward_fields):
+                            return JSONResponse({"detail": "The Boss Builder cannot change reward fields; use Boss Rewards."}, status_code=403)
         section = body["section"]
         status, payload = await _management_request(
             "PUT", f"/api/guilds/{guild_id}/{section}", payload=values

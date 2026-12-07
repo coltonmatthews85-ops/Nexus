@@ -69,7 +69,7 @@
 const $=id=>document.getElementById(id);let guilds=[],selectedGuild="",config=null;
 const pageParams=new URLSearchParams(location.search),lockedGuild=pageParams.get("guild_id")||"",builderKey=pageParams.get("builder")||"";
 function openBuilders(){tab("builders");}
-function configureBuilderFrame(){const frame=$("raid-builder-frame");if(!frame)return;const q=new URLSearchParams();if(lockedGuild)q.set("guild_id",lockedGuild);if(builderKey)q.set("builder",builderKey);q.set("section",pageParams.get("section")||"overview");frame.src="/raids?"+q.toString();}
+function configureBuilderFrame(){const frame=$("raid-builder-frame");if(!frame)return;const q=new URLSearchParams();const guild=lockedGuild||selectedGuild;if(guild)q.set("guild_id",guild);q.set("builder",builderKey||"manage");q.set("section",pageParams.get("section")||"overview");frame.src="/raids?"+q.toString();}
 
 async function api(url,options={}){const r=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});if(r.status===401){location.replace("/auth/discord/login");throw Error("Sign in required.");}const raw=await r.text();let d={};try{d=raw?JSON.parse(raw):{}}catch{d={detail:raw}}if(!r.ok)throw Error(d.detail||"Request failed ("+r.status+")");return d;}
 function showApp(user){$("welcome").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("username").textContent=user.global_name||user.username;$("avatar").src=user.avatar_url||"";}

@@ -24,6 +24,7 @@ function renderMultiSelect(id){
   const select=$(id), options=$(id+"-options"), summary=$(id+"-summary");
   if(!select||!options||!summary)return;
   options.innerHTML="";
+  const search=document.createElement("input");search.type="search";search.placeholder="Search roles or channels…";search.setAttribute("aria-label","Search roles or channels");search.style.cssText="width:100%;box-sizing:border-box;margin-bottom:7px;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit";options.append(search);
   for(const option of select.options){
     const label=document.createElement("label"), checkbox=document.createElement("input");
     checkbox.type="checkbox";checkbox.checked=option.selected;
@@ -33,8 +34,10 @@ function renderMultiSelect(id){
       updateMultiSummary(id);
     });
     const text=document.createElement("span");text.textContent=option.textContent;
+    label.dataset.search=(option.textContent+" "+option.value).toLowerCase();
     label.append(checkbox,text);options.append(label);
   }
+  search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();for(const label of options.querySelectorAll("label"))label.hidden=!label.dataset.search.includes(q);});
   updateMultiSummary(id);
 }
 function updateMultiSummary(id){

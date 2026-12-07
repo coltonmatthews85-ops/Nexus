@@ -223,8 +223,12 @@ class EchoModule:
             allowed_roles = _explicit_role_mentions(message.guild, content)
         allowed_mentions = discord.AllowedMentions(everyone=False, users=False, roles=allowed_roles, replied_user=False)
         identity = cfg.get("identity", {})
-        name = str(identity.get("display_name") or "Echo").strip()[:80] or "Echo"
+        configured_name = str(identity.get("display_name") or "").strip()[:80]
         avatar = identity.get("avatar_url")
+        name = configured_name or "NEXUS"
+        if not configured_name and not avatar or configured_name == "Echo" and not avatar:
+            await message.reply(content=content, embed=embed, mention_author=False, allowed_mentions=allowed_mentions)
+            return
         channel = message.channel
         if isinstance(channel, discord.Thread):
             parent = channel.parent
@@ -296,7 +300,7 @@ class EchoModule:
             return
         cfg = self.management.gcfg(message.guild.id).get("echo", default_echo_config())
         identity = cfg.get("identity", {})
-        name = identity.get("display_name") or "Echo"
+        name = str(identity.get("display_name") or "").strip() or "NEXUS"
         addressed = _contains_name(message.content or "", name, self.bot.user.id if self.bot.user else None)
         if not cfg.get("enabled"):
             if addressed:

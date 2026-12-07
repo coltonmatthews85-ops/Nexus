@@ -750,11 +750,10 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                         if any(old_boss.get(k) != new_boss.get(k) for k in old_boss.keys() | new_boss.keys() if k not in reward_fields):
                             return JSONResponse({"detail": "The Rewards Builder can only change boss reward fields."}, status_code=403)
                 else:
-                    old_by_name = {str(x.get("name", "")).casefold(): x for x in old_bosses if isinstance(x, dict)}
-                    new_by_name = {str(x.get("name", "")).casefold(): x for x in new_bosses if isinstance(x, dict)}
-                    for name, old_boss in old_by_name.items():
-                        new_boss = new_by_name.get(name)
-                        if new_boss and any(old_boss.get(k) != new_boss.get(k) for k in reward_fields):
+                    for old_boss, new_boss in zip(old_bosses, new_bosses):
+                        if not isinstance(old_boss, dict) or not isinstance(new_boss, dict):
+                            return JSONResponse({"detail": "Invalid boss entry."}, status_code=400)
+                        if any(old_boss.get(k) != new_boss.get(k) for k in reward_fields):
                             return JSONResponse({"detail": "The Boss Builder cannot change reward fields; use Boss Rewards."}, status_code=403)
         section = body["section"]
         status, payload = await _management_request(

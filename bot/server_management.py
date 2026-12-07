@@ -561,7 +561,7 @@ async def send_module_message(channel: discord.abc.Messageable, **kwargs):
     if not configured_name and not avatar_url or configured_name == 'Server Management' and not avatar_url:
         allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
         delete_after = kwargs.pop('delete_after', None)
-        sent = await target.send(**kwargs, allowed_mentions=allowed_mentions)
+        sent = await channel.send(**kwargs, allowed_mentions=allowed_mentions)
         if delete_after:
             asyncio.create_task(sent.delete(delay=float(delete_after)))
         return sent

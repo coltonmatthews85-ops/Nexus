@@ -4512,6 +4512,7 @@ async def api_guild_config(request: web.Request):
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
         'games': copy.deepcopy(cfg.get('games', {'identity': {'display_name': 'Games', 'avatar_url': None}, 'raid_config': {'announcement_channel_id': None, 'announce_raid_openings': True}})),
+        'raid_library': {'techniques': copy.deepcopy(cfg.get('custom_techniques', {})), 'crates': copy.deepcopy(cfg.get('custom_crates', {})), 'bosses': copy.deepcopy(cfg.get('custom_bosses', []))},
         # Keep dashboard config responses small. Book-cover originals remain in
         # storage; the Archives page receives compact thumbnails for its catalog.
         'archive_library': {
@@ -4837,7 +4838,7 @@ async def api_update_games(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings', 'raid_manager_role_ids'}
+    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings', 'raid_manager_role_ids', 'builder_access', 'raid_channel_id', 'raid_settings', 'custom_techniques', 'custom_crates', 'custom_bosses'}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Invalid Games settings')
     current = copy.deepcopy(cfg.get('games') or {})
@@ -4896,15 +4897,60 @@ async def api_update_games(request: web.Request):
             raise web.HTTPBadRequest(text='Every Raid Manager role must be an existing, assignable server role.')
         clean_manager_roles.append(str(role.id))
     clean_manager_roles = list(dict.fromkeys(clean_manager_roles))
+    builder_access = payload.get('builder_access', raid.get('builder_access', {}))
+    if not isinstance(builder_access, dict):
+        raise web.HTTPBadRequest(text='Builder access settings must be an object.')
+    clean_access = copy.deepcopy(raid.get('builder_access', {}))
+    for key in ('techniques', 'crates', 'bosses', 'rewards', 'manage'):
+        rule = builder_access.get(key, clean_access.get(key, {'mode': 'roles', 'role_ids': []}))
+        if not isinstance(rule, dict) or rule.get('mode') not in {'open', 'roles'}:
+            raise web.HTTPBadRequest(text=f'Invalid access rule for {key}.')
+        role_ids = rule.get('role_ids', [])
+        if not isinstance(role_ids, list) or len(role_ids) > 20:
+            raise web.HTTPBadRequest(text=f'Choose up to 20 roles for {key}.')
+        valid_ids = []
+        for raw in role_ids:
+            role = guild.get_role(int(raw)) if str(raw).isdigit() else None
+            if not role or role.is_default() or role.managed:
+                raise web.HTTPBadRequest(text=f'Invalid role selected for {key}.')
+            valid_ids.append(str(role.id))
+        clean_access[key] = {'mode': rule['mode'], 'role_ids': list(dict.fromkeys(valid_ids))}
+    raid_settings = payload.get('raid_settings', raid.get('raid_settings', {}))
+    if not isinstance(raid_settings, dict):
+        raise web.HTTPBadRequest(text='Raid settings must be an object.')
+    clean_raid_settings = copy.deepcopy(raid.get('raid_settings', {}))
+    for key, low, high in (('interval_minutes', 5, 10080), ('lobby_seconds', 15, 3600), ('max_players', 1, 25), ('duration_minutes', 2, 720)):
+        if key in raid_settings:
+            try:
+                clean_raid_settings[key] = max(low, min(high, int(raid_settings[key])))
+            except (TypeError, ValueError):
+                raise web.HTTPBadRequest(text=f'{key} must be a number.')
+    if 'auto_enabled' in raid_settings:
+        if not isinstance(raid_settings['auto_enabled'], bool):
+            raise web.HTTPBadRequest(text='Automatic raids must be true or false.')
+        clean_raid_settings['auto_enabled'] = raid_settings['auto_enabled']
+    raid_channel_id = payload.get('raid_channel_id', raid.get('raid_channel_id'))
+    if raid_channel_id not in ('', None) and (not str(raid_channel_id).isdigit() or not isinstance(guild.get_channel(int(raid_channel_id)), discord.TextChannel)):
+        raise web.HTTPBadRequest(text='Choose a valid raid activity text channel.')
+    raid_channel_id = str(raid_channel_id) if raid_channel_id else None
+    library_values = {}
+    for field, key, expected in (('custom_techniques', 'custom_techniques', dict), ('custom_crates', 'custom_crates', dict), ('custom_bosses', 'custom_bosses', list)):
+        if field in payload:
+            value = payload[field]
+            if not isinstance(value, expected) or len(value) > 500:
+                raise web.HTTPBadRequest(text=f'Invalid {field} builder data.')
+            library_values[key] = value
     modules = cfg.setdefault('enabled_modules', {})
     previous = bool(modules.get('games', False))
     if enabled != previous and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A module command update is already in progress.')
     cfg['games'] = {
         'identity': {'display_name': name, 'avatar_url': avatar},
-        'raid_config': {'announcement_channel_id': str(channel_id) if channel_id else None, 'announce_raid_openings': announce, 'raid_manager_role_ids': clean_manager_roles},
+        'raid_config': {'announcement_channel_id': str(channel_id) if channel_id else None, 'announce_raid_openings': announce, 'raid_manager_role_ids': clean_manager_roles, 'builder_access': clean_access, 'raid_settings': clean_raid_settings, 'raid_channel_id': raid_channel_id},
     }
     modules['games'] = enabled
+    for key, value in library_values.items():
+        cfg[key] = value
     cloud_save = save_config(config)
     if cloud_save is not None:
         try:

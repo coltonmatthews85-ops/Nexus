@@ -62,7 +62,15 @@ def install(client: discord.Client, management):
     async def raid_spawn(interaction: discord.Interaction):
         await open_console(interaction, "launch", "manage")
 
-    @client.tree.command(name="builder_clone", description="Open the Raid Workshop advanced content editor to duplicate builder data.")\n    async def builder_clone(interaction: discord.Interaction):\n        await open_console(interaction, "advanced", "manage")\n\n    @client.tree.command(name="builder_audit", description="Open the Raid Workshop to review and validate raid content.")\n    async def builder_audit(interaction: discord.Interaction):\n        await open_console(interaction, "advanced", "manage")\n\n    @client.tree.command(name="raid_close", description="Open active raid controls.")
+    @client.tree.command(name="builder_clone", description="Open the Raid Workshop advanced content editor to duplicate builder data.")
+    async def builder_clone(interaction: discord.Interaction):
+        await open_console(interaction, "advanced", "manage")
+
+    @client.tree.command(name="builder_audit", description="Open the Raid Workshop to review and validate raid content.")
+    async def builder_audit(interaction: discord.Interaction):
+        await open_console(interaction, "advanced", "manage")
+
+    @client.tree.command(name="raid_close", description="Open active raid controls.")
     async def raid_close(interaction: discord.Interaction):
         await open_console(interaction, "active", "manage")
 
@@ -73,5 +81,7 @@ def install(client: discord.Client, management):
         client.tree.get_command("create_boss"),
         client.tree.get_command("boss_rewards"),
         client.tree.get_command("raid_spawn"),
-        client.tree.get_command("raid_close"),\n        client.tree.get_command("builder_clone"),\n        client.tree.get_command("builder_audit"),
+        client.tree.get_command("raid_close"),
+        client.tree.get_command("builder_clone"),
+        client.tree.get_command("builder_audit"),
     ]

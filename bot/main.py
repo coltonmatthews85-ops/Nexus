@@ -478,6 +478,10 @@ async def echo_page():
 async def archives_page():
     return FileResponse(WEBSITE / "archives.html")
 
+@app.get("/games", include_in_schema=False)
+async def games_page():
+    return FileResponse(WEBSITE / "games.html")
+
 
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def health():

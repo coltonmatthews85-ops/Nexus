@@ -108,7 +108,7 @@ async function loadConfig(){
   else{$("archive-avatar-preview").removeAttribute("src");$("archive-avatar-preview").hidden=true;}
   $("archive-channel").innerHTML='<option value="">Choose a text channel…</option>';
   for(const channel of channels.filter(x=>x.type==="text")){const option=document.createElement("option");option.value=channel.id;option.textContent="#"+channel.name;$("archive-channel").append(option);}
-  $("archive-channel").value=cfg.archive_channel_id||"";
+  $("archive-channel").value=cfg.archive_channel_id||"";\n  window.NexusResourceSelect?.mount($("archive-channel"));window.NexusResourceSelect?.refresh($("archive-channel"));
   const chosen=channels.find(x=>x.id===cfg.archive_channel_id);
   $("archive-destination-status").textContent=chosen?"#"+chosen.name:"Not configured";
   renderLibrary(currentConfig);

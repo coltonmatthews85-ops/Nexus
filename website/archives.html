@@ -72,7 +72,7 @@
       <section class="tab-panel hidden" id="tab-settings">
         <div class="section-title"><div><div class="eyebrow">ARCHIVE CONFIGURATION</div><h2>Settings</h2><p>Choose where saved material is delivered.</p></div></div>
         <div class="panel controls" style="padding:20px">
-          <label class="wide-field">Archive destination channel<select id="archive-channel"><option value="">Choose a text channel…</option></select><span class="hint">NEXUS needs View Channel, Send Messages, and Attach Files here. Consider using a private staff-only channel.</span></label>
+          <label class="wide-field">Archive destination channel<select id="archive-channel" data-nexus-resource-select data-resource-kind="channels" data-placeholder="Choose a text channel…"><option value="">Choose a text channel…</option></select><span class="hint">NEXUS needs View Channel, Send Messages, and Attach Files here. Consider using a private staff-only channel.</span></label>
           <div class="overview-note"><strong>Conversation capture</strong><p>Only explicitly requested message ranges are archived. The bot does not continuously record channel conversations. The source channel must allow View Channel and Read Message History; the requester must have Manage Messages.</p></div>
           <div class="actions"><button class="primary-button" id="save-settings" type="button">Save settings</button><span id="settings-status" class="save-status"></span></div>
         </div>
@@ -92,7 +92,7 @@
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
 </main>
-<script src="/archives.js"></script>
+<script src="/resource-selects.js"></script><script src="/archives.js"></script>
 
 </body>
 </html>

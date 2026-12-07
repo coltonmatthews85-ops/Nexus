@@ -671,7 +671,9 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
             elif builder == "crates":
                 payload["raid_library"] = {"crates": library.get("crates", {})}
             elif builder == "bosses":
-                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": library.get("bosses", [])}
+                reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
+                safe_bosses = [{k: v for k, v in boss.items() if k not in reward_fields} for boss in library.get("bosses", []) if isinstance(boss, dict)]
+                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": safe_bosses}
             elif builder == "rewards":
                 payload["raid_library"] = {"bosses": library.get("bosses", [])}
             else:
@@ -760,8 +762,14 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                         return JSONResponse({"detail": "Builder role can only add new crates. Existing crates cannot be edited or removed."}, status_code=403)
                 else:
                     old_items, new_items = old_library.get("bosses", []), values.get("custom_bosses")
-                    if not isinstance(old_items, list) or not isinstance(new_items, list) or len(new_items) < len(old_items) or new_items[:len(old_items)] != old_items:
+                    if not isinstance(old_items, list) or not isinstance(new_items, list):
+                        return JSONResponse({"detail": "Boss data must be a list."}, status_code=400)
+                    reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
+                    safe_existing = [{k: v for k, v in boss.items() if k not in reward_fields} for boss in old_items if isinstance(boss, dict)]
+                    if len(safe_existing) != len(old_items) or len(new_items) < len(old_items) or new_items[:len(old_items)] != safe_existing:
                         return JSONResponse({"detail": "Builder role can only add new bosses. Existing bosses cannot be edited or removed."}, status_code=403)
+                    # Restore the protected reward values from the server's copy of existing bosses.
+                    values["custom_bosses"] = old_items + new_items[len(old_items):]
             if builder in {"bosses", "rewards"} and "custom_bosses" in values:
                 current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
                 if current_status != 200:

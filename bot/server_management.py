@@ -4397,7 +4397,16 @@ async def _server_management_command_check(interaction: discord.Interaction) -> 
     return True
 
 
-async def _games_command_check(interaction: discord.Interaction) -> bool:\n    if interaction.guild_id is None:\n        return False\n    enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('games', False)\n    if not enabled:\n        raise app_commands.CheckFailure('GAMES is disabled for this server. Enable it from the NEXUS website.')\n    return True\n\n\nasync def _archives_command_check(interaction: discord.Interaction) -> bool:
+async def _games_command_check(interaction: discord.Interaction) -> bool:
+    if interaction.guild_id is None:
+        return False
+    enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('games', False)
+    if not enabled:
+        raise app_commands.CheckFailure('GAMES is disabled for this server. Enable it from the NEXUS website.')
+    return True
+
+
+async def _archives_command_check(interaction: discord.Interaction) -> bool:
     if interaction.guild_id is None:
         return False
     enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('archives', False)

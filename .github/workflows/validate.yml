@@ -30,11 +30,13 @@ jobs:
           node --check website/archives.js
           python - <<'PY'
           from pathlib import Path
-          html = Path("website/raids.html").read_text(encoding="utf-8")
-          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
-          Path("/tmp/raids-dashboard.js").write_text(script, encoding="utf-8")
+          for name in ("raids", "games"):
+              html = Path(f"website/{name}.html").read_text(encoding="utf-8")
+              script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+              Path(f"/tmp/{name}-dashboard.js").write_text(script, encoding="utf-8")
           PY
           node --check /tmp/raids-dashboard.js
+          node --check /tmp/games-dashboard.js
       - name: Validate Echo intent matching and dashboard script
         run: |
           python - <<'PY'

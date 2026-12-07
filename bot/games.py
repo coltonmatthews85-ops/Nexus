@@ -32,8 +32,8 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("You don't have permission to use this Games builder. Ask a server administrator to update its access setting in the NEXUS Raid Workshop.", ephemeral=True)
             return
         await interaction.response.send_message(
-            f"Open the **NEXUS Raid Workshop**: {base_url}/raids?section={section}\n"
-            "Sign in with Discord, select this server, and your changes will be saved to its Games configuration.",
+            f"Open the **NEXUS Raid Workshop**: {base_url}/raids?guild_id={interaction.guild.id}&builder={access_key}&section={section}\n"
+            "Sign in with Discord. This workshop is locked to the server where you ran the command.",
             ephemeral=True,
         )
 

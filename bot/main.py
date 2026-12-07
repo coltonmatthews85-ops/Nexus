@@ -661,12 +661,15 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
         )
         if status == 200 and builder and isinstance(payload, dict):
             library = payload.get("raid_library", {})
+            payload["games"] = {"identity": {"display_name": "Games", "avatar_url": None}, "raid_config": {}}
             if builder == "techniques":
                 payload["raid_library"] = {"techniques": library.get("techniques", {})}
             elif builder == "crates":
                 payload["raid_library"] = {"crates": library.get("crates", {})}
             elif builder == "bosses":
-                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": library.get("bosses", [])}
+                reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
+                safe_bosses = [{k: v for k, v in boss.items() if k not in reward_fields} for boss in library.get("bosses", []) if isinstance(boss, dict)]
+                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": safe_bosses}
             elif builder == "rewards":
                 payload["raid_library"] = {"bosses": library.get("bosses", [])}
             else:
@@ -731,7 +734,24 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                 "manage": {"display_name", "avatar_url", "announcement_channel_id", "announce_raid_openings", "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings", "custom_techniques", "custom_crates", "custom_bosses"},
             }[builder]
             if set(values) - allowed_fields:
-                return JSONResponse({"detail": "This builder cannot modify those settings. Open the appropriate builder or ask an administrator."}, status_code=403)
+                return JSONResponse({"detail": "This builder cannot modify those settings. Only Games administrators can edit existing content or configure raids."}, status_code=403)
+            if builder in {"techniques", "crates", "bosses"}:
+                current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
+                if current_status != 200:
+                    return JSONResponse({"detail": "Could not verify the existing builder data before saving."}, status_code=503)
+                old_library = current_config.get("raid_library", {})
+                if builder == "techniques":
+                    old_items, new_items = old_library.get("techniques", {}), values.get("custom_techniques")
+                    if not isinstance(old_items, dict) or not isinstance(new_items, dict) or any(k not in new_items or new_items[k] != v for k, v in old_items.items()):
+                        return JSONResponse({"detail": "Builder role can only add new techniques. Existing techniques cannot be edited or removed."}, status_code=403)
+                elif builder == "crates":
+                    old_items, new_items = old_library.get("crates", {}), values.get("custom_crates")
+                    if not isinstance(old_items, dict) or not isinstance(new_items, dict) or any(k not in new_items or new_items[k] != v for k, v in old_items.items()):
+                        return JSONResponse({"detail": "Builder role can only add new crates. Existing crates cannot be edited or removed."}, status_code=403)
+                else:
+                    old_items, new_items = old_library.get("bosses", []), values.get("custom_bosses")
+                    if not isinstance(old_items, list) or not isinstance(new_items, list) or len(new_items) < len(old_items) or new_items[:len(old_items)] != old_items:
+                        return JSONResponse({"detail": "Builder role can only add new bosses. Existing bosses cannot be edited or removed."}, status_code=403)
             if builder in {"bosses", "rewards"} and "custom_bosses" in values:
                 current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
                 if current_status != 200:

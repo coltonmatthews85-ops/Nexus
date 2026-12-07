@@ -4513,16 +4513,16 @@ async def api_builder_access(request: web.Request):
         member = guild.get_member(user_id) or await guild.fetch_member(user_id)
     except (discord.NotFound, discord.Forbidden, discord.HTTPException):
         raise web.HTTPForbidden(text='You are not a member of this server.')
-    if member.guild_permissions.administrator or member.id == guild.owner_id or (key == 'manage' and member.guild_permissions.manage_guild):
-        return web.json_response({'allowed': True, 'reason': 'administrator' if member.guild_permissions.administrator or member.id == guild.owner_id else 'manage_guild'})
+    if member.guild_permissions.administrator or member.id == guild.owner_id:
+        return web.json_response({'allowed': True, 'reason': 'administrator'})
+    # Editing existing content and configuring raid settings is administrator-only.
+    if key in {'rewards', 'manage'}:
+        return web.json_response({'allowed': False, 'reason': 'administrator_only'})
     raid = (cfg.get('games') or {}).get('raid_config') or {}
     access = raid.get('builder_access') if isinstance(raid.get('builder_access'), dict) else {}
-    default_roles = raid.get('raid_manager_role_ids', []) if key == 'manage' else []
-    rule = access.get(key, {'mode': 'roles', 'role_ids': default_roles})
-    if not isinstance(rule, dict):
-        return web.json_response({'allowed': False})
-    if rule.get('mode') == 'open':
-        return web.json_response({'allowed': True, 'reason': 'open'})
+    rule = access.get(key, {'mode': 'roles', 'role_ids': []})
+    if not isinstance(rule, dict) or rule.get('mode') != 'roles':
+        return web.json_response({'allowed': False, 'reason': 'role_required'})
     role_ids = {str(x) for x in rule.get('role_ids', []) if str(x).isdigit()}
     allowed = any(str(role.id) in role_ids for role in member.roles)
     return web.json_response({'allowed': allowed, 'reason': 'role' if allowed else 'missing_role'})
@@ -4944,8 +4944,8 @@ async def api_update_games(request: web.Request):
     clean_access = copy.deepcopy(raid.get('builder_access', {}))
     for key in ('techniques', 'crates', 'bosses', 'rewards', 'manage'):
         rule = builder_access.get(key, clean_access.get(key, {'mode': 'roles', 'role_ids': []}))
-        if not isinstance(rule, dict) or rule.get('mode') not in {'open', 'roles'}:
-            raise web.HTTPBadRequest(text=f'Invalid access rule for {key}.')
+        if not isinstance(rule, dict) or rule.get('mode') != 'roles':
+            raise web.HTTPBadRequest(text=f'{key} builder access must be restricted to selected roles. Open access is not allowed.')
         role_ids = rule.get('role_ids', [])
         if not isinstance(role_ids, list) or len(role_ids) > 20:
             raise web.HTTPBadRequest(text=f'Choose up to 20 roles for {key}.')

@@ -649,7 +649,7 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
     try:
         builder = request.query_params.get("builder", "")
         if builder:
-            if builder not in {"techniques", "crates", "bosses", "rewards", "manage"}:
+            if builder not in {"techniques", "crates", "bosses", "accessories", "abilities", "synergies", "items", "enemies", "progression", "rewards", "manage"}:
                 return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
             if auth_status != 200 or not auth_data.get("allowed"):
@@ -666,10 +666,14 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
         if status == 200 and builder and isinstance(payload, dict):
             library = payload.get("raid_library", {})
             payload["games"] = {"identity": {"display_name": "Games", "avatar_url": None}, "raid_config": {}}
-            if builder == "techniques":
-                payload["raid_library"] = {"techniques": library.get("techniques", {})}
-            elif builder == "crates":
-                payload["raid_library"] = {"crates": library.get("crates", {})}
+            builder_fields = {
+                "techniques": "techniques", "crates": "crates", "accessories": "accessories",
+                "abilities": "abilities", "synergies": "synergies", "items": "items",
+                "enemies": "enemies", "progression": "progression",
+            }
+            if builder in builder_fields:
+                field = builder_fields[builder]
+                payload["raid_library"] = {field: library.get(field, {})}
             elif builder == "bosses":
                 reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
                 safe_bosses = [{k: v for k, v in boss.items() if k not in reward_fields} for boss in library.get("bosses", []) if isinstance(boss, dict)]
@@ -723,7 +727,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
         builder = body.get("builder", "")
         if body.get("section") == "games" and builder:
-            if builder not in {"techniques", "crates", "bosses", "rewards", "manage"}:
+            if builder not in {"techniques", "crates", "bosses", "accessories", "abilities", "synergies", "items", "enemies", "progression", "rewards", "manage"}:
                 return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
             if auth_status != 200 or not auth_data.get("allowed"):
@@ -742,17 +746,29 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                 "techniques": {"custom_techniques"},
                 "crates": {"custom_crates"},
                 "bosses": {"custom_bosses"},
+                "accessories": {"custom_accessories"},
+                "abilities": {"custom_abilities"},
+                "synergies": {"custom_synergies"},
+                "items": {"custom_items"},
+                "enemies": {"custom_enemies"},
+                "progression": {"custom_progression"},
                 "rewards": {"custom_bosses"},
                 "manage": {"display_name", "avatar_url", "announcement_channel_id", "announce_raid_openings", "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings", "custom_techniques", "custom_crates", "custom_bosses"},
             }[builder]
             if set(values) - allowed_fields:
                 return JSONResponse({"detail": "This builder cannot modify those settings. Only Games administrators can edit existing content or configure raids."}, status_code=403)
-            if builder in {"techniques", "crates", "bosses"}:
+            generic_builder_fields = {"accessories": "custom_accessories", "abilities": "custom_abilities", "synergies": "custom_synergies", "items": "custom_items", "enemies": "custom_enemies", "progression": "custom_progression"}
+            if builder in {"techniques", "crates", "bosses"} or builder in generic_builder_fields:
                 current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
                 if current_status != 200:
                     return JSONResponse({"detail": "Could not verify the existing builder data before saving."}, status_code=503)
                 old_library = current_config.get("raid_library", {})
-                if builder == "techniques":
+                if builder in generic_builder_fields:
+                    field = generic_builder_fields[builder]
+                    old_items, new_items = old_library.get(field.removeprefix("custom_"), {}), values.get(field)
+                    if not isinstance(old_items, dict) or not isinstance(new_items, dict) or any(k not in new_items or new_items[k] != v for k, v in old_items.items()):
+                        return JSONResponse({"detail": "Builder role can only add new entries. Existing content cannot be edited or removed."}, status_code=403)
+                elif builder == "techniques":
                     old_items, new_items = old_library.get("techniques", {}), values.get("custom_techniques")
                     if not isinstance(old_items, dict) or not isinstance(new_items, dict) or any(k not in new_items or new_items[k] != v for k, v in old_items.items()):
                         return JSONResponse({"detail": "Builder role can only add new techniques. Existing techniques cannot be edited or removed."}, status_code=403)

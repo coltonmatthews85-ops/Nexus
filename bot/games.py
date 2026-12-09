@@ -50,6 +50,30 @@ def install(client: discord.Client, management):
     async def crate(interaction: discord.Interaction):
         await open_builder(interaction, "crates", "crates")
 
+    @raid_group.command(name="accessory", description="Open the Accessory Builder.")
+    async def accessory(interaction: discord.Interaction):
+        await open_builder(interaction, "accessories", "accessories")
+
+    @raid_group.command(name="ability", description="Open the Ability Builder.")
+    async def ability(interaction: discord.Interaction):
+        await open_builder(interaction, "abilities", "abilities")
+
+    @raid_group.command(name="synergy", description="Open the Synergy Builder.")
+    async def synergy(interaction: discord.Interaction):
+        await open_builder(interaction, "synergies", "synergies")
+
+    @raid_group.command(name="item", description="Open the Item Builder.")
+    async def item(interaction: discord.Interaction):
+        await open_builder(interaction, "items", "items")
+
+    @raid_group.command(name="enemy", description="Open the Enemy Builder.")
+    async def enemy(interaction: discord.Interaction):
+        await open_builder(interaction, "enemies", "enemies")
+
+    @raid_group.command(name="progression", description="Open the Progression Builder.")
+    async def progression(interaction: discord.Interaction):
+        await open_builder(interaction, "progression", "progression")
+
     @raid_group.command(name="rewards", description="Open the Boss Rewards Builder.")
     async def rewards(interaction: discord.Interaction):
         await open_builder(interaction, "rewards", "rewards")

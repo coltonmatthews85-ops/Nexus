@@ -4505,7 +4505,7 @@ async def api_builder_access(request: web.Request):
         key = str(payload.get('builder', ''))
     except Exception:
         raise web.HTTPBadRequest(text='Invalid builder authorization request.')
-    if key not in {'techniques', 'crates', 'bosses', 'rewards', 'manage'} or not user_id:
+    if key not in {'techniques', 'crates', 'bosses', 'accessories', 'abilities', 'synergies', 'items', 'enemies', 'progression', 'rewards', 'manage'} or not user_id:
         raise web.HTTPBadRequest(text='Invalid builder authorization request.')
     if not cfg.get('enabled_modules', {}).get('games', False):
         raise web.HTTPForbidden(text='Games is disabled in this server.')
@@ -4553,7 +4553,7 @@ async def api_guild_config(request: web.Request):
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
         'games': copy.deepcopy(cfg.get('games', {'identity': {'display_name': 'Games', 'avatar_url': None}, 'raid_config': {'announcement_channel_id': None, 'announce_raid_openings': True}})),
-        'raid_library': {'techniques': copy.deepcopy(cfg.get('custom_techniques', {})), 'crates': copy.deepcopy(cfg.get('custom_crates', {})), 'bosses': copy.deepcopy(cfg.get('custom_bosses', []))},
+        'raid_library': {'techniques': copy.deepcopy(cfg.get('custom_techniques', {})), 'crates': copy.deepcopy(cfg.get('custom_crates', {})), 'bosses': copy.deepcopy(cfg.get('custom_bosses', [])), 'accessories': copy.deepcopy(cfg.get('custom_accessories', {})), 'abilities': copy.deepcopy(cfg.get('custom_abilities', {})), 'synergies': copy.deepcopy(cfg.get('custom_synergies', {})), 'items': copy.deepcopy(cfg.get('custom_items', {})), 'enemies': copy.deepcopy(cfg.get('custom_enemies', {})), 'progression': copy.deepcopy(cfg.get('custom_progression', {}))},
         # Keep dashboard config responses small. Book-cover originals remain in
         # storage; the Archives page receives compact thumbnails for its catalog.
         'archive_library': {
@@ -4879,7 +4879,7 @@ async def api_update_games(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings', 'raid_manager_role_ids', 'builder_access', 'raid_channel_id', 'raid_settings', 'custom_techniques', 'custom_crates', 'custom_bosses'}
+    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings', 'raid_manager_role_ids', 'builder_access', 'raid_channel_id', 'raid_settings', 'custom_techniques', 'custom_crates', 'custom_bosses', 'custom_accessories', 'custom_abilities', 'custom_synergies', 'custom_items', 'custom_enemies', 'custom_progression'}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Invalid Games settings')
     current = copy.deepcopy(cfg.get('games') or {})
@@ -4942,7 +4942,7 @@ async def api_update_games(request: web.Request):
     if not isinstance(builder_access, dict):
         raise web.HTTPBadRequest(text='Builder access settings must be an object.')
     clean_access = copy.deepcopy(raid.get('builder_access', {}))
-    for key in ('techniques', 'crates', 'bosses', 'rewards', 'manage'):
+    for key in ('techniques', 'crates', 'bosses', 'accessories', 'abilities', 'synergies', 'items', 'enemies', 'progression', 'rewards', 'manage'):
         rule = builder_access.get(key, clean_access.get(key, {'mode': 'roles', 'role_ids': []}))
         # Reward editing and raid management are never delegated to roles.
         if key in {'rewards', 'manage'}:
@@ -4986,7 +4986,7 @@ async def api_update_games(request: web.Request):
         raise web.HTTPBadRequest(text='Choose a valid raid activity text channel.')
     raid_channel_id = str(raid_channel_id) if raid_channel_id else None
     library_values = {}
-    for field, key, expected in (('custom_techniques', 'custom_techniques', dict), ('custom_crates', 'custom_crates', dict), ('custom_bosses', 'custom_bosses', list)):
+    for field, key, expected in (('custom_techniques', 'custom_techniques', dict), ('custom_crates', 'custom_crates', dict), ('custom_bosses', 'custom_bosses', list), ('custom_accessories', 'custom_accessories', dict), ('custom_abilities', 'custom_abilities', dict), ('custom_synergies', 'custom_synergies', dict), ('custom_items', 'custom_items', dict), ('custom_enemies', 'custom_enemies', dict), ('custom_progression', 'custom_progression', dict)):
         if field in payload:
             value = payload[field]
             if not isinstance(value, expected) or len(value) > 500:

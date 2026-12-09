@@ -753,7 +753,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                 "enemies": {"custom_enemies"},
                 "progression": {"custom_progression"},
                 "rewards": {"custom_bosses"},
-                "manage": {"display_name", "avatar_url", "announcement_channel_id", "announce_raid_openings", "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings", "custom_techniques", "custom_crates", "custom_bosses"},
+                "manage": {"display_name", "avatar_url", "announcement_channel_id", "announce_raid_openings", "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings", "custom_techniques", "custom_crates", "custom_bosses", "custom_accessories", "custom_abilities", "custom_synergies", "custom_items", "custom_enemies", "custom_progression"},
             }[builder]
             if set(values) - allowed_fields:
                 return JSONResponse({"detail": "This builder cannot modify those settings. Only Games administrators can edit existing content or configure raids."}, status_code=403)

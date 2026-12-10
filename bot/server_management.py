@@ -1338,7 +1338,7 @@ class TicketTopicSelect(discord.ui.Select):
         ping_txt = f'{interaction.user.mention}' + (f' {staff_role.mention}' if staff_role else '')
         embed = discord.Embed(title=f'🎫 Ticket #{num:04d} — {chosen_topic}', description=f'Welcome {interaction.user.mention}! Please describe your issue below and a staff member will assist you shortly.', color=discord.Color.blurple())
         try:
-            await send_module_message(ticket_ch, content=ping_txt, embed=embed, view=TicketControlView())
+            await send_module_message(ticket_ch, content=ping_txt, embed=embed, view=TicketControlView(), allowed_mentions=discord.AllowedMentions(users=True, roles=True))
         except Exception as exc:
             cfg.get('active_tickets', {}).pop(str(ticket_ch.id), None)
             if ticket_ch.id in cfg.get('bot_created_channels', []):
@@ -2886,7 +2886,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
         pass
     save_config(config)
     await send_module_interaction(interaction, followup=True, content=f'🔒 **{member.mention} has been jailed** in {jail_channel.mention}. Their roles and Forum posts are preserved; channel access is restored on `/unjail`.' + (f"\n⚠️ I couldn't update these channels: {', '.join((discord.utils.escape_markdown(n) for n in failures[:8]))}." if failures else ''), ephemeral=True)
-    await send_module_message(jail_channel, content=f'🔒 {member.mention}, you have been detained. **Reason:** {discord.utils.escape_markdown(reason)}')
+    await send_module_message(jail_channel, content=f'🔒 {member.mention}, you have been detained. **Reason:** {discord.utils.escape_markdown(reason)}', allowed_mentions=discord.AllowedMentions(users=True))
     jail_embed = discord.Embed(title='🔒 Member Jailed', description=f'**Member:** {member.mention} (`{member.id}`)\n**Moderator:** {interaction.user.mention} (`{interaction.user.id}`)\n**Reason:** {discord.utils.escape_markdown(reason)[:900]}', color=discord.Color.dark_grey(), timestamp=datetime.datetime.now(datetime.timezone.utc))
     jail_embed.set_thumbnail(url=member.display_avatar.url)
     await _send_audit_log(guild, jail_embed)

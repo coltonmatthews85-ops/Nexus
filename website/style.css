@@ -103,7 +103,7 @@
 .about-stamp { color:#8eb1d20c; }
 .constellation-flow {
   position:absolute;z-index:0;pointer-events:none;top:160px;left:50%;
-  width:min(1200px,120vw);height:calc(100% - 180px);min-height:1500px;
+  width:min(1200px,120vw);height:1800px;
   transform:translateX(-50%);opacity:.58;overflow:hidden;
   mask-image:linear-gradient(to bottom,transparent 0%,black 8%,black 58%,transparent 96%);
 }

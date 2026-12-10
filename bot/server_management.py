@@ -1821,8 +1821,8 @@ async def moderation_history(interaction: discord.Interaction, member: discord.M
     warnings_list = cfg.setdefault('warnings', {}).get(str(member.id), [])
     notes_list = cfg.setdefault('moderation_notes', {}).get(str(member.id), [])
     embed = discord.Embed(title=f'Moderation history · {member}', color=discord.Color.blurple())
-    warning_text = '\\n'.join(f"• {discord.utils.escape_markdown(str(item.get('reason', 'No reason')))[:180]} — <t:{int(item.get('ts', 0))}:R>" for item in warnings_list[-10:]) or 'No active warnings.'
-    note_text = '\\n'.join(f"• {discord.utils.escape_markdown(str(item.get('note', '')))[:180]} — <@{item.get('mod_id', 0)}> · <t:{int(item.get('ts', 0))}:R>" for item in notes_list[-10:]) or 'No staff notes.'
+    warning_text = '\n'.join(f"• {discord.utils.escape_markdown(str(item.get('reason', 'No reason')))[:180]} — <t:{int(item.get('ts', 0))}:R>" for item in warnings_list[-10:]) or 'No active warnings.'
+    note_text = '\n'.join(f"• {discord.utils.escape_markdown(str(item.get('note', '')))[:180]} — <@{item.get('mod_id', 0)}> · <t:{int(item.get('ts', 0))}:R>" for item in notes_list[-10:]) or 'No staff notes.'
     embed.add_field(name=f'Warnings ({len(warnings_list)})', value=warning_text[:1024], inline=False)
     embed.add_field(name=f'Staff notes ({len(notes_list)})', value=note_text[:1024], inline=False)
     await send_module_interaction(interaction, embed=embed, ephemeral=True)
@@ -3178,8 +3178,8 @@ async def _start_member_verification(member: discord.Member):
         }
         view = VerificationCaptchaView(guild.id, member.id)
         challenge_text = (
-            f'{member.mention} Welcome! Complete this CAPTCHA to unlock the **Verify** button.\\n'
-            f'**Challenge:** What is **{left} {operation} {right}**?\\n'
+            f'{member.mention} Welcome! Complete this CAPTCHA to unlock the **Verify** button.\n'
+            f'**Challenge:** What is **{left} {operation} {right}**?\n'
             'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.'
         )
         try:
@@ -3190,8 +3190,8 @@ async def _start_member_verification(member: discord.Member):
             )
         except discord.Forbidden:
             message = await member.send(
-                content=f'Complete this CAPTCHA to verify in **{guild.name}**.\\n'
-                        f'**Challenge:** What is **{left} {operation} {right}**?\\n'
+                content=f'Complete this CAPTCHA to verify in **{guild.name}**.\n'
+                        f'**Challenge:** What is **{left} {operation} {right}**?\n'
                         'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.',
                 view=view,
             )
@@ -3289,11 +3289,11 @@ async def welcome_command(interaction: discord.Interaction, action: str, welcome
         if target is None:
             await send_module_interaction(interaction, 'The saved welcome channel no longer exists. Choose a new one.', ephemeral=True)
             return
-        final_msg = message.replace('\\n', '\n').strip() if message is not None else old.get('message', '**Hey {user}, welcome to {server}!**')
+        final_msg = message.replace('\n', '\n').strip() if message is not None else old.get('message', '**Hey {user}, welcome to {server}!**')
         if footer is None:
             final_footer = old.get('footer', 'Now we have **{count}** members')
         else:
-            final_footer = '' if footer.strip().lower() == 'none' else footer.replace('\\n', '\n').strip()
+            final_footer = '' if footer.strip().lower() == 'none' else footer.replace('\n', '\n').strip()
         new_color = hex_color.strip() if hex_color is not None else old.get('color')
         if new_color:
             try:

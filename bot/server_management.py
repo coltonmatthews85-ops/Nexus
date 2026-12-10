@@ -3002,11 +3002,26 @@ async def build_welcome_payload(member: discord.Member | discord.User, guild: di
         embed.set_image(url='attachment://welcome.png')
     return embed, image_file
 
+@bot.listen('on_socket_response')
+async def nexus_trace_member_gateway(payload: dict):
+    """Trace raw Discord member-add gateway packets before diagnosing welcome delivery."""
+    if not isinstance(payload, dict) or payload.get('t') != 'GUILD_MEMBER_ADD':
+        return
+    data = payload.get('d') or {}
+    guild_id = data.get('guild_id')
+    user = data.get('user') or {}
+    print(
+        f"[WELCOME TRACE] Discord gateway sent GUILD_MEMBER_ADD: guild={guild_id} "
+        f"member={user.get('id')} username={user.get('username')!r}",
+        flush=True,
+    )
+
+
 @bot.listen('on_member_join')
 async def nexus_member_join_welcome(member: discord.Member):
     """Handle join roles and welcome delivery without replacing other gateway handlers."""
     guild = member.guild
-    print(f'[WELCOME] Member join event received: guild={guild.id} member={member.id}', flush=True)
+    print(f'[WELCOME] Member join event received: guild={guild.id} member={member.id} username={member} members_intent={bot.intents.members}', flush=True)
     try:
         await _apply_join_roles(member)
     except Exception as role_exc:

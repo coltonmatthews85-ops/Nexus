@@ -65,9 +65,16 @@ function registerResourceDropdown(id,type){
     const chosen=multi?[...el.selectedOptions].map(option=>option.value):[el.value];
     if(!chosen.includes(sentinel))return;
     const preserved=chosen.filter(value=>value!==sentinel);
+    const name=prompt(`Name the new ${type}:`);
+    if(name===null||!name.trim()){
+      if(multi){[...el.options].forEach(option=>{if(option.value===sentinel)option.selected=false;});}
+      else el.value="";
+      if(multi)renderMultiSelect(id);
+      return;
+    }
     try{
       const created=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/resources`,{
-        method:"POST",body:JSON.stringify({type,field:id})
+        method:"POST",body:JSON.stringify({type,field:id,name:name.trim()})
       });
       const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
       currentConfig=refreshed;

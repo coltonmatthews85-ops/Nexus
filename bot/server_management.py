@@ -3018,6 +3018,180 @@ async def nexus_trace_member_gateway(payload: dict):
     )
 
 
+
+_verification_challenges: dict[tuple[int, int], dict] = {}
+
+
+class VerificationCaptchaModal(discord.ui.Modal):
+    def __init__(self, guild_id: int, member_id: int):
+        super().__init__(title='NEXUS CAPTCHA verification', timeout=180)
+        self.guild_id = guild_id
+        self.member_id = member_id
+        self.answer = discord.ui.TextInput(
+            label='Enter the answer to the math challenge',
+            placeholder='Your answer',
+            required=True,
+            min_length=1,
+            max_length=4,
+        )
+        self.add_item(self.answer)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.member_id or not interaction.guild or interaction.guild.id != self.guild_id:
+            await interaction.response.send_message('This CAPTCHA belongs to another member.', ephemeral=True)
+            return
+        key = (self.guild_id, self.member_id)
+        state = _verification_challenges.get(key)
+        if not state or state.get('expires_at', 0) < time.time():
+            _verification_challenges.pop(key, None)
+            await interaction.response.send_message('This CAPTCHA expired. Please contact a server moderator for a new challenge.', ephemeral=True)
+            return
+        if str(self.answer.value).strip() != str(state['answer']):
+            state['attempts'] = int(state.get('attempts', 0)) + 1
+            remaining = max(0, int(state.get('max_attempts', 3)) - state['attempts'])
+            if remaining <= 0:
+                _verification_challenges.pop(key, None)
+                await interaction.response.send_message('You have used all CAPTCHA attempts. Please contact a server moderator for assistance.', ephemeral=True)
+            else:
+                await interaction.response.send_message(f'That answer was not correct. You have {remaining} attempt(s) remaining.', ephemeral=True)
+            return
+        state['passed'] = True
+        try:
+            await state['message'].edit(
+                content=f"<@{self.member_id}> **CAPTCHA passed.** Click Verify below to finish joining the server.",
+                view=VerificationPassedView(self.guild_id, self.member_id),
+                allowed_mentions=discord.AllowedMentions(users=True),
+            )
+        except Exception:
+            pass
+        await interaction.response.send_message('CAPTCHA passed. Use the Verify button on the verification message to receive your member role.', ephemeral=True)
+
+
+class VerificationCaptchaView(discord.ui.View):
+    def __init__(self, guild_id: int, member_id: int):
+        super().__init__(timeout=600)
+        self.guild_id = guild_id
+        self.member_id = member_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.member_id:
+            await interaction.response.send_message('This verification challenge belongs to another member.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Solve CAPTCHA', style=discord.ButtonStyle.primary, custom_id='nexus:verification:captcha')
+    async def solve(self, interaction: discord.Interaction, button: discord.ui.Button):
+        state = _verification_challenges.get((self.guild_id, self.member_id))
+        if not state or state.get('expires_at', 0) < time.time():
+            await interaction.response.send_message('This CAPTCHA expired. Please contact a server moderator.', ephemeral=True)
+            return
+        if state.get('passed'):
+            await interaction.response.send_message('CAPTCHA already passed. Use the Verify button.', ephemeral=True)
+            return
+        await interaction.response.send_modal(VerificationCaptchaModal(self.guild_id, self.member_id))
+
+
+class VerificationPassedView(discord.ui.View):
+    def __init__(self, guild_id: int, member_id: int):
+        super().__init__(timeout=600)
+        self.guild_id = guild_id
+        self.member_id = member_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.member_id:
+            await interaction.response.send_message('This verification belongs to another member.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Verify', style=discord.ButtonStyle.success, custom_id='nexus:verification:complete')
+    async def verify(self, interaction: discord.Interaction, button: discord.ui.Button):
+        key = (self.guild_id, self.member_id)
+        state = _verification_challenges.get(key)
+        if not state or not state.get('passed') or state.get('expires_at', 0) < time.time():
+            await interaction.response.send_message('Complete the CAPTCHA first, then try Verify again.', ephemeral=True)
+            return
+        guild = bot.get_guild(self.guild_id)
+        if guild is None:
+            await interaction.response.send_message('I could not find this server. Please contact a moderator.', ephemeral=True)
+            return
+        try:
+            member = guild.get_member(self.member_id) or await guild.fetch_member(self.member_id)
+            cfg = gcfg(guild.id)
+            settings = cfg.get('verification', {})
+            verified_id = settings.get('verified_role_id')
+            unverified_id = settings.get('unverified_role_id')
+            verified_role = guild.get_role(int(verified_id)) if str(verified_id or '').isdigit() else None
+            unverified_role = guild.get_role(int(unverified_id)) if str(unverified_id or '').isdigit() else None
+            if not verified_role or not verified_role.is_assignable():
+                raise RuntimeError('The verified role is missing or cannot be assigned by NEXUS.')
+            add_roles = [verified_role]
+            for raw_id in cfg.get('auto_role_ids', []):
+                role = guild.get_role(int(raw_id)) if str(raw_id).isdigit() else None
+                if role and role.is_assignable() and role not in member.roles and role not in add_roles:
+                    add_roles.append(role)
+            await member.add_roles(*[role for role in add_roles if role not in member.roles], reason='NEXUS CAPTCHA verification completed')
+            if unverified_role and unverified_role in member.roles:
+                await member.remove_roles(unverified_role, reason='NEXUS CAPTCHA verification completed')
+            _verification_challenges.pop(key, None)
+            await interaction.response.edit_message(
+                content=f'**Verification complete.** Welcome to {guild.name}!',
+                view=None,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            await log_action(guild, 'Member verified', f'{member.mention} completed the CAPTCHA verification.', discord.Color.green())
+        except Exception as exc:
+            print(f'[VERIFICATION] Completion failed for guild={self.guild_id} member={self.member_id}: {type(exc).__name__}: {exc}', flush=True)
+            if not interaction.response.is_done():
+                await interaction.response.send_message('Verification could not be completed. Please contact a server moderator.', ephemeral=True)
+
+
+async def _start_member_verification(member: discord.Member):
+    cfg = gcfg(member.guild.id)
+    settings = cfg.get('verification', {})
+    if not isinstance(settings, dict) or not settings.get('enabled'):
+        return
+    guild = member.guild
+    try:
+        unverified_id = settings.get('unverified_role_id')
+        verified_id = settings.get('verified_role_id')
+        channel_id = settings.get('channel_id')
+        unverified = guild.get_role(int(unverified_id)) if str(unverified_id or '').isdigit() else None
+        verified = guild.get_role(int(verified_id)) if str(verified_id or '').isdigit() else None
+        channel = guild.get_channel(int(channel_id)) if str(channel_id or '').isdigit() else None
+        if not unverified or not verified or not isinstance(channel, discord.TextChannel):
+            print(f'[VERIFICATION] Configuration incomplete for guild={guild.id}; member {member.id} was not processed.', flush=True)
+            return
+        if verified in member.roles:
+            return
+        if unverified not in member.roles:
+            await member.add_roles(unverified, reason='NEXUS: awaiting CAPTCHA verification')
+        left = random.randint(2, 9)
+        right = random.randint(1, 9)
+        operation = random.choice(('+', '-'))
+        if operation == '-' and right > left:
+            left, right = right, left
+        answer = left + right if operation == '+' else left - right
+        key = (guild.id, member.id)
+        _verification_challenges[key] = {
+            'answer': answer, 'attempts': 0, 'max_attempts': int(settings.get('max_attempts', 3)),
+            'passed': False, 'expires_at': time.time() + 600, 'message': None,
+        }
+        view = VerificationCaptchaView(guild.id, member.id)
+        message = await channel.send(
+            content=f'{member.mention} Welcome! Complete this CAPTCHA to unlock the **Verify** button.\n'
+                    f'**Challenge:** What is **{left} {operation} {right}**?\n'
+                    'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.',
+            view=view,
+            allowed_mentions=discord.AllowedMentions(users=True),
+        )
+        _verification_challenges[key]['message'] = message
+        print(f'[VERIFICATION] CAPTCHA issued: guild={guild.id} member={member.id} channel={channel.id}', flush=True)
+    except discord.Forbidden:
+        print(f'[VERIFICATION] Missing permissions while starting verification: guild={guild.id} member={member.id}', flush=True)
+    except Exception as exc:
+        print(f'[VERIFICATION] Could not start verification: guild={guild.id} member={member.id} error={type(exc).__name__}: {exc}', flush=True)
+
+
 @bot.listen('on_member_join')
 async def nexus_member_join_welcome(member: discord.Member):
     """Handle join roles and welcome delivery without replacing other gateway handlers."""
@@ -3027,6 +3201,10 @@ async def nexus_member_join_welcome(member: discord.Member):
         await _apply_join_roles(member)
     except Exception as role_exc:
         print(f'[ROLE RESTORE] Join role handling failed for {member.id} in {guild.id}: {type(role_exc).__name__}: {role_exc}', flush=True)
+    try:
+        await _start_member_verification(member)
+    except Exception as verification_exc:
+        print(f'[VERIFICATION] Join setup failed for {member.id} in {guild.id}: {type(verification_exc).__name__}: {verification_exc}', flush=True)
 
     try:
         cfg = gcfg(guild.id)
@@ -3655,6 +3833,10 @@ _join_role_locks: dict[tuple[int, int], asyncio.Lock] = {}
 async def _apply_join_roles(member: discord.Member):
     """Assign configured automatic roles to every new member."""
     cfg = gcfg(member.guild.id)
+    verification = cfg.get('verification', {})
+    if isinstance(verification, dict) and verification.get('enabled'):
+        print(f'[AUTO ROLE] Deferred automatic roles for {member.id}: CAPTCHA verification is enabled.', flush=True)
+        return
     lock = _join_role_locks.setdefault((member.guild.id, member.id), asyncio.Lock())
     async with lock:
         bot_member = member.guild.me

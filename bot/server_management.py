@@ -4890,9 +4890,9 @@ async def api_create_guild_resource(request: web.Request):
         'vc-hub_channel_id': ('voice', 'Create Voice'),
     }
     configured = resource_names.get(field)
-    if not configured or configured[0] != resource_type:
-        raise web.HTTPBadRequest(text='Unknown resource dropdown. NEXUS needs a purpose mapping for this field.')
     requested_name = payload.get('name')
+    if requested_name is None and (not configured or configured[0] != resource_type):
+        raise web.HTTPBadRequest(text='Unknown resource dropdown. NEXUS needs a purpose mapping for this field.')
     if requested_name is not None:
         if resource_type not in {'role', 'channel'} or not isinstance(requested_name, str):
             raise web.HTTPBadRequest(text='Custom creation supports roles and text channels only.')

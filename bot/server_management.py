@@ -3041,16 +3041,20 @@ async def nexus_member_join_welcome(member: discord.Member):
                 await send_module_message(channel, content=member.mention, embed=embed, file=image_file)
             else:
                 await send_module_message(channel, content=member.mention, embed=embed)
-        except discord.Forbidden:
-            print(f'[WELCOME] Cannot send to #{channel.name} ({channel.id}) in guild={guild.id}: Discord denied permission. Check View Channel, Send Messages, Embed Links, Attach Files, and webhook permissions if a custom identity is configured.', flush=True)
-            # Preserve welcome delivery even if the optional branded webhook cannot be used.
+        except Exception as send_exc:
+            # Custom module webhooks are optional. If identity/webhook delivery fails
+            # for any reason, retry once using the bot's normal Discord identity.
+            print(f'[WELCOME] Branded delivery failed in guild={guild.id} channel={channel.id}: {type(send_exc).__name__}: {send_exc}. Retrying as NEXUS.', flush=True)
             try:
-                await channel.send(content=member.mention, embed=embed, file=image_file if image_file else None, allowed_mentions=discord.AllowedMentions(users=True))
+                await channel.send(
+                    content=member.mention,
+                    embed=embed,
+                    file=image_file if image_file else None,
+                    allowed_mentions=discord.AllowedMentions(users=True),
+                )
                 print(f'[WELCOME] Delivered using the normal NEXUS bot identity in guild={guild.id}.', flush=True)
             except Exception as fallback_exc:
-                print(f'[WELCOME] Normal bot send also failed in guild={guild.id}: {type(fallback_exc).__name__}: {fallback_exc}', flush=True)
-        except Exception as send_exc:
-            print(f'[WELCOME] Delivery failed in guild={guild.id} channel={channel.id}: {type(send_exc).__name__}: {send_exc}', flush=True)
+                print(f'[WELCOME] Normal bot send also failed in guild={guild.id} channel={channel.id}: {type(fallback_exc).__name__}: {fallback_exc}', flush=True)
     except Exception as welcome_exc:
         print(f'[WELCOME] Join handler failed in guild={guild.id} member={member.id}: {type(welcome_exc).__name__}: {welcome_exc}', flush=True)
 

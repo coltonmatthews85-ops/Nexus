@@ -24,6 +24,16 @@
 .echo-section{display:none}.echo-section.active{display:block}.echo-overview-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}.echo-overview-card{padding:14px;border:1px solid var(--line);background:#101725;border-radius:8px}.echo-overview-card strong,.echo-overview-card small{display:block}.echo-overview-card strong{font-size:11px}.echo-overview-card small{font-size:10px;color:var(--muted);margin-top:5px}
 @media(max-width:850px){#echo-dashboard{grid-template-columns:1fr;gap:14px}.echo-sidebar{position:static}.echo-sidebar .tabs{flex-direction:row;flex-wrap:wrap}.echo-sidebar .tab{width:auto;flex:1 1 auto}.echo-sidebar .sidebar-label,.echo-sidebar .sidebar-footer{display:none}}
 @media(max-width:600px){.echo-shell{width:calc(100% - 28px);padding-top:22px}.echo-head{align-items:flex-start;flex-direction:column}.echo-overview-cards{grid-template-columns:1fr}.echo-panel{padding:14px}}
+
+/* Page-level overrides: shared NEXUS button system */
+.echo-button,.games-button,.identity-echo-actions button{min-height:44px!important;padding:11px 17px!important;border:1px solid #79bdb1!important;border-radius:7px!important;background:transparent!important;color:#a9ddd3!important;font:650 13px/1.2 Manrope,Arial,sans-serif!important;box-shadow:none!important;text-shadow:none!important;transition:background-color .16s ease,border-color .16s ease,color .16s ease!important}
+.echo-button:hover,.games-button:hover{background:#24443f!important;border-color:#91d0c4!important;color:#e0f4ef!important}
+.echo-button:not(.secondary):not(.danger),.games-button:not(.secondary),.identity-echo-actions button{background:#efa27f!important;border-color:#efa27f!important;color:#38251f!important;font-weight:800!important}
+.echo-button:not(.secondary):not(.danger):hover,.games-button:not(.secondary):hover,.identity-echo-actions button:hover{background:#f5b18f!important;border-color:#f5b18f!important;color:#38251f!important}
+.echo-button.secondary,.games-button.secondary,.echo-button.danger{background:transparent!important;border-color:#79bdb1!important;color:#a9ddd3!important}
+.echo-button.secondary:hover,.games-button.secondary:hover,.echo-button.danger:hover{background:#24443f!important;border-color:#91d0c4!important;color:#e0f4ef!important}
+.echo-button:focus-visible,.games-button:focus-visible,.identity-echo-actions button:focus-visible{outline:3px solid #a8ded4!important;outline-offset:3px!important}
+@media(prefers-reduced-motion:reduce){.echo-button,.games-button,.identity-echo-actions button{transition:none!important}}
 </style><script defer src="/resource-selects.js"></script></head>
 <body>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""> <span>NEXUS</span></a><div class="top-actions"><a href="/">Directory</a><button id="logout" class="quiet hidden">Sign out</button></div></header>

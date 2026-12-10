@@ -103,7 +103,7 @@ function refreshResourceDropdowns(data){
   const channels=channelOptions(data.channels||[]);
   const categories=(data.channels||[]).filter(channel=>channel.type==="category");
   const roles=data.roles||[];
-  const channelIds=["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id","cm-suggestion_channel_id","sc-alert_channel_id"];
+  const channelIds=["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id","cm-suggestion_channel_id","sc-alert_channel_id","vf-channel_id"];
   for(const id of channelIds){
     const el=$(id),old=el?.value;
     setOptions(id,channels,"Select a channel",old);
@@ -122,6 +122,12 @@ function refreshResourceDropdowns(data){
   setOptions("tk-staff_role_id",roles,"Select a staff role",oldStaff);
   registerResourceDropdown("tk-staff_role_id","role");
   syncResourcePicker("tk-staff_role_id");
+  for(const [id,label] of [["vf-verified_role_id","Select verified role"],["vf-unverified_role_id","Select unverified role"]]){
+    const el=$(id),old=el?.value;
+    setOptions(id,roles,label,old);
+    registerResourceDropdown(id,"role");
+    syncResourcePicker(id);
+  }
   for(const [id,type] of [["am-exempt_role_ids","role"],["am-exempt_channel_ids","channel"]]){
     const el=$(id),selected=[...(el?.selectedOptions||[])].map(option=>option.value).filter(value=>!value.startsWith("__create_new_"));
     setMultiOptions(id,type==="role"?roles:channels,selected);
@@ -270,6 +276,12 @@ function populate(data){
   $("lg-channel_id").value=data.logs?.channel_id||"";
   $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";
   $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";
+  const vf=data.verification||{};
+  $("vf-enabled").checked=!!vf.enabled;
+  $("vf-channel_id").value=vf.channel_id||"";
+  $("vf-verified_role_id").value=vf.verified_role_id||"";
+  $("vf-unverified_role_id").value=vf.unverified_role_id||"";
+  $("vf-max_attempts").value=String(vf.max_attempts||3);
   setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);
   setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);
   renderMultiSelect("gn-allowed_bot_roles");
@@ -406,6 +418,8 @@ async function save(section){
     values={hub_channel_id:value("vc-hub_channel_id")||null};
   }else if(section==="security"){
     values={alert_channel_id:value("sc-alert_channel_id")||null};
+  }else if(section==="verification"){
+    values={enabled:checked("vf-enabled"),channel_id:value("vf-channel_id")||null,verified_role_id:value("vf-verified_role_id")||null,unverified_role_id:value("vf-unverified_role_id")||null,max_attempts:Number(value("vf-max_attempts")||3)};
   }else if(section==="general"){
     values={allowed_bot_roles:[...$("gn-allowed_bot_roles").selectedOptions].map(option=>option.value)};
   }
@@ -418,7 +432,7 @@ async function save(section){
     if(status)status.textContent=result.warning?"Saved, but one follow-up needs attention":"All changes saved.";
     toast(result.warning||"Your settings were saved successfully.");
     currentConfig={...(currentConfig||{})};
-    if(["tickets","automod","welcome","logs","community","roles_settings","voice","security","general"].includes(section)){
+    if(["tickets","automod","welcome","logs","community","roles_settings","voice","security","verification","general"].includes(section)){
       const guildAtSave=selectedGuild;
       try{
         const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(guildAtSave)}/config`);

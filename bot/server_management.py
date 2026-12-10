@@ -188,6 +188,7 @@ def default_guild_config() -> dict:
             'listen_channel_ids': [], 'cooldown_seconds': 5,
         },
         'server_management_identity': {'display_name': 'Server Management', 'avatar_url': None},
+        'verification': {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3},
         'archives': {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0},
         'archive_library': {'conversations': [], 'quotes': []},
         'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
@@ -4661,6 +4662,7 @@ async def api_guild_config(request: web.Request):
         'community': copy.deepcopy(cfg.get('community_config', {})),
         'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')},
         'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))},
+        'verification': copy.deepcopy(cfg.get('verification', {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3})),
         'general': {'allowed_bot_roles': list(cfg.get('allowed_bot_roles', [])), 'command_locks': copy.deepcopy(cfg.get('command_locks', {})), 'channel_locks': copy.deepcopy(cfg.get('channel_locks', {}))},
         'roles_settings': {'auto_role_ids': list(cfg.get('auto_role_ids', []))},
         'active_tickets': sum(1 for t in cfg.get('active_tickets', {}).values() if t.get('status', 'open') == 'open')
@@ -5594,6 +5596,61 @@ async def api_update_voice(request: web.Request):
     await _save_dashboard_config()
     return web.json_response({'ok': True, 'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')}})
 
+async def api_update_verification(request: web.Request):
+    guild, cfg = await _api_guild(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text='Expected JSON')
+    allowed = {'enabled', 'channel_id', 'verified_role_id', 'unverified_role_id', 'max_attempts'}
+    if not isinstance(payload, dict) or set(payload) - allowed:
+        raise web.HTTPBadRequest(text='Choose valid verification settings.')
+    current = cfg.setdefault('verification', {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3})
+    enabled = payload.get('enabled', current.get('enabled', False))
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='Verification enabled must be true or false.')
+    channel_raw = payload.get('channel_id', current.get('channel_id'))
+    verified_raw = payload.get('verified_role_id', current.get('verified_role_id'))
+    unverified_raw = payload.get('unverified_role_id', current.get('unverified_role_id'))
+    channel = None
+    verified = None
+    unverified = None
+    if channel_raw not in (None, ''):
+        try: channel = guild.get_channel(int(channel_raw))
+        except (TypeError, ValueError): channel = None
+        if not isinstance(channel, discord.TextChannel):
+            raise web.HTTPBadRequest(text='Choose a text channel from this server.')
+    for raw, label in ((verified_raw, 'verified'), (unverified_raw, 'unverified')):
+        role = None
+        if raw not in (None, ''):
+            try: role = guild.get_role(int(raw))
+            except (TypeError, ValueError): role = None
+        if label == 'verified': verified = role
+        else: unverified = role
+        if raw not in (None, '') and (role is None or role.is_default() or role.managed):
+            raise web.HTTPBadRequest(text=f'Choose a valid {label} role from this server.')
+    if verified and unverified and verified.id == unverified.id:
+        raise web.HTTPBadRequest(text='Verified and unverified roles must be different.')
+    bot_member = guild.me
+    if enabled:
+        if not channel or not verified or not unverified:
+            raise web.HTTPBadRequest(text='Choose a verification channel, verified role, and unverified role before enabling verification.')
+        if not bot_member or not bot_member.guild_permissions.manage_roles:
+            raise web.HTTPForbidden(text='NEXUS needs Manage Roles permission to run verification.')
+        if not verified.is_assignable() or not unverified.is_assignable() or verified.position >= bot_member.top_role.position or unverified.position >= bot_member.top_role.position:
+            raise web.HTTPBadRequest(text='Move both verification roles below the NEXUS bot role.')
+    attempts = payload.get('max_attempts', current.get('max_attempts', 3))
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= 5:
+        raise web.HTTPBadRequest(text='CAPTCHA attempts must be between 1 and 5.')
+    current.update({'enabled': enabled, 'channel_id': channel.id if channel else None, 'verified_role_id': verified.id if verified else None, 'unverified_role_id': unverified.id if unverified else None, 'max_attempts': attempts})
+    cfg['verification'] = current
+    cloud_save = save_config(config)
+    if cloud_save is not None:
+        try: await asyncio.wrap_future(cloud_save)
+        except Exception as exc: raise web.HTTPBadGateway(text=f'Could not persist verification settings: {type(exc).__name__}')
+    return web.json_response({'ok': True, 'verification': copy.deepcopy(current)})
+
+
 async def api_update_security(request: web.Request):
     guild, cfg = await _api_guild(request)
     payload = await request.json()
@@ -5672,6 +5729,7 @@ async def start_internal_api():
     app.router.add_put('/api/guilds/{guild_id}/community', api_update_community)
     app.router.add_put('/api/guilds/{guild_id}/voice', api_update_voice)
     app.router.add_put('/api/guilds/{guild_id}/security', api_update_security)
+    app.router.add_put('/api/guilds/{guild_id}/verification', api_update_verification)
     app.router.add_put('/api/guilds/{guild_id}/roles_settings', api_update_roles_settings)
     app.router.add_put('/api/guilds/{guild_id}/general', api_update_general_settings)
     runner = web.AppRunner(app)

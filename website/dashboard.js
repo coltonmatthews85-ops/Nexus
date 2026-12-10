@@ -23,6 +23,9 @@ function setMultiOptions(id, items, selected=[]){
 function renderMultiSelect(id){
   const select=$(id), options=$(id+"-options"), summary=$(id+"-summary");
   if(!select||!options||!summary)return;
+  select.hidden=true;
+  select.setAttribute("aria-hidden","true");
+  select.style.setProperty("display","none","important");
   options.innerHTML="";
   const search=document.createElement("input");search.type="search";search.placeholder="Search roles or channels…";search.setAttribute("aria-label","Search roles or channels");search.style.cssText="width:100%;box-sizing:border-box;margin-bottom:7px;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit";options.append(search);
   for(const option of select.options){

@@ -201,3 +201,153 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 @media(max-width:600px){
   .echo-panel,.games-panel,.panel.controls,.tab-panel .panel{padding:18px!important}
 }
+
+
+/* NEXUS site-wide button system */
+button,
+input[type="button"],
+input[type="submit"],
+.button,
+.primary-button,
+.echo-button,
+.games-button,
+.btn,
+.nav-cta {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 11px 17px;
+  border: 1px solid #79bdb1;
+  border-radius: 7px;
+  background: transparent;
+  color: #a9ddd3;
+  font: 650 13px/1.2 Manrope, Arial, sans-serif;
+  text-decoration: none;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: none;
+  text-shadow: none;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:hover,
+input[type="button"]:hover,
+input[type="submit"]:hover,
+.button:hover,
+.primary-button:hover,
+.echo-button:hover,
+.games-button:hover,
+.btn:hover,
+.nav-cta:hover {
+  background: #24443f;
+  border-color: #91d0c4;
+  color: #e0f4ef;
+  box-shadow: none;
+  transform: none;
+}
+.primary-button,
+.button.primary,
+.echo-button:not(.secondary),
+.games-button:not(.secondary),
+.btn.primary,
+.identity-echo-actions button {
+  background: #efa27f;
+  border-color: #efa27f;
+  color: #38251f;
+  font-weight: 800;
+}
+.primary-button:hover,
+.button.primary:hover,
+.echo-button:not(.secondary):hover,
+.games-button:not(.secondary):hover,
+.btn.primary:hover,
+.identity-echo-actions button:hover {
+  background: #f5b18f;
+  border-color: #f5b18f;
+  color: #38251f;
+}
+button.secondary,
+.echo-button.secondary,
+.games-button.secondary,
+.text-action,
+.quiet,
+.nav-cta {
+  background: transparent;
+  border: 1px solid #79bdb1;
+  color: #a9ddd3;
+}
+button.secondary:hover,
+.echo-button.secondary:hover,
+.games-button.secondary:hover,
+.text-action:hover,
+.quiet:hover,
+.nav-cta:hover {
+  background: #24443f;
+  border-color: #91d0c4;
+  color: #e0f4ef;
+}
+.tab,
+.tabs button {
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b7c9c5;
+}
+.tab:hover,
+.tabs button:hover {
+  background: #1b302d;
+  border-color: #426b63;
+  color: #e0f4ef;
+}
+.tab.active,
+.tabs button.active {
+  background: #24443f;
+  border-color: #56877c;
+  color: #d7f1eb;
+}
+button:focus-visible,
+input[type="button"]:focus-visible,
+input[type="submit"]:focus-visible,
+.button:focus-visible,
+.primary-button:focus-visible,
+.echo-button:focus-visible,
+.games-button:focus-visible,
+.btn:focus-visible,
+.nav-cta:focus-visible,
+.tab:focus-visible,
+.tabs button:focus-visible,
+.text-action:focus-visible,
+.quiet:focus-visible {
+  outline: 3px solid #a8ded4;
+  outline-offset: 3px;
+  box-shadow: none;
+}
+button:disabled,
+input[type="button"]:disabled,
+input[type="submit"]:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+  transform: none;
+}
+.echo-sidebar .nav-icon,
+.games-sidebar .nav-icon {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  input[type="button"],
+  input[type="submit"],
+  .button,
+  .primary-button,
+  .echo-button,
+  .games-button,
+  .btn,
+  .nav-cta {
+    transition: none;
+  }
+}

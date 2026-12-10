@@ -9,4 +9,6 @@
     search.addEventListener('input',()=>{const q=search.value.trim().toLowerCase();for(const item of list.children){if(item.classList.contains('nx-resource-picker-option'))item.hidden=!item.dataset.search.includes(q);}});details.addEventListener('toggle',()=>{if(details.open){search.value='';for(const item of list.children){if(item.dataset.search)item.hidden=false;}search.focus();}});select.addEventListener('change',render);render();select._nxRefresh=render;
   }
   style.textContent+='\nselect[data-nx-mounted="1"]{display:none!important}';window.NexusResourceSelect={mount,refresh(select){select?._nxRefresh?.();},mountAll(root=document){root.querySelectorAll('select[data-nexus-resource-select],select[multiple]:not([hidden])').forEach(mount);}};
+  const boot=()=>{window.NexusResourceSelect.mountAll();if(document.body&&window.MutationObserver){const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1){if(node.matches?.('select[data-nexus-resource-select],select[multiple]:not([hidden])'))mount(node);window.NexusResourceSelect.mountAll(node);}});observer.observe(document.body,{childList:true,subtree:true});}};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();

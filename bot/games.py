@@ -21,7 +21,13 @@ def install(client: discord.Client, management):
         raid_cfg = (cfg.get("games") or {}).get("raid_config", {})
         fallback = raid_cfg.get("raid_manager_role_ids", []) if key == "manage" else []
         rule = raid_cfg.get("builder_access", {}).get(key, {"mode": "roles", "role_ids": fallback})
-        ids = {str(x) for x in rule.get("role_ids", [])}
+        if not isinstance(rule, dict):
+            return False
+        if rule.get("mode") == "open":
+            return True
+        if rule.get("mode") != "roles":
+            return False
+        ids = {str(x) for x in rule.get("role_ids", []) if str(x).isdigit()}
         return any(str(role.id) in ids for role in interaction.user.roles)
 
     async def open_builder(interaction: discord.Interaction, section: str, key: str):

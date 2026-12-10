@@ -129,9 +129,10 @@ function refreshResourceDropdowns(data){
     registerResourceDropdown(id,"role");
     syncResourcePicker(id);
   }
-  for(const [id,type] of [["am-exempt_role_ids","role"],["am-exempt_channel_ids","channel"]]){
+  for(const [id,type] of [["am-exempt_role_ids","role"],["am-exempt_channel_ids","channel"],["wl-pinned_channel_ids","channel"],["rl-auto_role_ids","role"],["gn-allowed_bot_roles","role"]]){
     const el=$(id),selected=[...(el?.selectedOptions||[])].map(option=>option.value).filter(value=>!value.startsWith("__create_new_"));
-    setMultiOptions(id,type==="role"?roles:channels,selected);
+    const source=type==="role"?roles:channels;
+    setMultiOptions(id,source,selected);
     registerResourceDropdown(id,type);
     renderMultiSelect(id);
   }

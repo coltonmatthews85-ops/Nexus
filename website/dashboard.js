@@ -6,7 +6,7 @@ let moduleToggleBusy = false;
 const boolIds = ["enabled","invite_links","all_links","spam","mention_spam","excessive_caps","emoji_spam","blacklist_enabled","notify_user","log_actions"];
 const numberIds = ["max_mentions","caps_percent","emoji_limit","spam_message_limit","spam_window_seconds","warning_threshold","timeout_minutes"];
 const channelOptions = (channels, includeCategories=false) => channels.filter(c => c.type === "text" || (includeCategories && c.type === "category"));
-function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3500);}
+function toast(message){const el=$("toast");if(!el){console.warn("[NEXUS dashboard] Toast element is missing:",message);return;}el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3500);}
 function setOptions(id, items, placeholder, selected=null){
   const el=$(id); if(!el)return;
   const old=selected ?? el.value;
@@ -161,7 +161,7 @@ function showLogin(){
 }
 function showApp(user){
   $("welcome").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");
-  $("username").textContent=user.global_name||user.username;
+  if($("username"))$("username").textContent=user.global_name||user.username;
   $("avatar").src=user.avatar_url||"";
 }
 async function init(){
@@ -172,18 +172,18 @@ async function init(){
     const select=$("guild-select");select.innerHTML="";
     if(!data.guilds.length){
       select.innerHTML='<option value="">No servers found</option>';
-      $("guild-status").textContent="NEXUS is not installed in any server you manage yet.";
+      if($("guild-status"))$("guild-status").textContent="NEXUS is not installed in any server you manage yet.";
       return;
     }
     for(const guild of data.guilds){
       const opt=document.createElement("option");opt.value=guild.id;opt.textContent=guild.name;select.append(opt);
     }
     select.addEventListener("change",()=>selectGuild(select.value,data.guilds));
-    $( "guild-status" ).textContent = "Found " + data.guilds.length + " server(s) where NEXUS is installed.";
+    if($("guild-status"))$("guild-status").textContent= "Found " + data.guilds.length + " server(s) where NEXUS is installed.";
     await selectGuild(select.value,data.guilds);
   }catch(error){
     if(error.message!=="Please sign in with Discord."){
-      $("guild-status").textContent = "Could not load servers: " + error.message;
+      if($("guild-status"))$("guild-status").textContent= "Could not load servers: " + error.message;
       const select=$("guild-select");
       if(select)select.innerHTML='<option value="">Server list unavailable</option>';
       toast(error.message);
@@ -195,20 +195,20 @@ async function selectGuild(id, guilds){
   const guild=(guilds||[]).find(g=>g.id===id);
   $("dashboard-content").classList.add("hidden");
   if(!guild)return;
-  $("guild-status").textContent="Loading server settings…";
+  if($("guild-status"))$("guild-status").textContent="Loading server settings…";
   try{
     const loaded=await api(`/api/dashboard/guilds/${encodeURIComponent(id)}/config`);
     if(selectedGuild!==id)return;
     currentConfig=loaded;
-    $("guild-status").textContent=`Connected to ${currentConfig.guild.name}`;
+    if($("guild-status"))$("guild-status").textContent=`Connected to ${currentConfig.guild.name}`;
     populate(currentConfig);
     $("dashboard-content").classList.remove("hidden");
-  }catch(error){$("guild-status").textContent=error.message;toast(error.message);}
+  }catch(error){if($("guild-status"))$("guild-status").textContent=error.message;toast(error.message);}
 }
 function setModuleUi(enabled){
   document.querySelectorAll(".tab,.save").forEach(el=>{el.disabled=!enabled;});
   document.querySelectorAll(".tab-panel").forEach(el=>el.classList.toggle("module-disabled",!enabled));
-  $("module-status").textContent=enabled
+  if($("module-status"))$("module-status").textContent=enabled
     ? "SERVER MANAGEMENT is active. Its slash commands are available in this server."
     : "SERVER MANAGEMENT is off. Only /help is available in this server.";
 }
@@ -220,15 +220,15 @@ function populate(data){
   if($("sm-avatar-file"))$("sm-avatar-file").value="";
   if($("sm-avatar-url"))$("sm-avatar-url").value="";
   if($("sm-avatar-preview")){$("sm-avatar-preview").hidden=true;$("sm-avatar-preview").removeAttribute("src");}
-  if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=(identity.avatar_url||"")?"A profile picture is saved. Choose a file to replace it.":"No profile picture saved.";
-  $("sidebar-server-name").textContent=serverName;
-  $("server-avatar").textContent=serverName.slice(0,1).toUpperCase();
-  $("overview-server-title").textContent=serverName;
-  if($("overview-automod"))$("overview-automod").textContent=am.enabled?"Protection enabled":"Not enabled";
-  if($("overview-tickets"))$("overview-tickets").textContent=tk.enabled?"Ticket system enabled":"Not enabled";
-  if($("overview-welcome"))$("overview-welcome").textContent=wl.channel_id?"Welcome channel configured":"Not configured";
-  if($("overview-logs"))$("overview-logs").textContent=(data.logs||{}).channel_id?"Log channel configured":"Not configured";
-  $("overview-module-state").textContent=(data.modules||{}).server_management
+  if($("sm-avatar-placeholder"))if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=(identity.avatar_url||"")?"A profile picture is saved. Choose a file to replace it.":"No profile picture saved.";
+  if($("sidebar-server-name"))$("sidebar-server-name").textContent=serverName;
+  if($("server-avatar"))$("server-avatar").textContent=serverName.slice(0,1).toUpperCase();
+  if($("overview-server-title"))$("overview-server-title").textContent=serverName;
+  if($("overview-automod"))if($("overview-automod"))$("overview-automod").textContent=am.enabled?"Protection enabled":"Not enabled";
+  if($("overview-tickets"))if($("overview-tickets"))$("overview-tickets").textContent=tk.enabled?"Ticket system enabled":"Not enabled";
+  if($("overview-welcome"))if($("overview-welcome"))$("overview-welcome").textContent=wl.channel_id?"Welcome channel configured":"Not configured";
+  if($("overview-logs"))if($("overview-logs"))$("overview-logs").textContent=(data.logs||{}).channel_id?"Log channel configured":"Not configured";
+  if($("overview-module-state"))$("overview-module-state").textContent=(data.modules||{}).server_management
     ? "SERVER MANAGEMENT is enabled. Its commands should be available in this server."
     : "SERVER MANAGEMENT is disabled. Only /help is available in this server.";
   const moduleToggle=$("module-server_management");
@@ -237,11 +237,11 @@ function populate(data){
   const moduleSync=data.module_sync||{};
   moduleToggle.disabled=moduleSync.state==="pending";
   if(moduleSync.state==="pending"){
-    $("module-status").textContent=moduleSync.enabled
+    if($("module-status"))$("module-status").textContent=moduleSync.enabled
       ? "Enabled in settings. Discord is still publishing commands…"
       : "Disabled in settings. Discord is still removing commands…";
   }else if(moduleSync.state==="failed"){
-    $("module-status").textContent="The last Discord command update failed. Check the Render logs.";
+    if($("module-status"))$("module-status").textContent="The last Discord command update failed. Check the Render logs.";
   }
   for(const key of boolIds){const el=$(`am-${key}`);if(el)el.checked=!!am[key];}
   for(const key of numberIds){const el=$(`am-${key}`);if(el)el.value=am[key]??"";}
@@ -443,10 +443,10 @@ async function save(section){
           refreshResourceDropdowns(refreshed);
           renderSetupChecklist(refreshed);
           renderBotPermissions(refreshed);
-          if($("overview-automod"))$("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
-          if($("overview-tickets"))$("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
-          if($("overview-welcome"))$("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
-          if($("overview-logs"))$("overview-logs").textContent=refreshed.logs?.channel_id?"Log channel configured":"Not configured";
+          if($("overview-automod"))if($("overview-automod"))$("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
+          if($("overview-tickets"))if($("overview-tickets"))$("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
+          if($("overview-welcome"))if($("overview-welcome"))$("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
+          if($("overview-logs"))if($("overview-logs"))$("overview-logs").textContent=refreshed.logs?.channel_id?"Log channel configured":"Not configured";
         }
       }catch(refreshError){
         if(status)status.textContent="Saved successfully. The dashboard could not refresh its latest values; reload this page to verify.";
@@ -489,16 +489,16 @@ async function refreshActivity(){
   if(state)state.textContent="Refreshing activity…";
   try{
     const data=await api("/api/dashboard/system-status?guild_id="+encodeURIComponent(selectedGuild));
-    $("activity-total").textContent=data.total;
-    $("activity-success").textContent=data.success;
-    $("activity-errors").textContent=data.server_errors;
-    $("activity-limited").textContent=data.rate_limited;
-    $("activity-active").textContent=data.active+"/"+data.queue_limit;
-    $("activity-waiting").textContent=data.waiting;
+    if($("activity-total"))$("activity-total").textContent=data.total;
+    if($("activity-success"))$("activity-success").textContent=data.success;
+    if($("activity-errors"))$("activity-errors").textContent=data.server_errors;
+    if($("activity-limited"))$("activity-limited").textContent=data.rate_limited;
+    if($("activity-active"))$("activity-active").textContent=data.active+"/"+data.queue_limit;
+    if($("activity-waiting"))$("activity-waiting").textContent=data.waiting;
     if(data.rate_limited>0)state.textContent="Rate limits have been observed";
     else if(data.server_errors>0)state.textContent="Some module API requests failed";
     else state.textContent="No module API errors recorded";
-    $("activity-detail").textContent="Scope: dashboard-to-module API · Last status: "+(data.last_status??"None")+" · "+(data.recent?.length||0)+" recent requests retained · latest latency "+(data.latency_ms??0)+" ms.";
+    if($("activity-detail"))$("activity-detail").textContent="Scope: dashboard-to-module API · Last status: "+(data.last_status??"None")+" · "+(data.recent?.length||0)+" recent requests retained · latest latency "+(data.latency_ms??0)+" ms.";
     rows.innerHTML="";
     if(!data.recent?.length){rows.innerHTML='<tr><td colspan="3">No requests recorded yet.</td></tr>';return;}
     for(const item of data.recent){
@@ -522,7 +522,7 @@ let selectedAvatarData=null;
 $("sm-avatar-file").addEventListener("change",async()=>{
   const file=$("sm-avatar-file").files?.[0];
   selectedAvatarData=null;
-  if(!file){$("sm-avatar-preview").hidden=true;$("sm-avatar-placeholder").textContent="No new image selected";return;}
+  if(!file){$("sm-avatar-preview").hidden=true;if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent="No new image selected";return;}
   $("sm-avatar-url").value="";
   if(!file.type.startsWith("image/")){toast("Choose an image file.");$("sm-avatar-file").value="";return;}
   if(file.size>10*1024*1024){toast("Choose an image smaller than 10 MB.");$("sm-avatar-file").value="";return;}
@@ -540,8 +540,8 @@ $("sm-avatar-file").addEventListener("change",async()=>{
     if(selectedAvatarData.length>950000)throw new Error("That image is too detailed to store. Choose a smaller image.");
     $("sm-avatar-preview").src=selectedAvatarData;
     $("sm-avatar-preview").hidden=false;
-    $("sm-avatar-placeholder").textContent=file.name;
-    $("sm-identity-status").textContent="Image ready to save.";
+    if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=file.name;
+    if($("sm-identity-status"))$("sm-identity-status").textContent="Image ready to save.";
   }catch(error){selectedAvatarData=null;$("sm-avatar-file").value="";toast(error.message||"Could not read that image.");}
 });
 $("sm-save-identity").addEventListener("click",async()=>{
@@ -560,7 +560,7 @@ $("sm-save-identity").addEventListener("click",async()=>{
     selectedAvatarData=null;
     $("sm-avatar-file").value="";
     $("sm-avatar-url").value="";
-    $("sm-avatar-placeholder").textContent="A profile picture is saved. Choose a file or paste a URL to replace it.";
+    if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent="A profile picture is saved. Choose a file or paste a URL to replace it.";
     toast("SERVER MANAGEMENT identity saved.");
   }catch(error){status.textContent="Could not save";toast(error.message);}
   finally{button.disabled=false;}
@@ -576,13 +576,13 @@ $("module-server_management").addEventListener("change",async()=>{
   const toggle=$("module-server_management");
   const requested=toggle.checked;
   toggle.disabled=true;
-  $("module-status").textContent="Updating Discord commands…";
+  if($("module-status"))$("module-status").textContent="Updating Discord commands…";
   try{
     await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{
       method:"PATCH",body:JSON.stringify({section:"modules",values:{server_management:requested}})
     });
     setModuleUi(requested);
-    $("module-status").textContent=requested
+    if($("module-status"))$("module-status").textContent=requested
       ? "Enabled in settings. Publishing commands to Discord in the background…"
       : "Disabled in settings. Removing commands from Discord in the background…";
     toast(requested
@@ -597,13 +597,13 @@ $("module-server_management").addEventListener("change",async()=>{
       currentConfig=refreshed;
       renderSetupChecklist(refreshed);
       renderBotPermissions(refreshed);
-      $("overview-module-state").textContent=refreshed.modules?.server_management
+      if($("overview-module-state"))$("overview-module-state").textContent=refreshed.modules?.server_management
         ? "SERVER MANAGEMENT is enabled. Its commands are being synchronized with Discord."
         : "SERVER MANAGEMENT is disabled. Only /help is available in this server.";
       syncResult=refreshed.module_sync||{};
       if(syncResult.state==="complete"){
         const count=Number(syncResult.commands_synced||0);
-        $("module-status").textContent=requested
+        if($("module-status"))$("module-status").textContent=requested
           ? `Enabled. Discord confirmed ${count} server command(s) published.`
           : "Disabled. Discord confirmed the module commands were removed.";
         break;
@@ -614,7 +614,7 @@ $("module-server_management").addEventListener("change",async()=>{
       }
     }
     if(selectedGuild===guildAtStart && syncResult?.state!=="complete" && syncResult?.state!=="failed"){
-      $("module-status").textContent="Settings saved. Discord is still processing the command update; this page will show the final result when you refresh.";
+      if($("module-status"))$("module-status").textContent="Settings saved. Discord is still processing the command update; this page will show the final result when you refresh.";
     }
   }catch(error){
     toggle.checked=!requested;

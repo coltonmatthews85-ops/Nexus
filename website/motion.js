@@ -25,29 +25,55 @@
     ".archive-record"
   ].join(",");
 
-  const targets = Array.from(document.querySelectorAll(revealTargets));
-  targets.forEach((element, index) => {
-    if (element.closest(".hidden,[hidden]")) return;
-    element.classList.add("nexus-reveal");
-    if (element.matches(".overview-cards > *, .book-card, .archive-record")) {
-      element.style.setProperty("--motion-order", String(index % 5));
-    }
-  });
+  let order = 0;
+  const observer = "IntersectionObserver" in window
+    ? new IntersectionObserver((entries, currentObserver) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-in-view");
+          currentObserver.unobserve(entry.target);
+        });
+      }, { threshold: 0.08, rootMargin: "0px 0px -28px 0px" })
+    : null;
 
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver((entries, currentObserver) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("is-in-view");
-        currentObserver.unobserve(entry.target);
-      });
-    }, { threshold: 0.08, rootMargin: "0px 0px -28px 0px" });
-    targets.forEach((element) => {
-      if (!element.closest(".hidden,[hidden]")) observer.observe(element);
+  const prepareTarget = (element) => {
+    if (!(element instanceof HTMLElement) || element.closest(".hidden,[hidden]")) return;
+    if (!element.classList.contains("nexus-reveal")) {
+      element.classList.add("nexus-reveal");
+      if (element.matches(".overview-cards > *, .book-card, .archive-record")) {
+        element.style.setProperty("--motion-order", String(order++ % 5));
+      }
+    }
+    if (observer) observer.observe(element);
+    else element.classList.add("is-in-view");
+  };
+
+  const scanTargets = (root = document) => {
+    if (root instanceof Element && root.matches(revealTargets)) prepareTarget(root);
+    root.querySelectorAll?.(revealTargets).forEach(prepareTarget);
+  };
+  scanTargets();
+
+  // Dashboard content appears after sign-in and tabs reveal hidden panels later.
+  // Watch those state changes so newly visible sections receive the same treatment.
+  const visibilityObserver = new MutationObserver((mutations) => {
+    mutations.forEach((mutation) => {
+      if (mutation.type === "childList") {
+        mutation.addedNodes.forEach((node) => {
+          if (node instanceof Element) scanTargets(node);
+        });
+      } else if (mutation.type === "attributes") {
+        const element = mutation.target;
+        if (element instanceof Element && !element.closest(".hidden,[hidden]")) {
+          scanTargets(element);
+          element.querySelectorAll?.(revealTargets).forEach(prepareTarget);
+        }
+      }
     });
-  } else {
-    targets.forEach((element) => element.classList.add("is-in-view"));
-  }
+  });
+  visibilityObserver.observe(document.body, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"]
+  });
 
   const heroArt = document.querySelector(".hero-art");
   const hero = document.querySelector(".hero");

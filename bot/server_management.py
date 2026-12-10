@@ -3146,7 +3146,7 @@ class VerificationPassedView(discord.ui.View):
 
 
 async def _sync_unverified_channel_access(guild: discord.Guild, settings: dict | None = None):
-    """Limit the unverified role to the verification, welcome, and configured helpful channels."""
+    """Limit unverified members to approved channels, restoring original overwrites when disabled."""
     cfg = gcfg(guild.id)
     settings = settings if isinstance(settings, dict) else cfg.get('verification', {})
     welcome = cfg.get('welcome', {}) if isinstance(cfg.get('welcome'), dict) else {}
@@ -3154,8 +3154,31 @@ async def _sync_unverified_channel_access(guild: discord.Guild, settings: dict |
     role = guild.get_role(int(raw_role_id)) if str(raw_role_id or '').isdigit() else None
     if role is None:
         return {'updated': 0, 'warning': 'The unverified role is not configured.'}
+
+    snapshots = cfg.setdefault('verification_channel_overwrites', {})
+    if not settings.get('enabled'):
+        restored = 0
+        failures = []
+        for raw_channel_id, snapshot in list(snapshots.items()):
+            channel = guild.get_channel(int(raw_channel_id)) if str(raw_channel_id).isdigit() else None
+            if channel is None:
+                continue
+            try:
+                if snapshot.get('was_none', False):
+                    await channel.set_permissions(role, overwrite=None, reason='NEXUS verification disabled: restore original channel access')
+                else:
+                    allow = discord.Permissions(int(snapshot.get('allow', 0)))
+                    deny = discord.Permissions(int(snapshot.get('deny', 0)))
+                    await channel.set_permissions(role, overwrite=discord.PermissionOverwrite.from_pair(allow, deny), reason='NEXUS verification disabled: restore original channel access')
+                restored += 1
+            except (discord.Forbidden, discord.HTTPException) as exc:
+                failures.append(f'{getattr(channel, "name", channel.id)}: {type(exc).__name__}')
+        if not failures:
+            cfg.pop('verification_channel_overwrites', None)
+        return {'updated': restored, 'warning': f'Could not restore {len(failures)} channel permission(s).' if failures else None, 'failures': failures[:5]}
+
     allowed_ids = set()
-    for raw_id in [settings.get('channel_id') if isinstance(settings, dict) else None, welcome.get('welcome_channel'), *(welcome.get('pinned_channels') or [])]:
+    for raw_id in [settings.get('channel_id'), welcome.get('welcome_channel'), *(welcome.get('pinned_channels') or [])]:
         try:
             if raw_id not in (None, ''):
                 allowed_ids.add(int(raw_id))
@@ -3164,6 +3187,15 @@ async def _sync_unverified_channel_access(guild: discord.Guild, settings: dict |
     updated = 0
     failures = []
     for channel in guild.channels:
+        snapshot_key = str(channel.id)
+        if snapshot_key not in snapshots:
+            previous = channel.overwrites_for(role)
+            allow, deny = previous.pair()
+            snapshots[snapshot_key] = {
+                'was_none': role not in channel.overwrites,
+                'allow': allow.value,
+                'deny': deny.value,
+            }
         overwrite = channel.overwrites_for(role)
         is_allowed = channel.id in allowed_ids and isinstance(channel, discord.TextChannel)
         overwrite.view_channel = is_allowed
@@ -3181,8 +3213,7 @@ async def _sync_unverified_channel_access(guild: discord.Guild, settings: dict |
             updated += 1
         except (discord.Forbidden, discord.HTTPException) as exc:
             failures.append(f'{getattr(channel, "name", channel.id)}: {type(exc).__name__}')
-    warning = f'Could not update {len(failures)} channel permission(s).' if failures else None
-    return {'updated': updated, 'warning': warning, 'failures': failures[:5]}
+    return {'updated': updated, 'warning': f'Could not update {len(failures)} channel permission(s).' if failures else None, 'failures': failures[:5]}
 
 
 async def _start_member_verification(member: discord.Member):
@@ -5897,9 +5928,9 @@ async def api_update_verification(request: web.Request):
     current.update({'enabled': enabled, 'channel_id': channel.id if channel else None, 'verified_role_id': verified.id if verified else None, 'unverified_role_id': unverified.id if unverified else None, 'max_attempts': attempts})
     cfg['verification'] = current
     permission_sync = None
-    if enabled:
-        if not bot_member.guild_permissions.manage_channels:
-            raise web.HTTPForbidden(text='NEXUS also needs Manage Channels permission to restrict unverified channel access.')
+    if enabled and not bot_member.guild_permissions.manage_channels:
+        raise web.HTTPForbidden(text='NEXUS also needs Manage Channels permission to restrict unverified channel access.')
+    if enabled or cfg.get('verification_channel_overwrites'):
         permission_sync = await _sync_unverified_channel_access(guild, current)
     cloud_save = save_config(config)
     if cloud_save is not None:

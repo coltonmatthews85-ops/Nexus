@@ -3145,6 +3145,46 @@ class VerificationPassedView(discord.ui.View):
                 await interaction.response.send_message('Verification could not be completed. Please contact a server moderator.', ephemeral=True)
 
 
+async def _sync_unverified_channel_access(guild: discord.Guild, settings: dict | None = None):
+    """Limit the unverified role to the verification, welcome, and configured helpful channels."""
+    cfg = gcfg(guild.id)
+    settings = settings if isinstance(settings, dict) else cfg.get('verification', {})
+    welcome = cfg.get('welcome', {}) if isinstance(cfg.get('welcome'), dict) else {}
+    raw_role_id = settings.get('unverified_role_id') if isinstance(settings, dict) else None
+    role = guild.get_role(int(raw_role_id)) if str(raw_role_id or '').isdigit() else None
+    if role is None:
+        return {'updated': 0, 'warning': 'The unverified role is not configured.'}
+    allowed_ids = set()
+    for raw_id in [settings.get('channel_id') if isinstance(settings, dict) else None, welcome.get('welcome_channel'), *(welcome.get('pinned_channels') or [])]:
+        try:
+            if raw_id not in (None, ''):
+                allowed_ids.add(int(raw_id))
+        except (TypeError, ValueError):
+            continue
+    updated = 0
+    failures = []
+    for channel in guild.channels:
+        overwrite = channel.overwrites_for(role)
+        is_allowed = channel.id in allowed_ids and isinstance(channel, discord.TextChannel)
+        overwrite.view_channel = is_allowed
+        if is_allowed:
+            overwrite.read_message_history = True
+            overwrite.send_messages = False
+            overwrite.send_messages_in_threads = False
+            overwrite.create_public_threads = False
+            overwrite.create_private_threads = False
+        try:
+            await channel.set_permissions(
+                role, overwrite=overwrite,
+                reason='NEXUS verification: restrict unverified members to Welcome/helpful channels',
+            )
+            updated += 1
+        except (discord.Forbidden, discord.HTTPException) as exc:
+            failures.append(f'{getattr(channel, "name", channel.id)}: {type(exc).__name__}')
+    warning = f'Could not update {len(failures)} channel permission(s).' if failures else None
+    return {'updated': updated, 'warning': warning, 'failures': failures[:5]}
+
+
 async def _start_member_verification(member: discord.Member):
     cfg = gcfg(member.guild.id)
     settings = cfg.get('verification', {})
@@ -5719,13 +5759,22 @@ async def api_update_welcome(request: web.Request):
             normalized_pins.append(pinned_id)
     current.update({'enabled': enabled, 'welcome_channel': channel_id, 'message': message, 'image_enabled': image_enabled, 'banner_url': banner_url, 'pinned_channels': normalized_pins})
     cfg['welcome'] = current
+    permission_sync = None
+    verification = cfg.get('verification', {})
+    if isinstance(verification, dict) and verification.get('enabled'):
+        permission_sync = await _sync_unverified_channel_access(guild, verification)
     cloud_save = save_config(config)
     if cloud_save is not None:
         try:
             await asyncio.wrap_future(cloud_save)
         except Exception as exc:
             raise web.HTTPBadGateway(text=f'Could not persist welcome settings: {type(exc).__name__}')
-    return web.json_response({'ok': True})
+    response = {'ok': True}
+    if permission_sync and permission_sync.get('warning'):
+        response['warning'] = permission_sync['warning']
+    elif permission_sync:
+        response['permissions_updated'] = permission_sync['updated']
+    return web.json_response(response)
 
 async def api_update_logs(request: web.Request):
     guild, cfg = await _api_guild(request)
@@ -5847,11 +5896,21 @@ async def api_update_verification(request: web.Request):
         raise web.HTTPBadRequest(text='CAPTCHA attempts must be between 1 and 5.')
     current.update({'enabled': enabled, 'channel_id': channel.id if channel else None, 'verified_role_id': verified.id if verified else None, 'unverified_role_id': unverified.id if unverified else None, 'max_attempts': attempts})
     cfg['verification'] = current
+    permission_sync = None
+    if enabled:
+        if not bot_member.guild_permissions.manage_channels:
+            raise web.HTTPForbidden(text='NEXUS also needs Manage Channels permission to restrict unverified channel access.')
+        permission_sync = await _sync_unverified_channel_access(guild, current)
     cloud_save = save_config(config)
     if cloud_save is not None:
         try: await asyncio.wrap_future(cloud_save)
         except Exception as exc: raise web.HTTPBadGateway(text=f'Could not persist verification settings: {type(exc).__name__}')
-    return web.json_response({'ok': True, 'verification': copy.deepcopy(current)})
+    response = {'ok': True, 'verification': copy.deepcopy(current)}
+    if permission_sync and permission_sync.get('warning'):
+        response['warning'] = permission_sync['warning']
+    elif permission_sync:
+        response['permissions_updated'] = permission_sync['updated']
+    return web.json_response(response)
 
 
 async def api_update_security(request: web.Request):

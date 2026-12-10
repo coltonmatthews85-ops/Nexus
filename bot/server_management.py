@@ -3053,9 +3053,9 @@ async def nexus_member_join_welcome(member: discord.Member):
         embed, image_file = await build_welcome_payload(member, guild, w_cfg)
         try:
             if image_file:
-                await send_module_message(channel, content=member.mention, embed=embed, file=image_file)
+                await send_module_message(channel, content=member.mention, embed=embed, file=image_file, allowed_mentions=discord.AllowedMentions(users=True))
             else:
-                await send_module_message(channel, content=member.mention, embed=embed)
+                await send_module_message(channel, content=member.mention, embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
         except Exception as send_exc:
             # Custom module webhooks are optional. If identity/webhook delivery fails
             # for any reason, retry once using the bot's normal Discord identity.

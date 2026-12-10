@@ -91,6 +91,14 @@ function registerResourceDropdown(id,type){
     }
   });
 }
+function syncResourcePicker(id){
+  const el=$(id);
+  if(!el||el.multiple)return;
+  if(window.NexusResourceSelect){
+    if(el.dataset.nxMounted==="1")window.NexusResourceSelect.refresh(el);
+    else window.NexusResourceSelect.mount(el);
+  }
+}
 function refreshResourceDropdowns(data){
   const channels=channelOptions(data.channels||[]);
   const categories=(data.channels||[]).filter(channel=>channel.type==="category");
@@ -100,16 +108,20 @@ function refreshResourceDropdowns(data){
     const el=$(id),old=el?.value;
     setOptions(id,channels,"Select a channel",old);
     registerResourceDropdown(id,"channel");
+    syncResourcePicker(id);
   }
   const voiceChannels=(data.channels||[]).filter(c=>c.type==="voice");
   setOptions("vc-hub_channel_id",voiceChannels,"Select a voice channel",data.voice?.hub_channel_id||"");
   registerResourceDropdown("vc-hub_channel_id","voice");
+  syncResourcePicker("vc-hub_channel_id");
   const category=$("tk-category_id"),oldCategory=category?.value;
   setOptions("tk-category_id",categories,"Select a category",oldCategory);
   registerResourceDropdown("tk-category_id","category");
+  syncResourcePicker("tk-category_id");
   const staff=$("tk-staff_role_id"),oldStaff=staff?.value;
   setOptions("tk-staff_role_id",roles,"Select a staff role",oldStaff);
   registerResourceDropdown("tk-staff_role_id","role");
+  syncResourcePicker("tk-staff_role_id");
   for(const [id,type] of [["am-exempt_role_ids","role"],["am-exempt_channel_ids","channel"]]){
     const el=$(id),selected=[...(el?.selectedOptions||[])].map(option=>option.value).filter(value=>!value.startsWith("__create_new_"));
     setMultiOptions(id,type==="role"?roles:channels,selected);

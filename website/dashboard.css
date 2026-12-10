@@ -82,7 +82,20 @@ select,input,textarea{padding:9px 10px;font-size:12px}
 
 .automod-group{border:1px solid var(--border,#343746);border-radius:12px;padding:14px 16px;margin:14px 0}.automod-group summary{cursor:pointer;font-weight:650;list-style:none}.automod-group summary::-webkit-details-marker{display:none}.automod-group summary:after{content:"＋";float:right}.automod-group[open] summary:after{content:"−"}.automod-group .settings-grid{margin-top:16px}
 
-/* Module identity and checkbox multi-select controls. */
+/* Accessible compact multi-select dropdowns. Keep the backing native select hidden. */
+.multi-select{position:relative;display:block;width:100%;border:1px solid #303950;border-radius:7px;background:#0c111b;color:#e7ebf7;font:12px Manrope,Inter,system-ui,sans-serif}
+.multi-select>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;box-sizing:border-box;padding:10px 12px;list-style:none;cursor:pointer}
+.multi-select>summary::-webkit-details-marker{display:none}
+.multi-select>summary:after{content:"▾";color:#9ba8cf}
+.multi-select[open]>summary:after{content:"▴"}
+.multi-select-options{position:absolute;z-index:60;top:calc(100% + 5px);left:0;right:0;max-height:260px;overflow:auto;box-sizing:border-box;padding:8px;background:#111827;border:1px solid #394660;border-radius:8px;box-shadow:0 12px 28px #0009}
+.multi-select-options>input[type=search]{display:block;width:100%;box-sizing:border-box;margin:0 0 7px;padding:9px 10px;border:1px solid #303950;border-radius:6px;background:#0b101a;color:#eef1fa;font:12px Manrope,Inter,system-ui,sans-serif}
+.multi-select-options>label{display:flex;flex-direction:row;align-items:center;gap:9px;width:100%;box-sizing:border-box;padding:9px 8px;border-radius:5px;cursor:pointer;font-size:12px;font-weight:500;color:#dce2f3}
+.multi-select-options>label:hover{background:#202b40}
+.multi-select-options>label>input[type=checkbox]{display:block;flex:0 0 16px;width:16px;height:16px;margin:0;accent-color:#79bdb1}
+.multi-select-options>label>span{display:block;flex:1;min-width:0}
+select[multiple][hidden],select[multiple][aria-hidden=true]{display:none!important}
+
 .module-identity{grid-column:1/-1;border-top:1px solid var(--line);margin-top:16px;padding-top:15px;display:grid;grid-template-columns:minmax(190px,.8fr) minmax(280px,1.2fr);gap:20px}
 .module-identity h3{font-size:14px;margin:6px 0}
 .identity-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}

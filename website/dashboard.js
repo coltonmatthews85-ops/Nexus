@@ -110,6 +110,7 @@ function refreshResourceDropdowns(data){
     registerResourceDropdown(id,"channel");
     syncResourcePicker(id);
   }
+  setOptions("vf-channel_id",channelOptions((data.channels||[]).filter(channel=>channel.type==="text")),"Select a verification channel",$("vf-channel_id")?.value||"");
   const voiceChannels=(data.channels||[]).filter(c=>c.type==="voice");
   setOptions("vc-hub_channel_id",voiceChannels,"Select a voice channel",data.voice?.hub_channel_id||"");
   registerResourceDropdown("vc-hub_channel_id","voice");

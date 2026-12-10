@@ -224,10 +224,10 @@ function populate(data){
   $("sidebar-server-name").textContent=serverName;
   $("server-avatar").textContent=serverName.slice(0,1).toUpperCase();
   $("overview-server-title").textContent=serverName;
-  $("overview-automod").textContent=am.enabled?"Protection enabled":"Not enabled";
-  $("overview-tickets").textContent=tk.enabled?"Ticket system enabled":"Not enabled";
-  $("overview-welcome").textContent=wl.channel_id?"Welcome channel configured":"Not configured";
-  $("overview-logs").textContent=(data.logs||{}).channel_id?"Log channel configured":"Not configured";
+  if($("overview-automod"))$("overview-automod").textContent=am.enabled?"Protection enabled":"Not enabled";
+  if($("overview-tickets"))$("overview-tickets").textContent=tk.enabled?"Ticket system enabled":"Not enabled";
+  if($("overview-welcome"))$("overview-welcome").textContent=wl.channel_id?"Welcome channel configured":"Not configured";
+  if($("overview-logs"))$("overview-logs").textContent=(data.logs||{}).channel_id?"Log channel configured":"Not configured";
   $("overview-module-state").textContent=(data.modules||{}).server_management
     ? "SERVER MANAGEMENT is enabled. Its commands should be available in this server."
     : "SERVER MANAGEMENT is disabled. Only /help is available in this server.";
@@ -443,10 +443,10 @@ async function save(section){
           refreshResourceDropdowns(refreshed);
           renderSetupChecklist(refreshed);
           renderBotPermissions(refreshed);
-          $("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
-          $("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
-          $("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
-          $("overview-logs").textContent=refreshed.logs?.channel_id?"Log channel configured":"Not configured";
+          if($("overview-automod"))$("overview-automod").textContent=refreshed.automod?.enabled?"Protection enabled":"Not enabled";
+          if($("overview-tickets"))$("overview-tickets").textContent=refreshed.tickets?.enabled?"Ticket system enabled":"Not enabled";
+          if($("overview-welcome"))$("overview-welcome").textContent=refreshed.welcome?.channel_id?"Welcome channel configured":"Not configured";
+          if($("overview-logs"))$("overview-logs").textContent=refreshed.logs?.channel_id?"Log channel configured":"Not configured";
         }
       }catch(refreshError){
         if(status)status.textContent="Saved successfully. The dashboard could not refresh its latest values; reload this page to verify.";

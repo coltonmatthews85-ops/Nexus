@@ -4896,7 +4896,7 @@ async def api_create_guild_resource(request: web.Request):
     if requested_name is not None:
         if resource_type not in {'role', 'channel'} or not isinstance(requested_name, str):
             raise web.HTTPBadRequest(text='Custom creation supports roles and text channels only.')
-        name = requested_name.strip()
+        name = '-'.join(requested_name.strip().split()).lower()
         if not 2 <= len(name) <= 100:
             raise web.HTTPBadRequest(text='Give the new role or channel a name between 2 and 100 characters.')
     else:

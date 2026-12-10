@@ -3037,7 +3037,7 @@ class VerificationCaptchaModal(discord.ui.Modal):
         self.add_item(self.answer)
 
     async def on_submit(self, interaction: discord.Interaction):
-        if interaction.user.id != self.member_id or not interaction.guild or interaction.guild.id != self.guild_id:
+        if interaction.user.id != self.member_id or (interaction.guild and interaction.guild.id != self.guild_id):
             await interaction.response.send_message('This CAPTCHA belongs to another member.', ephemeral=True)
             return
         key = (self.guild_id, self.member_id)
@@ -3138,7 +3138,7 @@ class VerificationPassedView(discord.ui.View):
                 view=None,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
-            await log_action(guild, 'Member verified', f'{member.mention} completed the CAPTCHA verification.', discord.Color.green())
+            print(f'[VERIFICATION] Member verified: guild={guild.id} member={member.id}', flush=True)
         except Exception as exc:
             print(f'[VERIFICATION] Completion failed for guild={self.guild_id} member={self.member_id}: {type(exc).__name__}: {exc}', flush=True)
             if not interaction.response.is_done():
@@ -3177,13 +3177,24 @@ async def _start_member_verification(member: discord.Member):
             'passed': False, 'expires_at': time.time() + 600, 'message': None,
         }
         view = VerificationCaptchaView(guild.id, member.id)
-        message = await channel.send(
-            content=f'{member.mention} Welcome! Complete this CAPTCHA to unlock the **Verify** button.\n'
-                    f'**Challenge:** What is **{left} {operation} {right}**?\n'
-                    'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.',
-            view=view,
-            allowed_mentions=discord.AllowedMentions(users=True),
+        challenge_text = (
+            f'{member.mention} Welcome! Complete this CAPTCHA to unlock the **Verify** button.\\n'
+            f'**Challenge:** What is **{left} {operation} {right}**?\\n'
+            'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.'
         )
+        try:
+            message = await channel.send(
+                content=challenge_text,
+                view=view,
+                allowed_mentions=discord.AllowedMentions(users=True),
+            )
+        except discord.Forbidden:
+            message = await member.send(
+                content=f'Complete this CAPTCHA to verify in **{guild.name}**.\\n'
+                        f'**Challenge:** What is **{left} {operation} {right}**?\\n'
+                        'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.',
+                view=view,
+            )
         _verification_challenges[key]['message'] = message
         print(f'[VERIFICATION] CAPTCHA issued: guild={guild.id} member={member.id} channel={channel.id}', flush=True)
     except discord.Forbidden:

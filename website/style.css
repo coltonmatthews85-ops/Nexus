@@ -82,3 +82,42 @@
   .hero .eyebrow, .hero h1, .hero-copy, .hero-actions, .hero-foot { animation: none; }
   .directory .service-card, .about-panel { transition: none; }
 }
+
+/* NEXUS constellation identity and scroll journey */
+:root { --accent:#376794; --accent-bright:#8eb1d2; --accent-line:#376794; }
+.hero h1 span, h2 span { color:var(--accent-bright); }
+.ambient-one { background:#376794; opacity:.2; }
+.ambient-two { background:#376794; opacity:.12; }
+.brand-logo { filter:drop-shadow(0 0 10px #37679470); }
+.hero-art { z-index:0; }
+.hero-logo { width:230px;height:230px;filter:drop-shadow(0 0 28px #37679455);animation:constellation-breathe 8s ease-in-out infinite; }
+.orbit { border-color:#37679435; }
+.orbit-c { border-color:#8eb1d226; }
+.pulse,.status b { background:#8eb1d2;box-shadow:0 0 12px #376794; }
+.service-icon { border-color:#37679470;color:#b5cee4; }
+.featured { border-color:#37679499;background:linear-gradient(145deg,#132033,#10131d); }
+.service-card:hover { border-color:#376794; }
+.arrow,.card-bottom a { color:#8eb1d2; }
+.directory-note span { color:#8eb1d2; }
+.about-panel { background:radial-gradient(ellipse at 90% 20%,#3767942b,transparent 52%),#0e111a; }
+.about-stamp { color:#8eb1d20c; }
+.constellation-flow {
+  position:absolute;z-index:0;pointer-events:none;top:160px;left:50%;
+  width:min(1200px,120vw);height:calc(100% - 180px);min-height:1500px;
+  transform:translateX(-50%);opacity:.58;overflow:hidden;
+  mask-image:linear-gradient(to bottom,transparent 0%,black 8%,black 58%,transparent 96%);
+}
+.constellation-flow img { width:100%;height:100%;object-fit:cover;object-position:top center; }
+.hero,.directory,.about,.footer,.nav { position:relative;z-index:1; }
+.hero-art { transform:translate3d(0,calc(var(--hero-scroll,0) * -28px),0); }
+.hero-logo { animation:constellation-breathe 8s ease-in-out infinite; }
+@keyframes constellation-breathe {
+  0%,100% { transform:translateY(0) scale(1); }
+  50% { transform:translateY(-8px) scale(1.025); }
+}
+@media(max-width:800px) {
+  .constellation-flow { width:150vw;opacity:.34;top:240px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .hero-logo { animation:none; }
+}

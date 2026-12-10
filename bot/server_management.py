@@ -4892,7 +4892,17 @@ async def api_create_guild_resource(request: web.Request):
     configured = resource_names.get(field)
     if not configured or configured[0] != resource_type:
         raise web.HTTPBadRequest(text='Unknown resource dropdown. NEXUS needs a purpose mapping for this field.')
-    name = configured[1]
+    requested_name = payload.get('name')
+    if requested_name is not None:
+        if resource_type not in {'role', 'channel'} or not isinstance(requested_name, str):
+            raise web.HTTPBadRequest(text='Custom creation supports roles and text channels only.')
+        name = requested_name.strip()
+        if not 2 <= len(name) <= 100:
+            raise web.HTTPBadRequest(text='Give the new role or channel a name between 2 and 100 characters.')
+    else:
+        if not configured or configured[0] != resource_type:
+            raise web.HTTPBadRequest(text='Unknown resource dropdown. NEXUS needs a purpose mapping for this field.')
+        name = configured[1]
     try:
         if resource_type == 'role':
             existing = discord.utils.get(guild.roles, name=name)

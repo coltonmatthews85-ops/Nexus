@@ -189,7 +189,7 @@
             <label>Unverified role<select id="vf-unverified_role_id"></select></label>
             <label>Maximum CAPTCHA attempts<select id="vf-max_attempts"><option value="1">1 attempt</option><option value="2">2 attempts</option><option value="3" selected>3 attempts</option><option value="4">4 attempts</option><option value="5">5 attempts</option></select></label>
           </div>
-          <div class="overview-note"><strong>Important role setup</strong><p>Place the NEXUS bot role above both verification roles. Restrict your server's member channels so the unverified role cannot view them, while allowing it to view and use the verification channel. The bot can assign roles, but Discord channel visibility must be configured in your server permissions.</p></div>
+          <div class="overview-note"><strong>Important role setup</strong><p>Place the NEXUS bot role above both verification roles and give it Manage Roles and Manage Channels. When Verification is enabled, NEXUS automatically limits the unverified role to the verification channel, Welcome channel, and Helpful channels listed on the welcome card. Those allowed channels are read-only until the member verifies.</p></div>
           <div class="actions"><button class="primary-button save" data-save="verification">Save verification settings</button><span class="save-status" id="verification-status"></span></div>
         </section>
 

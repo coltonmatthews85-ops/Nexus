@@ -3002,21 +3002,57 @@ async def build_welcome_payload(member: discord.Member | discord.User, guild: di
         embed.set_image(url='attachment://welcome.png')
     return embed, image_file
 
-@bot.event
-async def on_member_join(member: discord.Member):
+@bot.listen('on_member_join')
+async def nexus_member_join_welcome(member: discord.Member):
+    """Handle join roles and welcome delivery without replacing other gateway handlers."""
+    guild = member.guild
+    print(f'[WELCOME] Member join event received: guild={guild.id} member={member.id}', flush=True)
     try:
         await _apply_join_roles(member)
     except Exception as role_exc:
-        print(f'[ROLE RESTORE] Join role handling failed for {member.id} in {member.guild.id}: {type(role_exc).__name__}: {role_exc}', flush=True)
-    cfg = gcfg(member.guild.id)
-    w_cfg = cfg.get('welcome')
-    if w_cfg and w_cfg.get('enabled', True) and w_cfg.get('welcome_channel') and member.guild.get_channel(w_cfg['welcome_channel']):
-        channel = member.guild.get_channel(w_cfg['welcome_channel'])
-        embed, image_file = await build_welcome_payload(member, member.guild, w_cfg)
-        if image_file:
-            await send_module_message(channel, content=member.mention, embed=embed, file=image_file)
-        else:
-            await send_module_message(channel, content=member.mention, embed=embed)
+        print(f'[ROLE RESTORE] Join role handling failed for {member.id} in {guild.id}: {type(role_exc).__name__}: {role_exc}', flush=True)
+
+    try:
+        cfg = gcfg(guild.id)
+        w_cfg = cfg.get('welcome')
+        if not isinstance(w_cfg, dict):
+            print(f'[WELCOME] Skipped: no welcome configuration for guild={guild.id}.', flush=True)
+            return
+        channel_id = w_cfg.get('welcome_channel')
+        if not w_cfg.get('enabled', True):
+            print(f'[WELCOME] Skipped: welcome is disabled for guild={guild.id}.', flush=True)
+            return
+        if not channel_id:
+            print(f'[WELCOME] Skipped: no welcome channel is saved for guild={guild.id}.', flush=True)
+            return
+        try:
+            channel_id = int(channel_id)
+        except (TypeError, ValueError):
+            print(f'[WELCOME] Skipped: invalid saved channel ID for guild={guild.id}: {channel_id!r}.', flush=True)
+            return
+        channel = guild.get_channel(channel_id)
+        if not isinstance(channel, discord.TextChannel):
+            print(f'[WELCOME] Skipped: saved channel {channel_id} is missing or is not a text channel in guild={guild.id}.', flush=True)
+            return
+
+        embed, image_file = await build_welcome_payload(member, guild, w_cfg)
+        try:
+            if image_file:
+                await send_module_message(channel, content=member.mention, embed=embed, file=image_file)
+            else:
+                await send_module_message(channel, content=member.mention, embed=embed)
+        except discord.Forbidden:
+            print(f'[WELCOME] Cannot send to #{channel.name} ({channel.id}) in guild={guild.id}: Discord denied permission. Check View Channel, Send Messages, Embed Links, Attach Files, and webhook permissions if a custom identity is configured.', flush=True)
+            # Preserve welcome delivery even if the optional branded webhook cannot be used.
+            try:
+                await channel.send(content=member.mention, embed=embed, file=image_file if image_file else None, allowed_mentions=discord.AllowedMentions(users=True))
+                print(f'[WELCOME] Delivered using the normal NEXUS bot identity in guild={guild.id}.', flush=True)
+            except Exception as fallback_exc:
+                print(f'[WELCOME] Normal bot send also failed in guild={guild.id}: {type(fallback_exc).__name__}: {fallback_exc}', flush=True)
+        except Exception as send_exc:
+            print(f'[WELCOME] Delivery failed in guild={guild.id} channel={channel.id}: {type(send_exc).__name__}: {send_exc}', flush=True)
+    except Exception as welcome_exc:
+        print(f'[WELCOME] Join handler failed in guild={guild.id} member={member.id}: {type(welcome_exc).__name__}: {welcome_exc}', flush=True)
 
 welcome_group = app_commands.Group(name='welcome', description='Configure welcome messages and welcome images.', guild_only=True)
 

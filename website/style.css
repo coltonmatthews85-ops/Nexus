@@ -57,3 +57,28 @@
 @media (prefers-reduced-motion: reduce) {
   .button,.nav-cta { transition: none; }
 }
+
+
+/* Cinematic homepage motion: depth and progression without taking control of scrolling. */
+.hero { isolation: isolate; }
+.hero-art { transform: translate3d(0, calc(var(--hero-scroll, 0) * -34px), 0); will-change: transform; }
+.hero-logo { animation-duration: 9s; }
+.hero .eyebrow, .hero h1, .hero-copy, .hero-actions, .hero-foot { animation: nexus-hero-enter .9s cubic-bezier(.2,.72,.2,1) both; }
+.hero h1 { animation-delay: .08s; }
+.hero-copy { animation-delay: .16s; }
+.hero-actions { animation-delay: .24s; }
+.hero-foot { animation-delay: .32s; }
+.directory .section-head { margin-bottom: 42px; }
+.directory .service-card { transform: translateY(0); transition: transform .45s cubic-bezier(.2,.72,.2,1), border-color .3s ease, background-color .3s ease; }
+.directory .service-card:hover { transform: translateY(-5px); }
+.about-panel { transform: translateY(0); transition: border-color .35s ease, background-position .6s ease; }
+.about-panel:hover { border-color: #3a465e; }
+@keyframes nexus-hero-enter {
+  from { opacity: 0; transform: translate3d(0, 20px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-art { transform: none; will-change: auto; }
+  .hero .eyebrow, .hero h1, .hero-copy, .hero-actions, .hero-foot { animation: none; }
+  .directory .service-card, .about-panel { transition: none; }
+}

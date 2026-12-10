@@ -351,3 +351,26 @@ input[type="submit"]:disabled {
     transition: none;
   }
 }
+
+
+/* NEXUS motion system — restrained, native-scroll reveals across module pages. */
+.nexus-motion-ready .nexus-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity .58s ease, transform .68s cubic-bezier(.2,.72,.2,1);
+  transition-delay: calc(var(--motion-order, 0) * 55ms);
+}
+.nexus-motion-ready .nexus-reveal.is-in-view {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.nexus-motion-ready .overview-cards > .nexus-reveal { transition-delay: calc(var(--motion-order, 0) * 65ms); }
+@media (max-width: 700px) {
+  .nexus-motion-ready .nexus-reveal { transition-duration: .42s; transform: translate3d(0, 12px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nexus-motion-ready .nexus-reveal,
+  .nexus-motion-ready .nexus-reveal.is-in-view {
+    opacity: 1; transform: none; transition: none;
+  }
+}

@@ -4521,7 +4521,11 @@ async def api_builder_access(request: web.Request):
     raid = (cfg.get('games') or {}).get('raid_config') or {}
     access = raid.get('builder_access') if isinstance(raid.get('builder_access'), dict) else {}
     rule = access.get(key, {'mode': 'roles', 'role_ids': []})
-    if not isinstance(rule, dict) or rule.get('mode') != 'roles':
+    if not isinstance(rule, dict):
+        return web.json_response({'allowed': False, 'reason': 'invalid_rule'})
+    if rule.get('mode') == 'open':
+        return web.json_response({'allowed': True, 'reason': 'open'})
+    if rule.get('mode') != 'roles':
         return web.json_response({'allowed': False, 'reason': 'role_required'})
     role_ids = {str(x) for x in rule.get('role_ids', []) if str(x).isdigit()}
     allowed = any(str(role.id) in role_ids for role in member.roles)
@@ -4950,13 +4954,11 @@ async def api_update_games(request: web.Request):
             continue
         if not isinstance(rule, dict):
             raise web.HTTPBadRequest(text=f'Invalid access rule for {key}.')
-        # Migrate legacy "open" rules to locked-by-default; an admin must
-        # explicitly select builder roles again.
         if rule.get('mode') == 'open':
-            clean_access[key] = {'mode': 'roles', 'role_ids': []}
+            clean_access[key] = {'mode': 'open', 'role_ids': []}
             continue
         if rule.get('mode') != 'roles':
-            raise web.HTTPBadRequest(text=f'{key} builder access must be restricted to selected roles.')
+            raise web.HTTPBadRequest(text=f'{key} builder access must be open or restricted to selected roles.')
         role_ids = rule.get('role_ids', [])
         if not isinstance(role_ids, list) or len(role_ids) > 20:
             raise web.HTTPBadRequest(text=f'Choose up to 20 roles for {key}.')

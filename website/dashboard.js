@@ -103,7 +103,7 @@ function refreshResourceDropdowns(data){
   const channels=channelOptions(data.channels||[]);
   const categories=(data.channels||[]).filter(channel=>channel.type==="category");
   const roles=data.roles||[];
-  const channelIds=["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id","cm-suggestion_channel_id","sc-alert_channel_id","vf-channel_id"];
+  const channelIds=["am-log_channel_id","tk-panel_channel_id","tk-log_channel_id","wl-channel_id","lg-channel_id","cm-suggestion_channel_id","sc-alert_channel_id"];
   for(const id of channelIds){
     const el=$(id),old=el?.value;
     setOptions(id,channels,"Select a channel",old);
@@ -111,6 +111,8 @@ function refreshResourceDropdowns(data){
     syncResourcePicker(id);
   }
   setOptions("vf-channel_id",channelOptions((data.channels||[]).filter(channel=>channel.type==="text")),"Select a verification channel",$("vf-channel_id")?.value||"");
+  registerResourceDropdown("vf-channel_id","channel");
+  syncResourcePicker("vf-channel_id");
   const voiceChannels=(data.channels||[]).filter(c=>c.type==="voice");
   setOptions("vc-hub_channel_id",voiceChannels,"Select a voice channel",data.voice?.hub_channel_id||"");
   registerResourceDropdown("vc-hub_channel_id","voice");
@@ -270,6 +272,7 @@ function populate(data){
   $("wl-channel_id").value=wl.channel_id||"";
   const welcomeTextChannels=channelOptions((data.channels||[]).filter(channel=>channel.type==="text"));
   setMultiOptions("wl-pinned_channel_ids",welcomeTextChannels,wl.pinned_channels||[]);
+  registerResourceDropdown("wl-pinned_channel_ids","channel");
   renderMultiSelect("wl-pinned_channel_ids");
   $("wl-message").value=wl.message||"Welcome {user} to {server}!";
   $("wl-image_enabled").checked=wl.image_enabled!==false;
@@ -285,7 +288,9 @@ function populate(data){
   $("vf-unverified_role_id").value=vf.unverified_role_id||"";
   $("vf-max_attempts").value=String(vf.max_attempts||3);
   setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);
+  registerResourceDropdown("rl-auto_role_ids","role");
   setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);
+  registerResourceDropdown("gn-allowed_bot_roles","role");
   renderMultiSelect("gn-allowed_bot_roles");
   renderMultiSelect("rl-auto_role_ids");
   renderSetupChecklist(data);

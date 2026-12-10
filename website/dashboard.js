@@ -27,6 +27,13 @@ function renderMultiSelect(id){
   select.setAttribute("aria-hidden","true");
   select.style.setProperty("display","none","important");
   options.innerHTML="";
+  const type=select.dataset.createResource;
+  if(type==="role"||type==="channel"){
+    const create=document.createElement("button");create.type="button";create.textContent="＋ Create a new "+type;
+    create.style.cssText="display:block;width:100%;margin:0 0 8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--accent,#91d0c4);font:inherit;font-weight:700;text-align:left;cursor:pointer";
+    create.addEventListener("click",()=>createDashboardResource(id,type));
+    options.append(create);
+  }
   const search=document.createElement("input");search.type="search";search.placeholder="Search roles or channels…";search.setAttribute("aria-label","Search roles or channels");search.style.cssText="width:100%;box-sizing:border-box;margin-bottom:7px;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit";options.append(search);
   for(const option of select.options){
     const label=document.createElement("label"), checkbox=document.createElement("input");
@@ -43,6 +50,32 @@ function renderMultiSelect(id){
   search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();for(const label of options.querySelectorAll("label"))label.hidden=!label.dataset.search.includes(q);});
   updateMultiSummary(id);
 }
+async function createDashboardResource(id,type){
+  if(!selectedGuild){toast("Choose a server first.");return;}
+  const raw=prompt("Name the new "+type+":");
+  if(raw===null)return;
+  const name=raw.trim().replace(/\\s+/g,"-").toLowerCase();
+  if(!name){toast("Enter a name first.");return;}
+  try{
+    const selected=[...($(id)?.selectedOptions||[])].map(option=>option.value);
+    const created=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/resources`,{
+      method:"POST",body:JSON.stringify({type,field:id,name})
+    });
+    const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
+    currentConfig=refreshed;
+    refreshResourceDropdowns(refreshed);
+    const target=$(id);
+    if(target?.multiple){
+      const keep=new Set([...selected,String(created.resource.id)]);
+      [...target.options].forEach(option=>option.selected=keep.has(option.value));
+      renderMultiSelect(id);
+    }else if(target){
+      target.value=String(created.resource.id);
+      window.NexusResourceSelect?.refresh(target);
+    }
+    toast("Created "+type+": "+created.resource.name);
+  }catch(error){toast(error.message);}
+}
 function updateMultiSummary(id){
   const select=$(id),summary=$(id+"-summary");if(!select||!summary)return;
   const total=[...select.selectedOptions].filter(o=>!o.value.startsWith("__create_new_")).length;
@@ -51,52 +84,7 @@ function updateMultiSummary(id){
 function registerResourceDropdown(id,type){
   const el=$(id);if(!el)return;
   el.dataset.createResource=type;
-  const sentinel=`__create_new_${type}__`;
-  if(![...el.options].some(option=>option.value===sentinel)){
-    const option=document.createElement("option");
-    option.value=sentinel;
-    option.textContent=`＋ Create a new ${type}`;
-    el.append(option);
-  }
-  if(el.dataset.createBound==="1")return;
-  el.dataset.createBound="1";
-  el.addEventListener("change",async()=>{
-    const multi=el.multiple;
-    const chosen=multi?[...el.selectedOptions].map(option=>option.value):[el.value];
-    if(!chosen.includes(sentinel))return;
-    const preserved=chosen.filter(value=>value!==sentinel);
-    const name=prompt(`Name the new ${type}:`);
-    if(name===null||!name.trim()){
-      if(multi){[...el.options].forEach(option=>{if(option.value===sentinel)option.selected=false;});}
-      else el.value="";
-      if(multi)renderMultiSelect(id);
-      return;
-    }
-    try{
-      const created=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/resources`,{
-        method:"POST",body:JSON.stringify({type,field:id,name:name.trim()})
-      });
-      const refreshed=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`);
-      currentConfig=refreshed;
-      refreshResourceDropdowns(refreshed);
-      const target=$(id);
-      if(target.multiple){
-        const keep=new Set([...preserved,String(created.resource.id)]);
-        [...target.options].forEach(option=>option.selected=keep.has(option.value));
-      }else{
-        target.value=String(created.resource.id);
-      }
-      if(target.multiple)renderMultiSelect(id);
-      toast(`Created ${type}: ${created.resource.name}`);
-    }catch(error){
-      toast(error.message);
-      if(multi){
-        [...el.options].forEach(option=>{if(option.value===sentinel)option.selected=false;});
-      }else{
-        el.value="";
-      }
-    }
-  });
+  el.dataset.resourceKind=type;
 }
 function syncResourcePicker(id){
   const el=$(id);

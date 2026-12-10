@@ -189,6 +189,7 @@ def default_guild_config() -> dict:
         },
         'server_management_identity': {'display_name': 'Server Management', 'avatar_url': None},
         'verification': {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3},
+        'member_role_backups': {},
         'archives': {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0},
         'archive_library': {'conversations': [], 'quotes': []},
         'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
@@ -3129,9 +3130,36 @@ class VerificationPassedView(discord.ui.View):
                 role = guild.get_role(int(raw_id)) if str(raw_id).isdigit() else None
                 if role and role.is_assignable() and role not in member.roles and role not in add_roles:
                     add_roles.append(role)
-            await member.add_roles(*[role for role in add_roles if role not in member.roles], reason='NEXUS CAPTCHA verification completed')
+            backup_map = cfg.setdefault('member_role_backups', {})
+            backup = backup_map.get(str(member.id), {})
+            saved_role_ids = backup.get('role_ids', []) if isinstance(backup, dict) else []
+            restored_ids = set()
+            unavailable_ids = []
+            for raw_id in saved_role_ids:
+                try:
+                    role_id = int(raw_id)
+                except (TypeError, ValueError):
+                    continue
+                role = guild.get_role(role_id)
+                if role is None or role.is_default() or role.managed or role.id in {verified_role.id, unverified_role.id if unverified_role else 0}:
+                    continue
+                if role.is_assignable():
+                    if role not in member.roles and role not in add_roles:
+                        add_roles.append(role)
+                    restored_ids.add(str(role.id))
+                else:
+                    unavailable_ids.append(str(role.id))
+            await member.add_roles(*[role for role in add_roles if role not in member.roles], reason='NEXUS CAPTCHA verification completed; restore saved member roles')
             if unverified_role and unverified_role in member.roles:
                 await member.remove_roles(unverified_role, reason='NEXUS CAPTCHA verification completed')
+            if isinstance(backup, dict):
+                if unavailable_ids:
+                    backup['role_ids'] = unavailable_ids
+                else:
+                    backup_map.pop(str(member.id), None)
+            cloud_save = save_config(config)
+            if cloud_save is not None:
+                await asyncio.wrap_future(cloud_save)
             _verification_challenges.pop(key, None)
             await interaction.response.edit_message(
                 content=f'**Verification complete.** Welcome to {guild.name}!',
@@ -3515,6 +3543,28 @@ async def _send_audit_log(guild: discord.Guild, embed: discord.Embed):
 async def on_member_remove(member: discord.Member):
     if member.bot:
         return
+    cfg = gcfg(member.guild.id)
+    verification = cfg.get('verification', {})
+    if isinstance(verification, dict) and verification.get('enabled'):
+        unverified_id = str(verification.get('unverified_role_id') or '')
+        verified_id = str(verification.get('verified_role_id') or '')
+        saved_roles = [
+            str(role.id) for role in member.roles
+            if not role.is_default() and not role.managed
+            and str(role.id) not in {unverified_id, verified_id}
+        ]
+        if saved_roles:
+            cfg.setdefault('member_role_backups', {})[str(member.id)] = {
+                'role_ids': saved_roles,
+                'saved_at': int(time.time()),
+            }
+            cloud_save = save_config(config)
+            if cloud_save is not None:
+                try:
+                    await asyncio.wrap_future(cloud_save)
+                    print(f'[ROLE RESTORE] Saved {len(saved_roles)} role(s) for returning member {member.id} in guild {member.guild.id}.', flush=True)
+                except Exception as exc:
+                    print(f'[ROLE RESTORE] Could not persist roles for {member.id}: {type(exc).__name__}: {exc}', flush=True)
     await asyncio.sleep(1)
     departure_action = 'Member left voluntarily'
     try:

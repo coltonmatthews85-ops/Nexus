@@ -3216,6 +3216,9 @@ class VerificationPassedView(discord.ui.View):
         if guild is None:
             await interaction.response.send_message('I could not find this server. Please contact a moderator.', ephemeral=True)
             return
+        # Acknowledge the component immediately. Role edits and cloud saves can
+        # take longer than Discord's 3-second interaction deadline.
+        await interaction.response.defer()
         try:
             member = guild.get_member(self.member_id) or await guild.fetch_member(self.member_id)
             cfg = gcfg(guild.id)
@@ -3262,7 +3265,7 @@ class VerificationPassedView(discord.ui.View):
             if cloud_save is not None:
                 await asyncio.wrap_future(cloud_save)
             _verification_challenges.pop(key, None)
-            await interaction.response.edit_message(
+            await interaction.edit_original_response(
                 content=(f'**Verification complete.** Welcome to {guild.name}!\n\n{settings.get("nickname_prompt", "What would you like your server nickname to be?")}' if settings.get('nickname_enabled') else f'**Verification complete.** Welcome to {guild.name}!'),
                 view=(NicknamePromptView(guild.id, member.id, str(settings.get('nickname_prompt') or 'What would you like your server nickname to be?')) if settings.get('nickname_enabled') else None),
                 allowed_mentions=discord.AllowedMentions.none(),
@@ -3270,7 +3273,9 @@ class VerificationPassedView(discord.ui.View):
             print(f'[VERIFICATION] Member verified: guild={guild.id} member={member.id}', flush=True)
         except Exception as exc:
             print(f'[VERIFICATION] Completion failed for guild={self.guild_id} member={self.member_id}: {type(exc).__name__}: {exc}', flush=True)
-            if not interaction.response.is_done():
+            if interaction.response.is_done():
+                await interaction.followup.send('Verification could not be completed. Please contact a server moderator.', ephemeral=True)
+            else:
                 await interaction.response.send_message('Verification could not be completed. Please contact a server moderator.', ephemeral=True)
 
 

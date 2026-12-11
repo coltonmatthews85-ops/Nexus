@@ -3062,7 +3062,7 @@ async def _build_visual_verification_captcha():
         others = [u for pool in pools[1:] if isinstance(pool, list) for u in pool]
         if len(targets) < 3 or len(others) < 5:
             raise RuntimeError('Not enough public photos were found for this CAPTCHA.')
-        count = random.randint(3, 4)
+        count = random.randint(3, min(4, len(targets)))
         chosen = [(u, True) for u in random.sample(targets, count)]
         chosen += [(u, False) for u in random.sample(others, 9-count)]
         random.shuffle(chosen)

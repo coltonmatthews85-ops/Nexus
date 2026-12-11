@@ -5017,7 +5017,7 @@ async def api_guild_config(request: web.Request):
         ],
         'community': copy.deepcopy(cfg.get('community_config', {})),
         'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')},
-        'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))},
+        'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id')), 'ban_message': (cfg.get('core_moderation', {}) or {}).get('ban_message', 'You have been banned from {server}.\\nReason: {reason}')},
         'verification': copy.deepcopy(cfg.get('verification', {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3})),
         'general': {'allowed_bot_roles': list(cfg.get('allowed_bot_roles', [])), 'command_locks': copy.deepcopy(cfg.get('command_locks', {})), 'channel_locks': copy.deepcopy(cfg.get('channel_locks', {}))},
         'roles_settings': {'auto_role_ids': list(cfg.get('auto_role_ids', []))},
@@ -6061,7 +6061,7 @@ async def api_update_verification(request: web.Request):
 async def api_update_security(request: web.Request):
     guild, cfg = await _api_guild(request)
     payload = await request.json()
-    if not isinstance(payload, dict) or set(payload) - {'alert_channel_id'}:
+    if not isinstance(payload, dict) or set(payload) - {'alert_channel_id', 'ban_message'}:
         raise web.HTTPBadRequest(text='Choose a valid Security setting.')
     value = payload.get('alert_channel_id')
     if value in (None, ''):
@@ -6072,8 +6072,13 @@ async def api_update_security(request: web.Request):
         if not isinstance(guild.get_channel(channel_id), discord.TextChannel):
             raise web.HTTPBadRequest(text='Security alerts must go to a text channel in this server.')
         cfg['antinuke_log_id'] = channel_id
+    if 'ban_message' in payload:
+        message = payload.get('ban_message')
+        if not isinstance(message, str) or len(message) > 1900:
+            raise web.HTTPBadRequest(text='Ban messages must be 1900 characters or fewer.')
+        cfg.setdefault('core_moderation', {})['ban_message'] = message.strip() or 'You have been banned from {server}.\\nReason: {reason}'
     await _save_dashboard_config()
-    return web.json_response({'ok': True, 'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id'))}})
+    return web.json_response({'ok': True, 'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id')), 'ban_message': cfg.get('core_moderation', {}).get('ban_message', '')}})
 
 
 async def api_update_roles_settings(request: web.Request):

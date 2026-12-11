@@ -7,6 +7,16 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/auth/*", "/health"]
+    "run_worker_first": [
+      "/",
+      "/server-management",
+      "/echo",
+      "/archives",
+      "/games",
+      "/raids",
+      "/api/*",
+      "/auth/*",
+      "/health"
+    ]
   }
 }

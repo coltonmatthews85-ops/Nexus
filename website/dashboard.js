@@ -282,7 +282,9 @@ function populate(data){
   $("vf-channel_id").value=vf.channel_id||"";
   $("vf-verified_role_id").value=vf.verified_role_id||"";
   $("vf-unverified_role_id").value=vf.unverified_role_id||"";
-  $("vf-max_attempts").value=String(vf.max_attempts||3);\n  $("vf-nickname_enabled").checked=!!vf.nickname_enabled;\n  $("vf-nickname_prompt").value=vf.nickname_prompt||"What would you like your server nickname to be?";
+  $("vf-max_attempts").value=String(vf.max_attempts||3);
+  $("vf-nickname_enabled").checked=!!vf.nickname_enabled;
+  $("vf-nickname_prompt").value=vf.nickname_prompt||"What would you like your server nickname to be?";
   renderVerificationQuestions(vf.questions||[]);
 
   setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);

@@ -966,7 +966,7 @@ class TicketControlView(discord.ui.View):
         if log_channel:
             embed = discord.Embed(
                 title='🎫 Ticket Archived',
-                description=f"**Ticket:** `#{channel.name}`\n**Topic:** {info.get('topic', 'General Support')}\n**Opened by:** <@{opener_id}>\n**Claimed by:** {f'<@{info.get("claimed_by")}>' if info.get('claimed_by') else 'Unclaimed'}\n**Closed by:** {interaction.user.mention}",
+                description=f"**Ticket:** `#{channel.name}`\n**Topic:** {info.get('topic', 'General Support')}\n**Opened by:** <@{opener_id}>\n**Claimed by:** {('<@' + str(info.get('claimed_by')) + '>') if info.get('claimed_by') else 'Unclaimed'}\n**Closed by:** {interaction.user.mention}",
                 color=discord.Color.orange()
             )
             try:

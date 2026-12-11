@@ -3023,49 +3023,137 @@ async def nexus_trace_member_gateway(payload: dict):
 _verification_challenges: dict[tuple[int, int], dict] = {}
 
 
-class VerificationCaptchaModal(discord.ui.Modal):
-    def __init__(self, guild_id: int, member_id: int):
-        super().__init__(title='NEXUS CAPTCHA verification', timeout=180)
-        self.guild_id = guild_id
-        self.member_id = member_id
-        self.answer = discord.ui.TextInput(
-            label='Enter the answer to the math challenge',
-            placeholder='Your answer',
-            required=True,
-            min_length=1,
-            max_length=4,
-        )
-        self.add_item(self.answer)
+_VERIFICATION_IMAGE_TAGS = {
+    'trains': ['train', 'locomotive', 'railway train'],
+    'buses': ['bus', 'city bus', 'school bus'],
+    'bicycles': ['bicycle', 'cycling'],
+    'cars': ['car', 'automobile'],
+    'motorcycles': ['motorcycle', 'motorbike'],
+    'traffic lights': ['traffic light', 'traffic signal'],
+    'crosswalks': ['pedestrian crossing', 'zebra crossing'],
+}
 
-    async def on_submit(self, interaction: discord.Interaction):
-        if interaction.user.id != self.member_id or (interaction.guild and interaction.guild.id != self.guild_id):
-            await interaction.response.send_message('This CAPTCHA belongs to another member.', ephemeral=True)
+
+async def _verification_image_candidates(session, term: str) -> list[str]:
+    params = {'action': 'query', 'generator': 'search', 'gsrsearch': f'filetype:bitmap {term} photograph',
+              'gsrnamespace': '6', 'gsrlimit': '18', 'prop': 'imageinfo', 'iiprop': 'url',
+              'iiurlwidth': '360', 'format': 'json'}
+    async with session.get('https://commons.wikimedia.org/w/api.php', params=params) as response:
+        response.raise_for_status()
+        payload = await response.json(content_type=None)
+    pages = (payload.get('query') or {}).get('pages') or {}
+    return [u for page in pages.values() for info in (page.get('imageinfo') or [{}])[:1]
+            for u in [info.get('thumburl') or info.get('url')] if u and u.startswith('https://')]
+
+
+async def _build_visual_verification_captcha():
+    import io
+    import aiohttp
+    from PIL import Image, ImageDraw, ImageFont
+
+    target = random.choice(list(_VERIFICATION_IMAGE_TAGS))
+    distractors = random.sample([x for x in _VERIFICATION_IMAGE_TAGS if x != target], 4)
+    terms = [random.choice(_VERIFICATION_IMAGE_TAGS[target])]
+    terms.extend(random.choice(_VERIFICATION_IMAGE_TAGS[x]) for x in distractors)
+    timeout = aiohttp.ClientTimeout(total=28, connect=8)
+    async with aiohttp.ClientSession(timeout=timeout, headers={'User-Agent': 'NEXUSDiscordBot/1.0 visual CAPTCHA'}) as session:
+        pools = await asyncio.gather(*[_verification_image_candidates(session, term) for term in terms], return_exceptions=True)
+        targets = pools[0] if isinstance(pools[0], list) else []
+        others = [u for pool in pools[1:] if isinstance(pool, list) for u in pool]
+        if len(targets) < 3 or len(others) < 5:
+            raise RuntimeError('Not enough public photos were found for this CAPTCHA.')
+        count = random.randint(3, 4)
+        chosen = [(u, True) for u in random.sample(targets, count)]
+        chosen += [(u, False) for u in random.sample(others, 9-count)]
+        random.shuffle(chosen)
+        tiles = []
+        for url, match in chosen:
+            async with session.get(url) as response:
+                response.raise_for_status()
+                raw = await response.read()
+            photo = Image.open(io.BytesIO(raw)).convert('RGB')
+            photo.thumbnail((260, 190))
+            tile = Image.new('RGB', (260, 190), 'white')
+            tile.paste(photo, ((260-photo.width)//2, (190-photo.height)//2))
+            tiles.append((tile, match))
+
+    grid = Image.new('RGB', (780, 570), '#20242b')
+    draw = ImageDraw.Draw(grid)
+    try:
+        font = ImageFont.truetype('DejaVuSans-Bold.ttf', 25)
+    except Exception:
+        font = ImageFont.load_default()
+    correct = set()
+    for i, (tile, match) in enumerate(tiles):
+        x, y = (i % 3)*260, (i//3)*190
+        grid.paste(tile, (x, y))
+        draw.rectangle((x+8, y+8, x+43, y+43), fill='#111827', outline='white', width=2)
+        draw.text((x+18, y+11), str(i+1), fill='white', font=font)
+        draw.rectangle((x, y, x+259, y+189), outline='white', width=2)
+        if match:
+            correct.add(i+1)
+    output = io.BytesIO()
+    grid.save(output, format='PNG', optimize=True)
+    return target, output.getvalue(), correct
+
+
+class VerificationCaptchaView(discord.ui.View):
+    def __init__(self, guild_id: int, member_id: int):
+        super().__init__(timeout=600)
+        self.guild_id, self.member_id = guild_id, member_id
+        self.selected = set()
+        for number in range(1, 10):
+            button = discord.ui.Button(label=str(number), style=discord.ButtonStyle.secondary,
+                                       row=0 if number <= 5 else 1, custom_id=f'nexus:verification:tile:{number}')
+            async def toggle(interaction: discord.Interaction, tile=number):
+                if tile in self.selected:
+                    self.selected.remove(tile)
+                else:
+                    self.selected.add(tile)
+                for item in self.children:
+                    if isinstance(it            import io
+            target, image_bytes, correct_tiles = await _build_visual_verification_captcha()
+            key = (guild.id, member.id)
+            _verification_challenges[key] = {
+                'correct_tiles': correct_tiles, 'target': target, 'attempts': 0,
+                'max_attempts': int(settings.get('max_attempts', 3)),
+                'passed': False, 'expires_at': time.time() + 600,
+            }
+            file = discord.File(io.BytesIO(image_bytes), filename='nexus-captcha.png')
+            embed = discord.Embed(title='Select all squares containing ' + target,
+                                  description='Tap every matching numbered tile, then submit. This private challenge expires in 10 minutes.',
+                                  color=discord.Color.from_str('#376794'))
+            embed.set_image(url='attachment://nexus-captcha.png')
+            await interaction.response.send_message(embed=embed, view=VerificationCaptchaView(guild.id, member.id),
+                                                    file=file, ephemeral=True)
+            print(f'[VERIFICATION] Private visual CAPTCHA issued: guild={guild.id} member={member.id} target={target}', flush=True)content='This CAPTCHA expired. Press Verify on the server panel to get a new one.', embed=None, attachments=[], view=None)
             return
-        key = (self.guild_id, self.member_id)
-        state = _verification_challenges.get(key)
-        if not state or state.get('expires_at', 0) < time.time():
-            _verification_challenges.pop(key, None)
-            await interaction.response.send_message('This CAPTCHA expired. Please contact a server moderator for a new challenge.', ephemeral=True)
-            return
-        if str(self.answer.value).strip() != str(state['answer']):
+        if self.selected != set(state.get('correct_tiles', set())):
             state['attempts'] = int(state.get('attempts', 0)) + 1
             remaining = max(0, int(state.get('max_attempts', 3)) - state['attempts'])
             if remaining <= 0:
                 _verification_challenges.pop(key, None)
-                await interaction.response.send_message('You have used all CAPTCHA attempts. Please contact a server moderator for assistance.', ephemeral=True)
-            else:
-                await interaction.response.send_message(f'That answer was not correct. You have {remaining} attempt(s) remaining.', ephemeral=True)
+                await interaction.response.edit_message(content='You have used all CAPTCHA attempts. Please contact a server moderator.', embed=None, attachments=[], view=None)
+                return
+            try:
+                target, image_bytes, correct = await _build_visual_verification_captcha()
+                state.update({'target': target, 'correct_tiles': correct})
+                self.selected.clear()
+                file = discord.File(io.BytesIO(image_bytes), filename='nexus-captcha.png')
+                embed = discord.Embed(title='Select all squares containing ' + target,
+                                      description=f'Choose every matching tile, then submit. {remaining} attempt(s) remaining.',
+                                      color=discord.Color.from_str('#376794'))
+                embed.set_image(url='attachment://nexus-captcha.png')
+                await interaction.response.edit_message(content=None, embed=embed, attachments=[file], view=self)
+            except Exception as exc:
+                print(f'[VERIFICATION] Replacement visual CAPTCHA failed: {type(exc).__name__}: {exc}', flush=True)
+                await interaction.response.edit_message(content='Could not load a new picture challenge. Press Verify on the server panel to try again.', embed=None, attachments=[], view=None)
             return
         state['passed'] = True
-        try:
-            await state['message'].edit(
-                content='**CAPTCHA passed.** Click Verify below to finish joining the server.',
-                view=VerificationPassedView(self.guild_id, self.member_id),
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-        except Exception as exc:
-            print(f'[VERIFICATION] Could not update private CAPTCHA response: {type(exc).__name__}: {exc}', flush=True)
-        await interaction.response.send_message('CAPTCHA passed. Use the Verify button above to finish.', ephemeral=True)
+        await interaction.response.edit_message(content='**CAPTCHA passed.** Click Verify below to finish joining the server.',
+                                                 embed=None, attachments=[],
+                                                 view=VerificationPassedView(self.guild_id, self.member_id),
+                                                 allowed_mentions=discord.AllowedMentions.none())
 
 
 class VerificationPanelView(discord.ui.View):

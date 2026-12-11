@@ -5066,7 +5066,7 @@ async def api_guild_config(request: web.Request):
         ],
         'community': copy.deepcopy(cfg.get('community_config', {})),
         'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')},
-        'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id')), 'ban_message': (cfg.get('core_moderation', {}) or {}).get('ban_message', 'You have been banned from {server}.\\nReason: {reason}')},
+        'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id')), 'ban_message': (cfg.get('core_moderation', {}) or {}).get('ban_message', 'You have been banned from {server}.\nReason: {reason}')},
         'verification': copy.deepcopy(cfg.get('verification', {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3})),
         'general': {'allowed_bot_roles': list(cfg.get('allowed_bot_roles', [])), 'command_locks': copy.deepcopy(cfg.get('command_locks', {})), 'channel_locks': copy.deepcopy(cfg.get('channel_locks', {}))},
         'roles_settings': {'auto_role_ids': list(cfg.get('auto_role_ids', []))},
@@ -6129,7 +6129,7 @@ async def api_update_security(request: web.Request):
         message = payload.get('ban_message')
         if not isinstance(message, str) or len(message) > 1900:
             raise web.HTTPBadRequest(text='Ban messages must be 1900 characters or fewer.')
-        cfg.setdefault('core_moderation', {})['ban_message'] = message.strip() or 'You have been banned from {server}.\\nReason: {reason}'
+        cfg.setdefault('core_moderation', {})['ban_message'] = message.strip() or 'You have been banned from {server}.\nReason: {reason}'
     await _save_dashboard_config()
     return web.json_response({'ok': True, 'security': {'alert_channel_id': cfg.get('antinuke_log_id'), 'enabled': bool(cfg.get('antinuke_log_id')), 'ban_message': cfg.get('core_moderation', {}).get('ban_message', '')}})
 

@@ -3122,7 +3122,7 @@ class VerificationPanelView(discord.ui.View):
             await interaction.response.send_message(
                 embed=discord.Embed(
                     title='Server verification question',
-                    description=str(question['prompt']).strip() + '\\n\\nType your answer using the button below. Answers are private.',
+                    description=str(question['prompt']).strip() + '\n\nType your answer using the button below. Answers are private.',
                     color=discord.Color.from_str('#376794'),
                 ),
                 view=VerificationQuestionView(guild.id, member.id), ephemeral=True,
@@ -6020,7 +6020,7 @@ async def api_update_verification(request: web.Request):
             raise web.HTTPBadRequest(text='Move both verification roles below the NEXUS bot role.')
     attempts = payload.get('max_attempts', current.get('max_attempts', 3))
     if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= 5:
-        raise web.HTTPBadRequest(text='CAPTCHA attempts must be between 1 and 5.')
+        raise web.HTTPBadRequest(text='Answer attempts must be between 1 and 5.')
     questions = payload.get('questions', current.get('questions', []))
     if not isinstance(questions, list):
         raise web.HTTPBadRequest(text='Verification questions must be a list.')

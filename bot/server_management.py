@@ -3142,7 +3142,7 @@ class NicknameAnswerModal(discord.ui.Modal):
         self.guild_id = guild_id
         self.member_id = member_id
         self.nickname = discord.ui.TextInput(
-            label='Preferred nickname',
+            label=(prompt[:45] or 'Preferred nickname'),
             placeholder='Enter the nickname you want to use',
             max_length=32,
             required=True,
@@ -3182,7 +3182,6 @@ class NicknamePromptView(discord.ui.View):
     @discord.ui.button(label='Choose nickname', style=discord.ButtonStyle.primary)
     async def choose_nickname(self, interaction: discord.Interaction, button: discord.ui.Button):
         modal = NicknameAnswerModal(self.guild_id, self.member_id, self.prompt)
-        modal.nickname.label = self.prompt[:45] or 'Preferred nickname'
         await interaction.response.send_modal(modal)
 
 

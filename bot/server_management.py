@@ -5959,10 +5959,6 @@ async def api_update_welcome(request: web.Request):
         response['warning'] = permission_sync['warning']
     elif permission_sync:
         response['permissions_updated'] = permission_sync['updated']
-    if panel_result and panel_result.get('warning'):
-        response['warning'] = (response.get('warning', '') + ' ' + panel_result['warning']).strip()
-    elif panel_result and panel_result.get('posted'):
-        response['panel_posted'] = True
     return web.json_response(response)
 
 async def api_update_logs(request: web.Request):

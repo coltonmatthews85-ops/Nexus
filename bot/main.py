@@ -371,6 +371,11 @@ def _same_origin(request: Request) -> bool:
     origin = request.headers.get("origin")
     if not origin:
         return False
+    forwarded_host = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip()
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
+    if forwarded_host and forwarded_proto in {"http", "https"}:
+        expected_origin = f"{forwarded_proto}://{forwarded_host}"
+        return origin.rstrip("/") == expected_origin.rstrip("/")
     return origin.rstrip("/") == str(request.base_url).rstrip("/")
 
 

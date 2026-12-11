@@ -143,12 +143,109 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
+# Core moderation commands are always globally available, independent of optional modules.
+def _core_mod_check():
+    async def predicate(interaction: discord.Interaction) -> bool:
+        if interaction.guild is None or not isinstance(interaction.user, discord.Member):
+            raise app_commands.CheckFailure("This command can only be used inside a server.")
+        return True
+    return app_commands.check(predicate)
+
+
+@tree.command(name="ban", description="Ban a member from this server.")
+@app_commands.describe(member="The member to ban", reason="Why this member is being banned")
+@app_commands.default_permissions(ban_members=True)
+@_core_mod_check()
+async def core_ban(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided") -> None:
+    guild = interaction.guild
+    actor = interaction.user
+    if member.id == actor.id or member.id == client.user.id:
+        await interaction.response.send_message("You cannot ban yourself or NEXUS.", ephemeral=True)
+        return
+    if member.top_role >= actor.top_role and guild.owner_id != actor.id:
+        await interaction.response.send_message("You cannot ban a member with an equal or higher role.", ephemeral=True)
+        return
+    if member.top_role >= guild.me.top_role:
+        await interaction.response.send_message("Move the NEXUS bot role above this member before banning them.", ephemeral=True)
+        return
+    cfg = management.gcfg(guild.id)
+    moderation = cfg.get("core_moderation", {}) if isinstance(cfg.get("core_moderation"), dict) else {}
+    template = str(moderation.get("ban_message") or "You have been banned from {server}.\nReason: {reason}")
+    try:
+        dm_text = template.format(server=guild.name, reason=reason, moderator=actor.display_name)
+    except (KeyError, ValueError):
+        dm_text = f"You have been banned from {guild.name}.\nReason: {reason}"
+    try:
+        await member.send(dm_text[:1900])
+    except (discord.Forbidden, discord.HTTPException):
+        pass
+    try:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await guild.ban(member, reason=f"{reason} | Moderator: {actor} ({actor.id})", delete_message_seconds=0)
+        await interaction.followup.send(f"🔨 Banned **{discord.utils.escape_markdown(member.display_name)}**.", ephemeral=True)
+    except discord.Forbidden:
+        await interaction.followup.send("I do not have permission to ban that member.", ephemeral=True)
+    except discord.HTTPException:
+        await interaction.followup.send("Discord could not complete the ban. Please try again.", ephemeral=True)
+
+
+@tree.command(name="kick", description="Kick a member from this server.")
+@app_commands.describe(member="The member to kick", reason="Why this member is being kicked")
+@app_commands.default_permissions(kick_members=True)
+@_core_mod_check()
+async def core_kick(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided") -> None:
+    guild = interaction.guild
+    actor = interaction.user
+    if member.id == actor.id or member.id == client.user.id:
+        await interaction.response.send_message("You cannot kick yourself or NEXUS.", ephemeral=True)
+        return
+    if member.top_role >= actor.top_role and guild.owner_id != actor.id:
+        await interaction.response.send_message("You cannot kick a member with an equal or higher role.", ephemeral=True)
+        return
+    if member.top_role >= guild.me.top_role:
+        await interaction.response.send_message("Move the NEXUS bot role above this member before kicking them.", ephemeral=True)
+        return
+    try:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await member.kick(reason=f"{reason} | Moderator: {actor} ({actor.id})")
+        await interaction.followup.send(f"👢 Kicked **{discord.utils.escape_markdown(member.display_name)}**.", ephemeral=True)
+    except discord.Forbidden:
+        await interaction.followup.send("I do not have permission to kick that member.", ephemeral=True)
+    except discord.HTTPException:
+        await interaction.followup.send("Discord could not complete the kick. Please try again.", ephemeral=True)
+
+
+@tree.command(name="mute", description="Temporarily timeout a member.")
+@app_commands.describe(member="The member to mute", minutes="Timeout duration in minutes (1–40320)", reason="Why this member is being muted")
+@app_commands.default_permissions(moderate_members=True)
+@_core_mod_check()
+async def core_mute(interaction: discord.Interaction, member: discord.Member, minutes: app_commands.Range[int, 1, 40320], reason: str = "No reason provided") -> None:
+    guild = interaction.guild
+    actor = interaction.user
+    if member.id == actor.id or member.id == client.user.id:
+        await interaction.response.send_message("You cannot mute yourself or NEXUS.", ephemeral=True)
+        return
+    if member.top_role >= actor.top_role and guild.owner_id != actor.id:
+        await interaction.response.send_message("You cannot mute a member with an equal or higher role.", ephemeral=True)
+        return
+    if member.top_role >= guild.me.top_role:
+        await interaction.response.send_message("Move the NEXUS bot role above this member before muting them.", ephemeral=True)
+        return
+    try:
+        await member.timeout(datetime.timedelta(minutes=int(minutes)), reason=f"{reason} | Moderator: {actor} ({actor.id})")
+        await interaction.response.send_message(f"🔇 Timed out **{discord.utils.escape_markdown(member.display_name)}** for **{minutes} minute(s)**.", ephemeral=True)
+    except discord.Forbidden:
+        await interaction.response.send_message("I need the Moderate Members permission to mute that member.", ephemeral=True)
+    except discord.HTTPException:
+        await interaction.response.send_message("Discord could not apply the timeout. Please try again.", ephemeral=True)
+
+
 # SERVER MANAGEMENT commands are registered only in guilds where the module is enabled.
 # Keep /nexus and /help as the only global commands; modules publish their own commands per guild.
 # SERVER MANAGEMENT keeps its own import-time command snapshot. Remove those
 # commands from the global tree so only NEXUS /help is globally published.
 for _command in list(tree.get_commands()):
-    if _command.name not in {"help", "nexus"}:
+    if _command.name not in {"help", "nexus", "ban", "kick", "mute"}:
         tree.remove_command(_command.name)
 
 
@@ -156,7 +253,7 @@ for _command in list(tree.get_commands()):
 async def on_ready() -> None:
     try:
         synced = await tree.sync()
-        log.info("Synced %s global command(s) (NEXUS /nexus and /help).", len(synced))
+        log.info("Synced %s global command(s) (NEXUS directory, help, and core moderation).", len(synced))
     except Exception:
         log.exception("Could not sync the global NEXUS directory and help commands.")
     try:

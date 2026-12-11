@@ -3060,7 +3060,7 @@ async def _build_visual_verification_captcha():
         pools = await asyncio.gather(*[_verification_image_candidates(session, term) for term in terms], return_exceptions=True)
         targets = pools[0] if isinstance(pools[0], list) else []
         others = [u for pool in pools[1:] if isinstance(pool, list) for u in pool]
-        if len(targets) < 3 or len(others) < 5:
+        if len(targets) < 3 or len(others) < 6:
             raise RuntimeError('Not enough public photos were found for this CAPTCHA.')
         count = random.randint(3, min(4, len(targets)))
         chosen = [(u, True) for u in random.sample(targets, count)]

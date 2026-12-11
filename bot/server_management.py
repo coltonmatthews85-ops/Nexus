@@ -3035,15 +3035,33 @@ _VERIFICATION_IMAGE_TAGS = {
 
 
 async def _verification_image_candidates(session, term: str) -> list[str]:
-    params = {'action': 'query', 'generator': 'search', 'gsrsearch': f'filetype:bitmap {term} photograph',
-              'gsrnamespace': '6', 'gsrlimit': '18', 'prop': 'imageinfo', 'iiprop': 'url',
-              'iiurlwidth': '360', 'format': 'json'}
-    async with session.get('https://commons.wikimedia.org/w/api.php', params=params) as response:
-        response.raise_for_status()
-        payload = await response.json(content_type=None)
-    pages = (payload.get('query') or {}).get('pages') or {}
-    return [u for page in pages.values() for info in (page.get('imageinfo') or [{}])[:1]
-            for u in [info.get('thumburl') or info.get('url')] if u and u.startswith('https://')]
+    """Fetch a broad set of usable photo thumbnails from Wikimedia Commons."""
+    candidates = []
+    seen = set()
+    # Avoid restrictive filetype/photograph search operators: Commons does not
+    # consistently index them, leaving valid categories with empty result pools.
+    for query in (term, f'{term} vehicle', f'{term} street'):
+        params = {
+            'action': 'query', 'generator': 'search', 'gsrsearch': query,
+            'gsrnamespace': '6', 'gsrlimit': '40', 'prop': 'imageinfo',
+            'iiprop': 'url', 'iiurlwidth': '360', 'format': 'json'
+        }
+        try:
+            async with session.get('https://commons.wikimedia.org/w/api.php', params=params) as response:
+                response.raise_for_status()
+                payload = await response.json(content_type=None)
+            pages = (payload.get('query') or {}).get('pages') or {}
+            for page in pages.values():
+                for info in (page.get('imageinfo') or [])[:1]:
+                    url = info.get('thumburl') or info.get('url')
+                    if url and url.startswith('https://') and url not in seen:
+                        seen.add(url)
+                        candidates.append(url)
+            if len(candidates) >= 12:
+                break
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+            print(f'[VERIFICATION] Commons search failed for {query!r}: {type(exc).__name__}: {exc}', flush=True)
+    return candidates
 
 
 async def _build_visual_verification_captcha():

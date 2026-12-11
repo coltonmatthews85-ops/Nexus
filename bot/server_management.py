@@ -3104,36 +3104,45 @@ class VerificationCaptchaView(discord.ui.View):
         self.selected = set()
         for number in range(1, 10):
             button = discord.ui.Button(label=str(number), style=discord.ButtonStyle.secondary,
-                                       row=0 if number <= 5 else 1, custom_id=f'nexus:verification:tile:{number}')
+                                       row=0 if number <= 5 else 1,
+                                       custom_id=f'nexus:verification:tile:{number}')
             async def toggle(interaction: discord.Interaction, tile=number):
                 if tile in self.selected:
                     self.selected.remove(tile)
                 else:
                     self.selected.add(tile)
                 for item in self.children:
-                    if isinstance(it            import io
-            target, image_bytes, correct_tiles = await _build_visual_verification_captcha()
-            key = (guild.id, member.id)
-            _verification_challenges[key] = {
-                'correct_tiles': correct_tiles, 'target': target, 'attempts': 0,
-                'max_attempts': int(settings.get('max_attempts', 3)),
-                'passed': False, 'expires_at': time.time() + 600,
-            }
-            file = discord.File(io.BytesIO(image_bytes), filename='nexus-captcha.png')
-            embed = discord.Embed(title='Select all squares containing ' + target,
-                                  description='Tap every matching numbered tile, then submit. This private challenge expires in 10 minutes.',
-                                  color=discord.Color.from_str('#376794'))
-            embed.set_image(url='attachment://nexus-captcha.png')
-            await interaction.response.send_message(embed=embed, view=VerificationCaptchaView(guild.id, member.id),
-                                                    file=file, ephemeral=True)
-            print(f'[VERIFICATION] Private visual CAPTCHA issued: guild={guild.id} member={member.id} target={target}', flush=True)content='This CAPTCHA expired. Press Verify on the server panel to get a new one.', embed=None, attachments=[], view=None)
+                    if isinstance(item, discord.ui.Button) and item.label and item.label.isdigit():
+                        item.style = discord.ButtonStyle.primary if int(item.label) in self.selected else discord.ButtonStyle.secondary
+                await interaction.response.edit_message(view=self)
+            button.callback = toggle
+            self.add_item(button)
+        submit = discord.ui.Button(label='Submit selection', style=discord.ButtonStyle.success, row=2,
+                                   custom_id='nexus:verification:submit')
+        submit.callback = self.submit
+        self.add_item(submit)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.member_id:
+            await interaction.response.send_message('This challenge belongs to another member.', ephemeral=True)
+            return False
+        return True
+
+    async def submit(self, interaction: discord.Interaction):
+        import io
+        await interaction.response.defer()
+        key = (self.guild_id, self.member_id)
+        state = _verification_challenges.get(key)
+        if not state or state.get('expires_at', 0) < time.time():
+            _verification_challenges.pop(key, None)
+            await interaction.edit_original_response(content='This CAPTCHA expired. Press Verify on the server panel to get a new one.', embed=None, attachments=[], view=None)
             return
         if self.selected != set(state.get('correct_tiles', set())):
             state['attempts'] = int(state.get('attempts', 0)) + 1
             remaining = max(0, int(state.get('max_attempts', 3)) - state['attempts'])
             if remaining <= 0:
                 _verification_challenges.pop(key, None)
-                await interaction.response.edit_message(content='You have used all CAPTCHA attempts. Please contact a server moderator.', embed=None, attachments=[], view=None)
+                await interaction.edit_original_response(content='You have used all CAPTCHA attempts. Please contact a server moderator.', embed=None, attachments=[], view=None)
                 return
             try:
                 target, image_bytes, correct = await _build_visual_verification_captcha()
@@ -3144,13 +3153,13 @@ class VerificationCaptchaView(discord.ui.View):
                                       description=f'Choose every matching tile, then submit. {remaining} attempt(s) remaining.',
                                       color=discord.Color.from_str('#376794'))
                 embed.set_image(url='attachment://nexus-captcha.png')
-                await interaction.response.edit_message(content=None, embed=embed, attachments=[file], view=self)
+                await interaction.edit_original_response(content=None, embed=embed, attachments=[file], view=self)
             except Exception as exc:
                 print(f'[VERIFICATION] Replacement visual CAPTCHA failed: {type(exc).__name__}: {exc}', flush=True)
-                await interaction.response.edit_message(content='Could not load a new picture challenge. Press Verify on the server panel to try again.', embed=None, attachments=[], view=None)
+                await interaction.edit_original_response(content='Could not load a new picture challenge. Press Verify on the server panel to try again.', embed=None, attachments=[], view=None)
             return
         state['passed'] = True
-        await interaction.response.edit_message(content='**CAPTCHA passed.** Click Verify below to finish joining the server.',
+        await interaction.edit_original_response(content='**CAPTCHA passed.** Click Verify below to finish joining the server.',
                                                  embed=None, attachments=[],
                                                  view=VerificationPassedView(self.guild_id, self.member_id),
                                                  allowed_mentions=discord.AllowedMentions.none())
@@ -3172,8 +3181,7 @@ class VerificationPanelView(discord.ui.View):
         if not isinstance(settings, dict) or not settings.get('enabled'):
             await interaction.response.send_message('Verification is not currently enabled. Please contact a server moderator.', ephemeral=True)
             return
-        verified_id = settings.get('verified_role_id')
-        unverified_id = settings.get('unverified_role_id')
+        verified_id, unverified_id = settings.get('verified_role_id'), settings.get('unverified_role_id')
         verified = guild.get_role(int(verified_id)) if str(verified_id or '').isdigit() else None
         unverified = guild.get_role(int(unverified_id)) if str(unverified_id or '').isdigit() else None
         member = interaction.user
@@ -3186,31 +3194,30 @@ class VerificationPanelView(discord.ui.View):
         try:
             if unverified not in member.roles:
                 await member.add_roles(unverified, reason='NEXUS verification started from the shared panel')
-            left = random.randint(2, 9)
-            right = random.randint(1, 9)
-            operation = random.choice(('+', '-'))
-            if operation == '-' and right > left:
-                left, right = right, left
-            answer = left + right if operation == '+' else left - right
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            import io
+            target, image_bytes, correct_tiles = await _build_visual_verification_captcha()
             key = (guild.id, member.id)
             _verification_challenges[key] = {
-                'answer': answer, 'attempts': 0,
+                'correct_tiles': correct_tiles, 'target': target, 'attempts': 0,
                 'max_attempts': int(settings.get('max_attempts', 3)),
                 'passed': False, 'expires_at': time.time() + 600,
-                'message': None,
             }
-            await interaction.response.send_message(
-                f'**NEXUS verification**\nSolve this private CAPTCHA to continue: **{left} {operation} {right}**\n'
-                'Press **Solve CAPTCHA**, enter your answer, then press **Verify**. This challenge expires in 10 minutes.',
-                view=VerificationCaptchaView(guild.id, member.id),
-                ephemeral=True,
-            )
-            _verification_challenges[key]['message'] = await interaction.original_response()
-            print(f'[VERIFICATION] Private CAPTCHA issued: guild={guild.id} member={member.id}', flush=True)
+            file = discord.File(io.BytesIO(image_bytes), filename='nexus-captcha.png')
+            embed = discord.Embed(title='Select all squares containing ' + target,
+                                  description='Tap every matching numbered tile, then submit. This private challenge expires in 10 minutes.',
+                                  color=discord.Color.from_str('#376794'))
+            embed.set_image(url='attachment://nexus-captcha.png')
+            await interaction.followup.send(embed=embed, view=VerificationCaptchaView(guild.id, member.id),
+                                            file=file, ephemeral=True)
+            print(f'[VERIFICATION] Private visual CAPTCHA issued: guild={guild.id} member={member.id} target={target}', flush=True)
         except Exception as exc:
-            print(f'[VERIFICATION] Could not start private challenge: guild={guild.id} member={member.id} error={type(exc).__name__}: {exc}', flush=True)
-            if not interaction.response.is_done():
-                await interaction.response.send_message('I could not start verification. Please contact a server moderator.', ephemeral=True)
+            print(f'[VERIFICATION] Could not start visual challenge: guild={guild.id} member={member.id} error={type(exc).__name__}: {exc}', flush=True)
+            message = 'I could not load a picture CAPTCHA right now. Please try again in a moment or contact a server moderator.'
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
 
 
 async def _ensure_verification_panel(guild: discord.Guild, settings: dict | None = None):
@@ -3224,25 +3231,22 @@ async def _ensure_verification_panel(guild: discord.Guild, settings: dict | None
         return {'posted': False, 'warning': 'Verification is enabled, but its channel could not be found.'}
     if not channel.permissions_for(guild.me).send_messages:
         return {'posted': False, 'warning': f'NEXUS cannot send messages in #{channel.name}. Give it View Channel, Send Messages, and Embed Links permissions.'}
-    panel_id = settings.get('panel_message_id')
     panel = None
+    panel_id = settings.get('panel_message_id')
     if str(panel_id or '').isdigit():
         try:
             panel = await channel.fetch_message(int(panel_id))
         except (discord.NotFound, discord.Forbidden, discord.HTTPException):
             panel = None
-    embed = discord.Embed(
-        title='Welcome! Verify to access the server',
-        description='Press the button below to complete a short private CAPTCHA. Your challenge is only visible to you.',
-        color=discord.Color.from_str('#376794'),
-    )
+    embed = discord.Embed(title='Welcome! Verify to access the server',
+                          description='Press the button below to complete a private picture CAPTCHA. Your challenge is only visible to you.',
+                          color=discord.Color.from_str('#376794'))
     embed.set_footer(text='NEXUS Server Verification')
-    view = VerificationPanelView()
     try:
         if panel is not None:
-            await panel.edit(content=None, embed=embed, view=view)
+            await panel.edit(content=None, embed=embed, view=VerificationPanelView())
         else:
-            panel = await channel.send(embed=embed, view=view)
+            panel = await channel.send(embed=embed, view=VerificationPanelView())
         settings['panel_message_id'] = panel.id
         print(f'[VERIFICATION] Shared panel ready: guild={guild.id} channel={channel.id} message={panel.id}', flush=True)
         return {'posted': True, 'warning': None}
@@ -3250,30 +3254,6 @@ async def _ensure_verification_panel(guild: discord.Guild, settings: dict | None
         detail = str(exc)[:160]
         print(f'[VERIFICATION] Shared panel post failed: guild={guild.id} channel={channel.id} error={type(exc).__name__}: {exc}', flush=True)
         return {'posted': False, 'warning': f'Settings saved, but NEXUS could not post the verification panel in #{channel.name}: {type(exc).__name__}: {detail}'}
-
-
-class VerificationCaptchaView(discord.ui.View):
-    def __init__(self, guild_id: int, member_id: int):
-        super().__init__(timeout=600)
-        self.guild_id = guild_id
-        self.member_id = member_id
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.member_id:
-            await interaction.response.send_message('This verification challenge belongs to another member.', ephemeral=True)
-            return False
-        return True
-
-    @discord.ui.button(label='Solve CAPTCHA', style=discord.ButtonStyle.primary, custom_id='nexus:verification:captcha')
-    async def solve(self, interaction: discord.Interaction, button: discord.ui.Button):
-        state = _verification_challenges.get((self.guild_id, self.member_id))
-        if not state or state.get('expires_at', 0) < time.time():
-            await interaction.response.send_message('This CAPTCHA expired. Please contact a server moderator.', ephemeral=True)
-            return
-        if state.get('passed'):
-            await interaction.response.send_message('CAPTCHA already passed. Use the Verify button.', ephemeral=True)
-            return
-        await interaction.response.send_modal(VerificationCaptchaModal(self.guild_id, self.member_id))
 
 
 class VerificationPassedView(discord.ui.View):

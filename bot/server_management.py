@@ -3047,10 +3047,9 @@ class VerificationAnswerModal(discord.ui.Modal):
                 await interaction.response.send_message('You have used all verification attempts. Please contact a server moderator.', ephemeral=True)
                 return
             await interaction.response.send_message(
-                f'❌ That answer was not accepted. {remaining} attempt(s) remaining. Try the question again.',
-                ephemeral=True,
+                f'❌ That answer was not accepted. {remaining} attempt(s) remaining. Try again below.',
+                view=VerificationQuestionView(self.guild_id, self.member_id), ephemeral=True,
             )
-            await interaction.followup.send_modal(VerificationAnswerModal(self.guild_id, self.member_id))
             return
         state['passed'] = True
         await interaction.response.send_message(

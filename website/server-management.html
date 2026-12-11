@@ -194,6 +194,10 @@
             <div id="vf-questions-editor"></div>
             <p class="hint">For each question, enter every answer that should be accepted, one per line. Answers are matched without regard to capitalization or extra spaces.</p>
           </div>
+          <div class="panel" style="margin-top:18px;padding:18px">
+            <div class="section-title"><div><h3>After verification</h3><p>Ask members for their preferred nickname after they successfully verify.</p></div><label class="switch"><input id="vf-nickname_enabled" type="checkbox"><span></span> Ask for nickname</label></div>
+            <label class="wide-field">Nickname question<input id="vf-nickname_prompt" maxlength="100" placeholder="What would you like your server nickname to be?"><span class="hint">NEXUS asks privately, then applies their answer as their server nickname. The bot needs Manage Nicknames and a higher role.</span></label>
+          </div>
           <div class="overview-note"><strong>Important role setup</strong><p>Place the NEXUS bot role above both verification roles and give it Manage Roles and Manage Channels. When Verification is enabled, NEXUS automatically limits the unverified role to the verification channel, Welcome channel, and Helpful channels listed on the welcome card. Those allowed channels are read-only until the member verifies.</p></div>
           <div class="actions"><button class="primary-button save" data-save="verification">Save verification settings</button><span class="save-status" id="verification-status"></span></div>
         </section>

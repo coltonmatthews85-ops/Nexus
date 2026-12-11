@@ -423,7 +423,7 @@ function renumberVerificationQuestions(){
 function readVerificationQuestions(){
   return [...document.querySelectorAll("#vf-questions-editor .panel")].map(card=>({
     prompt:card.querySelector("[data-vf-prompt]").value.trim(),
-    answers:card.querySelector("[data-vf-answers]").value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean)
+    answers:card.querySelector("[data-vf-answers]").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   })).filter(item=>item.prompt||item.answers.length);
 }
 async function save(section){

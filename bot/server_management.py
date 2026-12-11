@@ -978,20 +978,28 @@ class TicketControlView(discord.ui.View):
                     ephemeral=True
                 )
         if transcript_logged:
+            # Send the private confirmation before deleting the channel that owns
+            # this interaction; followups sent after deletion fail with Unknown Channel.
+            await send_module_interaction(
+                interaction, followup=True,
+                content='🔒 Transcript logged successfully. This ticket is now closing.',
+                ephemeral=True,
+            )
             try:
                 await channel.delete(reason='Ticket transcript successfully logged; auto-delete closed ticket')
             except (discord.Forbidden, discord.HTTPException) as exc:
                 # Keep the closed-ticket record if deletion fails so staff can still
                 # find and manage the channel instead of leaving an orphan behind.
                 save_config(config)
-                await send_module_interaction(interaction, followup=True, 
-                    content=f'Transcript logged successfully, but I could not delete the ticket channel ({type(exc).__name__}). The closed ticket remains tracked.',
-                    ephemeral=True
-                )
+                if not interaction.is_expired():
+                    await send_module_interaction(
+                        interaction, followup=True,
+                        content=f'I could not delete the ticket channel ({type(exc).__name__}). The closed ticket remains tracked.',
+                        ephemeral=True,
+                    )
             else:
                 cfg.get('active_tickets', {}).pop(str(channel.id), None)
                 save_config(config)
-                await send_module_interaction(interaction, followup=True, content='🔒 Transcript logged successfully. The closed ticket channel has been deleted.', ephemeral=True)
         else:
             await send_module_interaction(interaction, followup=True, 
                 content='Ticket closed, but no transcript channel is configured or available. The channel was kept so the conversation is not lost. Set a transcript/log channel to enable automatic deletion.',

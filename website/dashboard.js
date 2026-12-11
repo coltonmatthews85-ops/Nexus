@@ -282,6 +282,8 @@ function populate(data){
   $("vf-verified_role_id").value=vf.verified_role_id||"";
   $("vf-unverified_role_id").value=vf.unverified_role_id||"";
   $("vf-max_attempts").value=String(vf.max_attempts||3);
+  renderVerificationQuestions(vf.questions||[]);
+
   setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);
   registerResourceDropdown("rl-auto_role_ids","role");
   setMultiOptions("gn-allowed_bot_roles",roles,data.general?.allowed_bot_roles||[]);
@@ -375,6 +377,11 @@ function validateSection(section, values){
     if(values.topics.some(topic=>topic.length>80))fail("tk-topics","Each ticket topic must be 80 characters or fewer.");
     if(new Set(values.topics.map(topic=>topic.toLocaleLowerCase())).size!==values.topics.length)fail("tk-topics","Remove duplicate ticket topics.");
   }
+  if(section==="verification"){
+    if(values.enabled&&!values.questions.length)fail("vf-questions-editor","Add at least one verification question.");
+    if(values.questions.some(q=>!q.prompt||!q.answers.length))fail("vf-questions-editor","Every question needs a prompt and at least one accepted answer.");
+    if(values.questions.some(q=>q.prompt.length>500||q.answers.some(a=>a.length>500)))fail("vf-questions-editor","Questions and answers must be 500 characters or fewer.");
+  }
   if(section==="welcome"){
     if(!values.message.trim())fail("wl-message","Add a welcome message, or enter a short greeting.");
     if(values.banner_url){
@@ -383,6 +390,41 @@ function validateSection(section, values){
     }
   }
   return values;
+}
+
+function renderVerificationQuestions(questions){
+  const host=$("vf-questions-editor");if(!host)return;
+  host.innerHTML="";
+  const items=Array.isArray(questions)&&questions.length?questions:[{prompt:"",answers:[]}];
+  items.forEach((item,index)=>{
+    const card=document.createElement("div");
+    card.className="panel";
+    card.style.cssText="padding:16px;margin:12px 0;border:1px solid var(--line);";
+    const heading=document.createElement("div");
+    heading.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px";
+    const title=document.createElement("strong");title.textContent="Question "+(index+1);
+    const remove=document.createElement("button");remove.type="button";remove.className="quiet";remove.textContent="Remove";
+    remove.addEventListener("click",()=>{card.remove();renumberVerificationQuestions();});
+    heading.append(title,remove);
+    const promptLabel=document.createElement("label");promptLabel.textContent="Question shown to members";
+    const prompt=document.createElement("textarea");prompt.dataset.vfPrompt="1";prompt.rows=2;prompt.maxLength=500;prompt.placeholder="Example: What is the name of this server?";prompt.value=item.prompt||"";
+    promptLabel.append(prompt);
+    const answersLabel=document.createElement("label");answersLabel.textContent="Accepted answers (one per line)";
+    const answers=document.createElement("textarea");answers.dataset.vfAnswers="1";answers.rows=4;answers.placeholder="NEXUS\nNexus Community";answers.value=(item.answers||[]).join("\n");
+    answersLabel.append(answers);
+    card.append(heading,promptLabel,answersLabel);host.append(card);
+  });
+}
+function renumberVerificationQuestions(){
+  document.querySelectorAll("#vf-questions-editor .panel").forEach((card,index)=>{
+    const title=card.querySelector("strong");if(title)title.textContent="Question "+(index+1);
+  });
+}
+function readVerificationQuestions(){
+  return [...document.querySelectorAll("#vf-questions-editor .panel")].map(card=>({
+    prompt:card.querySelector("[data-vf-prompt]").value.trim(),
+    answers:card.querySelector("[data-vf-answers]").value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean)
+  })).filter(item=>item.prompt||item.answers.length);
 }
 async function save(section){
   if(!selectedGuild){toast("Choose a server before saving.");return;}
@@ -421,7 +463,7 @@ async function save(section){
   }else if(section==="security"){
     values={alert_channel_id:value("sc-alert_channel_id")||null};
   }else if(section==="verification"){
-    values={enabled:checked("vf-enabled"),channel_id:value("vf-channel_id")||null,verified_role_id:value("vf-verified_role_id")||null,unverified_role_id:value("vf-unverified_role_id")||null,max_attempts:Number(value("vf-max_attempts")||3)};
+    values={enabled:checked("vf-enabled"),channel_id:value("vf-channel_id")||null,verified_role_id:value("vf-verified_role_id")||null,unverified_role_id:value("vf-unverified_role_id")||null,max_attempts:Number(value("vf-max_attempts")||3),questions:readVerificationQuestions()};
   }else if(section==="general"){
     values={allowed_bot_roles:[...$("gn-allowed_bot_roles").selectedOptions].map(option=>option.value)};
   }
@@ -627,4 +669,5 @@ $("module-server_management").addEventListener("change",async()=>{
   }
 });
 $("logout").addEventListener("click",async()=>{await fetch("/auth/discord/logout",{method:"POST",credentials:"same-origin"});location.reload();});
+$("vf-add-question")?.addEventListener("click",()=>{const questions=readVerificationQuestions();questions.push({prompt:"",answers:[]});renderVerificationQuestions(questions);});
 init();

@@ -3148,6 +3148,9 @@ class VerificationCaptchaView(discord.ui.View):
                 target, image_bytes, correct = await _build_visual_verification_captcha()
                 state.update({'target': target, 'correct_tiles': correct})
                 self.selected.clear()
+                for item in self.children:
+                    if isinstance(item, discord.ui.Button) and item.label and item.label.isdigit():
+                        item.style = discord.ButtonStyle.secondary
                 file = discord.File(io.BytesIO(image_bytes), filename='nexus-captcha.png')
                 embed = discord.Embed(title='Select all squares containing ' + target,
                                       description=f'Choose every matching tile, then submit. {remaining} attempt(s) remaining.',

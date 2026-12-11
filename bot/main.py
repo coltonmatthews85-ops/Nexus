@@ -17,9 +17,11 @@ from discord import app_commands
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 import uvicorn
+from dotenv import load_dotenv
 from cryptography.fernet import Fernet, InvalidToken
 
 ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
 WEBSITE = ROOT / "website"
 TOKEN = os.getenv("NEXUS_TOKEN")
 PORT = int(os.getenv("PORT", "10000"))

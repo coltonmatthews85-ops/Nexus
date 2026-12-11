@@ -3256,7 +3256,7 @@ class VerificationPassedView(discord.ui.View):
                 await asyncio.wrap_future(cloud_save)
             _verification_challenges.pop(key, None)
             await interaction.response.edit_message(
-                content=(f'**Verification complete.** Welcome to {guild.name}!\\n\\n{settings.get("nickname_prompt", "What would you like your server nickname to be?")}' if settings.get('nickname_enabled') else f'**Verification complete.** Welcome to {guild.name}!'),
+                content=(f'**Verification complete.** Welcome to {guild.name}!\n\n{settings.get("nickname_prompt", "What would you like your server nickname to be?")}' if settings.get('nickname_enabled') else f'**Verification complete.** Welcome to {guild.name}!'),
                 view=(NicknamePromptView(guild.id, member.id, str(settings.get('nickname_prompt') or 'What would you like your server nickname to be?')) if settings.get('nickname_enabled') else None),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
@@ -6088,7 +6088,11 @@ async def api_update_verification(request: web.Request):
         normalized_questions.append({'prompt': prompt.strip(), 'answers': cleaned})
     if enabled and not normalized_questions:
         raise web.HTTPBadRequest(text='Add at least one question and accepted answer before enabling verification.')
-    current.update({'enabled': enabled, 'channel_id': channel.id if channel else None, 'verified_role_id': verified.id if verified else None, 'unverified_role_id': unverified.id if unverified else None, 'max_attempts': attempts, 'questions': normalized_questions})
+    nickname_enabled = payload.get('nickname_enabled', current.get('nickname_enabled', False))
+    nickname_prompt = payload.get('nickname_prompt', current.get('nickname_prompt', 'What would you like your server nickname to be?'))
+    if not isinstance(nickname_enabled, bool) or not isinstance(nickname_prompt, str) or len(nickname_prompt.strip()) > 100:
+        raise web.HTTPBadRequest(text='Choose a valid nickname onboarding prompt.')
+    current.update({'enabled': enabled, 'channel_id': channel.id if channel else None, 'verified_role_id': verified.id if verified else None, 'unverified_role_id': unverified.id if unverified else None, 'max_attempts': attempts, 'questions': normalized_questions, 'nickname_enabled': nickname_enabled, 'nickname_prompt': nickname_prompt.strip() or 'What would you like your server nickname to be?'})
     cfg['verification'] = current
     permission_sync = None
     if enabled and not bot_member.guild_permissions.manage_channels:

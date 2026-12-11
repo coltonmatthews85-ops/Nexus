@@ -276,6 +276,7 @@ function populate(data){
   $("lg-channel_id").value=data.logs?.channel_id||"";
   $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";
   $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";
+  $("sc-ban_message").value=data.security?.ban_message||"You have been banned from {server}.\\nReason: {reason}";
   const vf=data.verification||{};
   $("vf-enabled").checked=!!vf.enabled;
   $("vf-channel_id").value=vf.channel_id||"";
@@ -461,7 +462,7 @@ async function save(section){
   }else if(section==="voice"){
     values={hub_channel_id:value("vc-hub_channel_id")||null};
   }else if(section==="security"){
-    values={alert_channel_id:value("sc-alert_channel_id")||null};
+    values={alert_channel_id:value("sc-alert_channel_id")||null,ban_message:value("sc-ban_message")};
   }else if(section==="verification"){
     values={enabled:checked("vf-enabled"),channel_id:value("vf-channel_id")||null,verified_role_id:value("vf-verified_role_id")||null,unverified_role_id:value("vf-unverified_role_id")||null,max_attempts:Number(value("vf-max_attempts")||3),questions:readVerificationQuestions()};
   }else if(section==="general"){

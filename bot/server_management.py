@@ -6024,6 +6024,58 @@ async def api_update_voice(request: web.Request):
     await _save_dashboard_config()
     return web.json_response({'ok': True, 'voice': {'hub_channel_id': cfg.get('tempvoice_hub_id')}})
 
+async def _ensure_verification_panel(guild: discord.Guild, settings: dict):
+    """Create or refresh the public verification panel in its configured channel."""
+    raw_channel_id = settings.get('channel_id')
+    channel = guild.get_channel(int(raw_channel_id)) if str(raw_channel_id or '').isdigit() else None
+    if not isinstance(channel, discord.TextChannel):
+        return {'posted': False, 'warning': 'Choose an available text channel for the verification panel.'}
+
+    embed = discord.Embed(
+        title='Verify to access the server',
+        description='Welcome! Press the **Verify** button below and answer the private verification question to unlock the server.',
+        color=discord.Color.from_str('#376794'),
+    )
+    embed.set_footer(text='NEXUS Server Verification')
+    message = None
+    raw_message_id = settings.get('panel_message_id')
+    if str(raw_message_id or '').isdigit():
+        try:
+            message = await channel.fetch_message(int(raw_message_id))
+        except discord.NotFound:
+            message = None
+        except (discord.Forbidden, discord.HTTPException) as exc:
+            print(
+                f'[VERIFICATION PANEL] Existing panel lookup failed guild={guild.id} '
+                f'channel={channel.id}: {type(exc).__name__}: {exc}',
+                flush=True,
+            )
+            return {'posted': False, 'warning': 'NEXUS could not access the existing verification panel. Check its channel permissions.'}
+
+    try:
+        if message is not None:
+            await message.edit(content=None, embed=embed, view=VerificationPanelView())
+            panel_message = message
+            action = 'refreshed'
+        else:
+            panel_message = await send_module_message(channel, embed=embed, view=VerificationPanelView())
+            action = 'posted'
+        settings['panel_message_id'] = panel_message.id
+        print(
+            f'[VERIFICATION PANEL] {action.capitalize()} guild={guild.id} '
+            f'channel={channel.id} message={panel_message.id}',
+            flush=True,
+        )
+        return {'posted': True, 'warning': None, 'message_id': panel_message.id}
+    except (discord.Forbidden, discord.HTTPException) as exc:
+        print(
+            f'[VERIFICATION PANEL] Could not publish guild={guild.id} '
+            f'channel={channel.id}: {type(exc).__name__}: {exc}',
+            flush=True,
+        )
+        return {'posted': False, 'warning': 'Verification settings were saved, but NEXUS could not post the panel. Check Send Messages and Embed Links permissions.'}
+
+
 async def api_update_verification(request: web.Request):
     guild, cfg = await _api_guild(request)
     try:
@@ -6108,6 +6160,9 @@ async def api_update_verification(request: web.Request):
         response['warning'] = permission_sync['warning']
     elif permission_sync:
         response['permissions_updated'] = permission_sync['updated']
+    if panel_result.get('warning'):
+        response['panel_warning'] = panel_result['warning']
+    response['panel_posted'] = bool(panel_result.get('posted'))
     return web.json_response(response)
 
 

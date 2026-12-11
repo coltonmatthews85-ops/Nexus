@@ -105,7 +105,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
     guides = {
         "server management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server utilities. Configure it on the NEXUS website; use its published slash commands for everyday actions."),
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
-            "archives": ("Archives", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
+        "archives": ("Archives", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
         "music": ("Music", "Music playback, queues, playlists, and voice-channel controls. This module is planned; playback infrastructure is being prepared for NEXUS hosting."),
         "memes, stickers & emojis": ("Memes, Stickers & Emojis", "Meme tools, sticker collections, custom emoji management, and server media utilities."),
         "levels & social": ("Levels & Social", "Member XP, rank cards, leaderboards, profiles, badges, achievements, and social features."),

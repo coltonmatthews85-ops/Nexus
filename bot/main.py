@@ -145,6 +145,12 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
 
 
 # Core moderation commands are always globally available, independent of optional modules.
+# server_management registers legacy moderation commands during import; remove those
+# root commands first so the always-available NEXUS versions below can replace them.
+for _core_name in ("ban", "kick", "mute"):
+    if tree.get_command(_core_name) is not None:
+        tree.remove_command(_core_name)
+
 def _core_mod_check():
     async def predicate(interaction: discord.Interaction) -> bool:
         if interaction.guild is None or not isinstance(interaction.user, discord.Member):

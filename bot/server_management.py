@@ -1438,7 +1438,7 @@ async def setup_hook():
         for topic in g_data.get('ticket_config', {}).get('topics', []):
             if topic not in all_topics:
                 all_topics.append(topic)
-    for view_factory in (TempVoiceControlView, TicketControlView):
+    for view_factory in (TempVoiceControlView, TicketControlView, VerificationPanelView):
         try:
             bot.add_view(view_factory())
             print(f'Persistent view registered: {view_factory.__name__}', flush=True)
@@ -3059,13 +3059,109 @@ class VerificationCaptchaModal(discord.ui.Modal):
         state['passed'] = True
         try:
             await state['message'].edit(
-                content=f"<@{self.member_id}> **CAPTCHA passed.** Click Verify below to finish joining the server.",
+                content='**CAPTCHA passed.** Click Verify below to finish joining the server.',
                 view=VerificationPassedView(self.guild_id, self.member_id),
-                allowed_mentions=discord.AllowedMentions(users=True),
+                allowed_mentions=discord.AllowedMentions.none(),
             )
-        except Exception:
-            pass
-        await interaction.response.send_message('CAPTCHA passed. Use the Verify button on the verification message to receive your member role.', ephemeral=True)
+        except Exception as exc:
+            print(f'[VERIFICATION] Could not update private CAPTCHA response: {type(exc).__name__}: {exc}', flush=True)
+        await interaction.response.send_message('CAPTCHA passed. Use the Verify button above to finish.', ephemeral=True)
+
+
+class VerificationPanelView(discord.ui.View):
+    """Persistent public entry point; each member's challenge stays ephemeral."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label='Verify', style=discord.ButtonStyle.success, custom_id='nexus:verification:panel')
+    async def begin(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not interaction.guild or not isinstance(interaction.user, discord.Member):
+            await interaction.response.send_message('Open this panel inside the server you are joining.', ephemeral=True)
+            return
+        guild = interaction.guild
+        cfg = gcfg(guild.id)
+        settings = cfg.get('verification', {})
+        if not isinstance(settings, dict) or not settings.get('enabled'):
+            await interaction.response.send_message('Verification is not currently enabled. Please contact a server moderator.', ephemeral=True)
+            return
+        verified_id = settings.get('verified_role_id')
+        unverified_id = settings.get('unverified_role_id')
+        verified = guild.get_role(int(verified_id)) if str(verified_id or '').isdigit() else None
+        unverified = guild.get_role(int(unverified_id)) if str(unverified_id or '').isdigit() else None
+        member = interaction.user
+        if verified and verified in member.roles:
+            await interaction.response.send_message('You are already verified. You are all set!', ephemeral=True)
+            return
+        if not verified or not unverified or not unverified.is_assignable():
+            await interaction.response.send_message('Verification is not configured correctly. Please contact a server moderator.', ephemeral=True)
+            return
+        try:
+            if unverified not in member.roles:
+                await member.add_roles(unverified, reason='NEXUS verification started from the shared panel')
+            left = random.randint(2, 9)
+            right = random.randint(1, 9)
+            operation = random.choice(('+', '-'))
+            if operation == '-' and right > left:
+                left, right = right, left
+            answer = left + right if operation == '+' else left - right
+            key = (guild.id, member.id)
+            _verification_challenges[key] = {
+                'answer': answer, 'attempts': 0,
+                'max_attempts': int(settings.get('max_attempts', 3)),
+                'passed': False, 'expires_at': time.time() + 600,
+                'message': None,
+            }
+            await interaction.response.send_message(
+                f'**NEXUS verification**\nSolve this private CAPTCHA to continue: **{left} {operation} {right}**\n'
+                'Press **Solve CAPTCHA**, enter your answer, then press **Verify**. This challenge expires in 10 minutes.',
+                view=VerificationCaptchaView(guild.id, member.id),
+                ephemeral=True,
+            )
+            _verification_challenges[key]['message'] = await interaction.original_response()
+            print(f'[VERIFICATION] Private CAPTCHA issued: guild={guild.id} member={member.id}', flush=True)
+        except Exception as exc:
+            print(f'[VERIFICATION] Could not start private challenge: guild={guild.id} member={member.id} error={type(exc).__name__}: {exc}', flush=True)
+            if not interaction.response.is_done():
+                await interaction.response.send_message('I could not start verification. Please contact a server moderator.', ephemeral=True)
+
+
+async def _ensure_verification_panel(guild: discord.Guild, settings: dict | None = None):
+    cfg = gcfg(guild.id)
+    settings = settings if isinstance(settings, dict) else cfg.get('verification', {})
+    if not settings.get('enabled'):
+        return {'posted': False, 'warning': None}
+    channel_id = settings.get('channel_id')
+    channel = guild.get_channel(int(channel_id)) if str(channel_id or '').isdigit() else None
+    if not isinstance(channel, discord.TextChannel):
+        return {'posted': False, 'warning': 'Verification is enabled, but its channel could not be found.'}
+    if not channel.permissions_for(guild.me).send_messages:
+        return {'posted': False, 'warning': f'NEXUS cannot send messages in #{channel.name}. Give it View Channel, Send Messages, and Embed Links permissions.'}
+    panel_id = settings.get('panel_message_id')
+    panel = None
+    if str(panel_id or '').isdigit():
+        try:
+            panel = await channel.fetch_message(int(panel_id))
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            panel = None
+    embed = discord.Embed(
+        title='Welcome! Verify to access the server',
+        description='Press the button below to complete a short private CAPTCHA. Your challenge is only visible to you.',
+        color=discord.Color.from_str('#376794'),
+    )
+    embed.set_footer(text='NEXUS Server Verification')
+    view = VerificationPanelView()
+    try:
+        if panel is not None:
+            await panel.edit(content=None, embed=embed, view=view)
+        else:
+            panel = await channel.send(embed=embed, view=view)
+        settings['panel_message_id'] = panel.id
+        print(f'[VERIFICATION] Shared panel ready: guild={guild.id} channel={channel.id} message={panel.id}', flush=True)
+        return {'posted': True, 'warning': None}
+    except (discord.Forbidden, discord.HTTPException) as exc:
+        detail = str(exc)[:160]
+        print(f'[VERIFICATION] Shared panel post failed: guild={guild.id} channel={channel.id} error={type(exc).__name__}: {exc}', flush=True)
+        return {'posted': False, 'warning': f'Settings saved, but NEXUS could not post the verification panel in #{channel.name}: {type(exc).__name__}: {detail}'}
 
 
 class VerificationCaptchaView(discord.ui.View):
@@ -3293,38 +3389,7 @@ async def _start_member_verification(member: discord.Member):
             return
         if unverified not in member.roles:
             await member.add_roles(unverified, reason='NEXUS: awaiting CAPTCHA verification')
-        left = random.randint(2, 9)
-        right = random.randint(1, 9)
-        operation = random.choice(('+', '-'))
-        if operation == '-' and right > left:
-            left, right = right, left
-        answer = left + right if operation == '+' else left - right
-        key = (guild.id, member.id)
-        _verification_challenges[key] = {
-            'answer': answer, 'attempts': 0, 'max_attempts': int(settings.get('max_attempts', 3)),
-            'passed': False, 'expires_at': time.time() + 600, 'message': None,
-        }
-        view = VerificationCaptchaView(guild.id, member.id)
-        challenge_text = (
-            f'{member.mention} Welcome! Complete this CAPTCHA to unlock the **Verify** button.\n'
-            f'**Challenge:** What is **{left} {operation} {right}**?\n'
-            'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.'
-        )
-        try:
-            message = await channel.send(
-                content=challenge_text,
-                view=view,
-                allowed_mentions=discord.AllowedMentions(users=True),
-            )
-        except discord.Forbidden:
-            message = await member.send(
-                content=f'Complete this CAPTCHA to verify in **{guild.name}**.\n'
-                        f'**Challenge:** What is **{left} {operation} {right}**?\n'
-                        'Press **Solve CAPTCHA** and enter your answer. This challenge expires in 10 minutes.',
-                view=view,
-            )
-        _verification_challenges[key]['message'] = message
-        print(f'[VERIFICATION] CAPTCHA issued: guild={guild.id} member={member.id} channel={channel.id}', flush=True)
+        print(f'[VERIFICATION] Member joined and is awaiting the shared panel: guild={guild.id} member={member.id} channel={channel.id}', flush=True)
     except discord.Forbidden:
         print(f'[VERIFICATION] Missing permissions while starting verification: guild={guild.id} member={member.id}', flush=True)
     except Exception as exc:
@@ -5884,6 +5949,10 @@ async def api_update_welcome(request: web.Request):
         response['warning'] = permission_sync['warning']
     elif permission_sync:
         response['permissions_updated'] = permission_sync['updated']
+    if panel_result and panel_result.get('warning'):
+        response['warning'] = (response.get('warning', '') + ' ' + panel_result['warning']).strip()
+    elif panel_result and panel_result.get('posted'):
+        response['panel_posted'] = True
     return web.json_response(response)
 
 async def api_update_logs(request: web.Request):
@@ -6011,6 +6080,7 @@ async def api_update_verification(request: web.Request):
         raise web.HTTPForbidden(text='NEXUS also needs Manage Channels permission to restrict unverified channel access.')
     if enabled or cfg.get('verification_channel_overwrites'):
         permission_sync = await _sync_unverified_channel_access(guild, current)
+    panel_result = await _ensure_verification_panel(guild, current) if enabled else {'posted': False, 'warning': None}
     cloud_save = save_config(config)
     if cloud_save is not None:
         try: await asyncio.wrap_future(cloud_save)

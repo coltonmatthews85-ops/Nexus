@@ -1,4 +1,4 @@
-const BACKEND_ORIGIN = "http://78.154.103.10:17560";
+const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
 
 export default {
   async fetch(request, env) {

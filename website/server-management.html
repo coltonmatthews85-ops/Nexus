@@ -225,6 +225,7 @@
         <section class="tab-panel hidden" id="tab-security">
           <div class="section-title"><div><div class="eyebrow">SERVER PROTECTION</div><h2>Security alerts</h2><p>Choose where NEXUS sends anti-nuke alerts. Clearing this channel disables the current alert-based anti-nuke trigger.</p></div></div>
           <div class="settings-grid controls"><label>Security alert channel<select id="sc-alert_channel_id"></select></label></div>
+          <div class="panel" style="margin-top:18px;padding:18px"><h3>Core moderation</h3><p class="hint">This ban message is sent privately to the member before NEXUS bans them. Core /ban, /kick, and /mute commands remain available even when modules are disabled.</p><label class="wide-field">Custom ban message<textarea id="sc-ban_message" rows="4" maxlength="1900" placeholder="You have been banned from {server}.\nReason: {reason}"></textarea><span class="hint">Placeholders: {server}, {reason}, {moderator}. You can make this message as serious or funny as you like.</span></label></div>
           <div class="actions"><button class="primary-button save" data-save="security">Save Security settings</button><span class="save-status" id="security-status"></span></div>
         </section>
         <section class="tab-panel hidden" id="tab-general">

@@ -3136,6 +3136,56 @@ class VerificationPanelView(discord.ui.View):
             else:
                 await interaction.response.send_message(message, ephemeral=True)
 
+class NicknameAnswerModal(discord.ui.Modal):
+    def __init__(self, guild_id: int, member_id: int, prompt: str):
+        super().__init__(title='Choose your server nickname', timeout=300)
+        self.guild_id = guild_id
+        self.member_id = member_id
+        self.nickname = discord.ui.TextInput(
+            label='Preferred nickname',
+            placeholder='Enter the nickname you want to use',
+            max_length=32,
+            required=True,
+        )
+        self.add_item(self.nickname)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not interaction.guild or interaction.guild.id != self.guild_id or interaction.user.id != self.member_id:
+            await interaction.response.send_message('This nickname form is not for your account.', ephemeral=True)
+            return
+        nickname = str(self.nickname.value).strip()
+        if not nickname:
+            await interaction.response.send_message('Please enter a nickname.', ephemeral=True)
+            return
+        try:
+            await interaction.user.edit(nick=nickname, reason='Member selected preferred nickname during NEXUS onboarding')
+            await interaction.response.send_message(f'Your server nickname is now **{discord.utils.escape_markdown(nickname)}**.', ephemeral=True)
+        except discord.Forbidden:
+            await interaction.response.send_message('Your account was verified, but NEXUS cannot change your nickname. A moderator may need to move the bot role higher.', ephemeral=True)
+        except discord.HTTPException:
+            await interaction.response.send_message('Your nickname could not be updated. Please try again or ask a moderator.', ephemeral=True)
+
+
+class NicknamePromptView(discord.ui.View):
+    def __init__(self, guild_id: int, member_id: int, prompt: str):
+        super().__init__(timeout=600)
+        self.guild_id = guild_id
+        self.member_id = member_id
+        self.prompt = prompt
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.member_id:
+            await interaction.response.send_message('This onboarding prompt belongs to another member.', ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label='Choose nickname', style=discord.ButtonStyle.primary)
+    async def choose_nickname(self, interaction: discord.Interaction, button: discord.ui.Button):
+        modal = NicknameAnswerModal(self.guild_id, self.member_id, self.prompt)
+        modal.nickname.label = self.prompt[:45] or 'Preferred nickname'
+        await interaction.response.send_modal(modal)
+
+
 class VerificationPassedView(discord.ui.View):
     def __init__(self, guild_id: int, member_id: int):
         super().__init__(timeout=600)
@@ -3206,8 +3256,8 @@ class VerificationPassedView(discord.ui.View):
                 await asyncio.wrap_future(cloud_save)
             _verification_challenges.pop(key, None)
             await interaction.response.edit_message(
-                content=f'**Verification complete.** Welcome to {guild.name}!',
-                view=None,
+                content=(f'**Verification complete.** Welcome to {guild.name}!\\n\\n{settings.get("nickname_prompt", "What would you like your server nickname to be?")}' if settings.get('nickname_enabled') else f'**Verification complete.** Welcome to {guild.name}!'),
+                view=(NicknamePromptView(guild.id, member.id, str(settings.get('nickname_prompt') or 'What would you like your server nickname to be?')) if settings.get('nickname_enabled') else None),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
             print(f'[VERIFICATION] Member verified: guild={guild.id} member={member.id}', flush=True)
@@ -5981,7 +6031,7 @@ async def api_update_verification(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    allowed = {'enabled', 'channel_id', 'verified_role_id', 'unverified_role_id', 'max_attempts', 'questions'}
+    allowed = {'enabled', 'channel_id', 'verified_role_id', 'unverified_role_id', 'max_attempts', 'questions', 'nickname_enabled', 'nickname_prompt'}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Choose valid verification settings.')
     current = cfg.setdefault('verification', {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3})

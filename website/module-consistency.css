@@ -88,3 +88,35 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:#879
  .profile{align-self:flex-start!important}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+
+/* Overview summaries are plain content, never boxed tiles. */
+.overview-cards,
+.echo-overview-cards,
+.games-grid{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:0!important;
+  margin:14px 0!important;
+}
+.overview-cards > .overview-card,
+.echo-overview-cards > .echo-overview-card,
+.games-grid > .games-card{
+  display:block!important;
+  min-width:0!important;
+  padding:10px 0!important;
+  margin:0!important;
+  border:0!important;
+  border-bottom:1px solid var(--nx-border-soft)!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.overview-cards > :last-child,
+.echo-overview-cards > :last-child,
+.games-grid > :last-child{
+  border-bottom:0!important;
+}
+.overview-card .overview-icon{
+  display:none!important;
+}

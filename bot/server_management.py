@@ -552,7 +552,7 @@ async def _download_webhook_avatar(url: str | None, *, png_only: bool = False) -
     raise RuntimeError('NEXUS could not follow the image link.');
 
 async def send_module_message(channel: discord.abc.Messageable, *, persona: str = 'server_management', **kwargs):
-    """Send using the selected module's per-server webhook identity, or the normal bot identity."""
+    """Send with a per-server module identity; fall back to the real bot account if webhooks fail."""
     persona_key = str(persona or 'server_management').strip().casefold()
     persona_settings = {
         'server_management': ('server_management_identity', 'Server Management'),
@@ -570,19 +570,23 @@ async def send_module_message(channel: discord.abc.Messageable, *, persona: str 
     target = channel.parent if thread else channel
     if guild is None or not isinstance(target, discord.TextChannel):
         raise RuntimeError('Branded module messages require a server text channel or thread.')
+
+    allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
+    delete_after = kwargs.pop('delete_after', None)
+
+    async def fallback_send():
+        sent_message = await channel.send(**kwargs, allowed_mentions=allowed_mentions)
+        if delete_after:
+            asyncio.create_task(sent_message.delete(delay=float(delete_after)))
+        return sent_message
+
     guild_config = gcfg(guild.id)
-    module_config = guild_config.get(config_key, {}) if persona_key == 'server_management' else guild_config.get(config_key, {})
+    module_config = guild_config.get(config_key, {})
     identity = module_config if persona_key == 'server_management' else module_config.get('identity', {})
     configured_name = str(identity.get('display_name') or '').strip()[:80]
     avatar_url = identity.get('avatar_url') or None
-    # Blank/default identity fields deliberately use NEXUS's real account, not a webhook.
     if (not configured_name and not avatar_url) or (configured_name == default_name and not avatar_url):
-        allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
-        delete_after = kwargs.pop('delete_after', None)
-        sent = await channel.send(**kwargs, allowed_mentions=allowed_mentions)
-        if delete_after:
-            asyncio.create_task(sent.delete(delay=float(delete_after)))
-        return sent
+        return await fallback_send()
 
     username = configured_name or (bot.user.name if bot.user else 'NEXUS')
     webhook_name = f'NEXUS {default_name}'
@@ -595,15 +599,13 @@ async def send_module_message(channel: discord.abc.Messageable, *, persona: str 
             if webhook is None:
                 webhook = await target.create_webhook(name=webhook_name, reason=f'NEXUS {default_name} custom identity')
             _module_webhook_cache[key] = webhook
-        except discord.Forbidden:
-            # Custom identities are optional; never let missing Manage Webhooks
-            # permission block the underlying module action.
-            allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
-            delete_after = kwargs.pop('delete_after', None)
-            sent = await channel.send(**kwargs, allowed_mentions=allowed_mentions)
-            if delete_after:
-                asyncio.create_task(sent.delete(delay=float(delete_after)))
-            return sent
+        except discord.HTTPException as exc:
+            print(
+                f'{default_name} webhook unavailable; using NEXUS identity: guild={guild.id} '
+                f'channel={target.id} error={type(exc).__name__}: {exc}',
+                flush=True,
+            )
+            return await fallback_send()
 
     identity_key = (username, avatar_url)
     if _module_webhook_identity_cache.get(key) != identity_key:
@@ -618,33 +620,46 @@ async def send_module_message(channel: discord.abc.Messageable, *, persona: str 
                 avatar_bytes = None
         except (RuntimeError, ValueError, discord.HTTPException) as exc:
             print(
-                f'{default_name} webhook avatar could not be updated: guild={guild.id} '
+                f'{default_name} webhook avatar could not be imported: guild={guild.id} '
                 f'channel={target.id} error={type(exc).__name__}: {exc}',
                 flush=True,
             )
             _module_webhook_identity_cache[key] = identity_key
         else:
-            webhook = await webhook.edit(
-                name=webhook_name, avatar=avatar_bytes,
-                reason=f'Update NEXUS {default_name} webhook identity',
-            )
-            _module_webhook_cache[key] = webhook
-            _module_webhook_identity_cache[key] = identity_key
+            try:
+                webhook = await webhook.edit(
+                    name=webhook_name, avatar=avatar_bytes,
+                    reason=f'Update NEXUS {default_name} webhook identity',
+                )
+                _module_webhook_cache[key] = webhook
+                _module_webhook_identity_cache[key] = identity_key
+            except discord.HTTPException as exc:
+                print(
+                    f'{default_name} webhook identity update failed; using NEXUS identity: guild={guild.id} '
+                    f'channel={target.id} error={type(exc).__name__}: {exc}',
+                    flush=True,
+                )
+                _module_webhook_cache.pop(key, None)
+                _module_webhook_identity_cache.pop(key, None)
+                return await fallback_send()
 
-    allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
-    delete_after = kwargs.pop('delete_after', None)
     try:
         send_options = {'wait': True, 'allowed_mentions': allowed_mentions}
         if thread is not None:
             send_options['thread'] = thread
-        sent = await webhook.send(username=username, **kwargs, **send_options)
+        sent_message = await webhook.send(username=username, **kwargs, **send_options)
         if delete_after:
-            asyncio.create_task(sent.delete(delay=float(delete_after)))
-        return sent
-    except (discord.NotFound, discord.Forbidden):
+            asyncio.create_task(sent_message.delete(delay=float(delete_after)))
+        return sent_message
+    except discord.HTTPException as exc:
         _module_webhook_cache.pop(key, None)
         _module_webhook_identity_cache.pop(key, None)
-        raise
+        print(
+            f'{default_name} webhook send failed; using NEXUS identity: guild={guild.id} '
+            f'channel={target.id} error={type(exc).__name__}: {exc}',
+            flush=True,
+        )
+        return await fallback_send()
 
 
 async def send_module_interaction(interaction: discord.Interaction, *args, followup: bool=False, **kwargs):

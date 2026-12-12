@@ -302,17 +302,19 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
             await interaction.response.send_message(f"Discord couldn't create that emoji: {exc}", ephemeral=True)
 
     @media.command(name="emoji_remove", description="Remove a custom server emoji.")
-    async def media_emoji_remove(interaction: discord.Interaction, emoji: discord.Emoji):
+    async def media_emoji_remove(interaction: discord.Interaction, emoji_id: str):
         if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
             return
         if not interaction.user.guild_permissions.manage_emojis_and_stickers:
             await interaction.response.send_message("You need Manage Emojis and Stickers permission.", ephemeral=True)
             return
-        if emoji.guild_id != interaction.guild.id:
-            await interaction.response.send_message("That emoji doesn't belong to this server.", ephemeral=True)
+        emoji = discord.utils.get(interaction.guild.emojis, id=int(emoji_id)) if emoji_id.isdigit() else None
+        if emoji is None:
+            await interaction.response.send_message("I couldn't find that emoji in this server. Use /media emojis to see the list.", ephemeral=True)
             return
+        emoji_name = emoji.name
         await emoji.delete(reason=f"Requested by {interaction.user}")
-        await interaction.response.send_message(f"Removed :{emoji.name}:.", ephemeral=True)
+        await interaction.response.send_message(f"Removed :{emoji_name}:.", ephemeral=True)
 
     @media.command(name="sticker_add", description="Upload a custom server sticker.")
     @app_commands.describe(name="Sticker name", description="Short sticker description", emoji="Related emoji", image="Square PNG image")

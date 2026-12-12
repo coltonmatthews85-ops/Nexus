@@ -246,19 +246,27 @@ class EchoModule:
                     avatar_bytes = None
                     avatar_ready = False
                     try:
-                        if isinstance(avatar, str) and avatar.startswith(("data:image/png;base64,", "data:image/gif;base64,")):
+                        if isinstance(avatar, str) and avatar.startswith("data:image/") and ";base64," in avatar:
                             avatar_bytes = base64.b64decode(avatar.split(",", 1)[1], validate=True)
                             avatar_ready = True
                         elif isinstance(avatar, str) and avatar.startswith("https://"):
                             avatar_bytes = await self.management._download_webhook_avatar(avatar)
                             avatar_ready = avatar_bytes is not None
-                    except (RuntimeError, ValueError) as exc:
-                        # A broken/partial external avatar must never prevent Echo
-                        # from delivering an otherwise valid response.
+                        else:
+                            # A custom display name without an uploaded picture keeps
+                            # the normal NEXUS avatar rather than a stale webhook image.
+                            avatar_bytes = await self.bot.user.display_avatar.read() if self.bot.user else None
+                            avatar_ready = True
+                    except (RuntimeError, ValueError, discord.HTTPException) as exc:
                         logging.getLogger("nexus.echo").warning(
-                            "Echo avatar could not be imported; sending without changing the webhook avatar (guild=%s channel=%s): %s",
+                            "Echo avatar could not be imported; using the NEXUS avatar fallback (guild=%s channel=%s): %s",
                             message.guild.id, parent.id, exc,
                         )
+                        try:
+                            avatar_bytes = await self.bot.user.display_avatar.read() if self.bot.user else None
+                            avatar_ready = True
+                        except discord.HTTPException:
+                            avatar_ready = False
                     if avatar_ready:
                         hook = await hook.edit(name="NEXUS Echo", avatar=avatar_bytes, reason="Update NEXUS Echo profile picture")
                     else:

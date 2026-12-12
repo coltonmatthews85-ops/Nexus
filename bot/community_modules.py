@@ -541,10 +541,26 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
         embed.add_field(name="Level", value=str(_level_for_xp(int(record.get("xp", 0)))[0]))
         embed.add_field(name="Reputation", value=str(int(record.get("rep", 0))))
+        embed.add_field(name="XP Messages", value=str(int(record.get("messages", 0))))
+        badges = record.get("badges", []) if isinstance(record.get("badges", []), list) else []
+        embed.add_field(name="Badges", value=" · ".join(badges[:8]) or "None", inline=False)
         if bio is not None:
             await interaction.edit_original_response(embed=embed)
         else:
             await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @social.command(name="achievements", description="View your unlocked social achievements and badges.")
+    async def social_achievements(interaction: discord.Interaction):
+        if not await require_module(interaction, "levels_social", "Levels & Social"):
+            return
+        cfg = management.gcfg(interaction.guild.id).setdefault("levels_social", {})
+        record = cfg.setdefault("profiles", {}).get(str(interaction.user.id), {})
+        achievements = record.get("achievements", []) if isinstance(record.get("achievements", []), list) else []
+        badges = record.get("badges", []) if isinstance(record.get("badges", []), list) else []
+        embed = discord.Embed(title=f"{interaction.user.display_name} · Achievements", color=discord.Color.blurple())
+        embed.add_field(name="Achievements", value="\n".join(f"🏅 {name}" for name in achievements[:20]) or "No achievements unlocked yet.", inline=False)
+        embed.add_field(name="Badges", value=" · ".join(badges[:20]) or "No badges earned yet.", inline=False)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @social.command(name="rep", description="Give another member one reputation point per day.")
     async def social_rep(interaction: discord.Interaction, member: discord.Member):
@@ -583,7 +599,20 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         record = profiles.setdefault(str(message.author.id), {"xp": 0, "rep": 0})
         old_level, _ = _level_for_xp(int(record.get("xp", 0)))
         record["xp"] = min(100000000, int(record.get("xp", 0)) + 15 + (message.author.id % 11))
+        record["messages"] = min(100000000, int(record.get("messages", 0)) + 1)
         new_level, _ = _level_for_xp(record["xp"])
+        badges = record.setdefault("badges", [])
+        achievements = record.setdefault("achievements", [])
+        if not isinstance(badges, list):
+            badges = record["badges"] = []
+        if not isinstance(achievements, list):
+            achievements = record["achievements"] = []
+        for threshold, badge_name in ((5, "Rising Star"), (10, "Regular"), (25, "Community Pillar"), (50, "NEXUS Legend")):
+            if new_level >= threshold and badge_name not in badges:
+                badges.append(badge_name)
+        for threshold, achievement_name in ((1, "First Steps"), (100, "A Familiar Face"), (500, "Community Voice")):
+            if record["messages"] >= threshold and achievement_name not in achievements:
+                achievements.append(achievement_name)
         if new_level > old_level:
             channel = message.channel
             try:

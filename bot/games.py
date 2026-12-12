@@ -7,7 +7,7 @@ from discord import app_commands
 
 def install(client: discord.Client, management):
     """Register the /raid builder hub; configuration lives in /games."""
-    base_url = os.getenv("SITE_URL", "https://nexus-ddby.onrender.com").rstrip("/")
+    base_url = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").rstrip("/")
     raid_group = app_commands.Group(name="raid", description="Open a NEXUS raid content builder.")
 
     def allowed(interaction: discord.Interaction, key: str) -> bool:

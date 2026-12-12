@@ -183,7 +183,7 @@ def install(client: discord.Client, management):
             "boss_hp": hp, "boss_max_hp": hp,
             "boss_damage": safe_int((boss or {}).get("damage", 25), 25, 5, 500),
             "boss_data": boss or {}, "players": {}, "round": 0,
-            "max_players": safe_int(settings.get("max_players", 5), 5, 1, 25),
+            "max_players": safe_int(settings.get("max_players", 3), 3, 1, 25),
             "duration_minutes": safe_int((boss or {}).get("duration_minutes", settings.get("duration_minutes", 30)), 30, 2, 720),
             "channel_id": interaction.channel_id, "created_at": time.time(),
         }
@@ -476,7 +476,7 @@ def install(client: discord.Client, management):
                         continue
                     if not settings.get("auto_enabled", False):
                         continue
-                    interval = safe_int(settings.get("interval_minutes", 60), 60, 5, 10080)
+                    interval = safe_int(settings.get("interval_minutes", 120), 120, 5, 10080)
                     if now - float(cfg.get("last_auto_raid_ts", 0) or 0) < interval * 60:
                         continue
                     target_id = raid_config.get("raid_channel_id") or raid_config.get("announcement_channel_id")

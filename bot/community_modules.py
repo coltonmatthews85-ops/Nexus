@@ -100,9 +100,15 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         MUSIC_NOW[guild.id] = track
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
+            try:
+                import imageio_ffmpeg
+                ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            except ImportError:
+                ffmpeg = None
+        if not ffmpeg:
             MUSIC_QUEUES[guild.id].appendleft(track)
             MUSIC_NOW.pop(guild.id, None)
-            raise RuntimeError("FFmpeg is not installed on the bot host. Music playback needs FFmpeg.")
+            raise RuntimeError("FFmpeg is unavailable on the bot host. Install the bundled FFmpeg dependency.")
         source = discord.FFmpegPCMAudio(
             track["url"], executable=ffmpeg,
             before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
@@ -144,6 +150,20 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
                 f"Queued **{discord.utils.escape_markdown(track['title'])}** · position {len(MUSIC_QUEUES[guild.id]) + (1 if guild.id in MUSIC_NOW else 0)}",
                 ephemeral=True,
             )
+            try:
+                notice = discord.Embed(
+                    title="Music Queue",
+                    description=f"**{discord.utils.escape_markdown(track['title'])}** was added to the queue.",
+                    color=discord.Color.blurple(),
+                )
+                if track.get("webpage_url"):
+                    notice.url = track["webpage_url"]
+                await management.send_module_message(
+                    interaction.channel, persona="music", embed=notice,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                log.debug("Music queue announcement could not be sent in guild %s", guild.id)
         except (RuntimeError, discord.DiscordException, OSError) as exc:
             await interaction.followup.send(f"Music couldn't start: {exc}", ephemeral=True)
 

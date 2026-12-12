@@ -1,48 +1,78 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090b12">
-  <meta name="description" content="NEXUS is the home of a connected Discord ecosystem: server tools, automation, games, and a growing archive.">
-  <title>NEXUS — One connected ecosystem</title>
-  <link rel="icon" href="/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css?v=3">
-  <script defer src="/motion.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b050f">
+<meta name="description" content="Your NEXUS server dashboard. Enable modules, organize tools, and jump straight into settings.">
+<title>NEXUS — Server home</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
-  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
-  <div class="constellation-flow" aria-hidden="true"><img src="/constellation.svg" alt=""></div>
-  <header class="nav wrap">
-    <a class="brand" href="/" aria-label="NEXUS home"><img class="brand-logo" src="/logo.svg" alt=""><span>NEXUS</span></a>
-    <nav><a href="#directory">Directory</a><a href="#about">About</a><a class="nav-cta" href="/server-management">Dashboard</a></nav>
-  </header>
-  <main>
-    <section class="hero wrap">
-      <div class="eyebrow"><span class="pulse"></span> THE CONNECTED DISCORD ECOSYSTEM</div>
-      <h1>Everything has<br><span>a place.</span></h1>
-      <p class="hero-copy">A growing collection of Discord tools and experiences, designed to work as one connected ecosystem.</p>
-      <div class="hero-actions"><a class="button primary" href="#directory">Explore the directory <span>↗</span></a><a class="text-link" href="#about">What is NEXUS? <span>↓</span></a></div>
-      <div class="hero-art" aria-hidden="true"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div><img class="hero-logo" src="/logo.svg" alt=""></div>
-      <div class="hero-foot"><span>ONE NETWORK</span><span class="line"></span><span>MULTIPLE EXPERIENCES</span></div>
-    </section>
-    <section class="directory section wrap reveal" id="directory">
-      <div class="section-head"><div><div class="eyebrow">THE ECOSYSTEM</div><h2>Find your <span>tool.</span></h2></div><p>Each service has its own purpose.<br>Start with the one you need.</p></div>
-      <div class="cards">
-        <article class="service-card featured reveal"><div class="card-top"><span class="service-icon"><img src="/logo.svg" alt=""></span><span class="status live"><b></b> DIRECTORY</span></div><div class="card-id">01 / START HERE</div><h3>NEXUS</h3><p>The front door to the ecosystem. Get the directory, discover services, and find your way around.</p><div class="card-bottom"><span>Public directory</span><span class="arrow">↗</span></div></article>
-        <article class="service-card reveal"><div class="card-top"><span class="service-icon">S</span><span class="status live"><b></b> DASHBOARD BETA</span></div><div class="card-id">02 / COMMUNITY TOOLS</div><h3>SERVER MANAGEMENT</h3><p>Tools for configuring, organizing, and managing your Discord community.</p><div class="card-bottom"><a href="/server-management">Open dashboard</a><span class="arrow">↗</span></div></article>
-        <article class="service-card"><div class="card-top"><span class="service-icon">E</span><span class="status planned">IN BETA</span></div><div class="card-id">03 / AUTOMATION</div><h3>ECHO</h3><p>Conversational help, name-first message understanding, custom starters, and server information.</p><div class="card-bottom"><a href="/echo">Configure Echo</a><span class="arrow">↗</span></div></article>
-        <article class="service-card"><div class="card-top"><span class="service-icon">M</span><span class="status live"><b></b> MODULE AVAILABLE</span></div><div class="card-id">04 / AUDIO</div><h3>MUSIC</h3><p>Music playback, queues, playlists, search, and voice-channel controls.</p><div class="card-bottom"><a href="/community">Configure Music</a><span class="arrow">↗</span></div></article>
-        <article class="service-card"><div class="card-top"><span class="service-icon">✦</span><span class="status live"><b></b> MODULE AVAILABLE</span></div><div class="card-id">05 / MEDIA</div><h3>MEMES, STICKERS &amp; EMOJIS</h3><p>Family-friendly memes, image posts, and custom emoji and sticker tools.</p><div class="card-bottom"><a href="/community">Configure Media</a><span class="arrow">↗</span></div></article>
-        <article class="service-card"><div class="card-top"><span class="service-icon">L</span><span class="status live"><b></b> MODULE AVAILABLE</span></div><div class="card-id">06 / COMMUNITY</div><h3>LEVELS &amp; SOCIAL</h3><p>Chat XP, ranks, leaderboards, profiles, badges, achievements, and reputation.</p><div class="card-bottom"><a href="/community">Configure Levels &amp; Social</a><span class="arrow">↗</span></div></article>
-        <article class="service-card"><div class="card-top"><span class="service-icon">A</span><span class="status live"><b></b> DASHBOARD BETA</span></div><div class="card-id">07 / KNOWLEDGE</div><h3>ARCHIVE</h3><p>A dedicated place for books, pages, notes, quotes, and saved knowledge.</p><div class="card-bottom"><a href="/archives">Open dashboard</a><span class="arrow">↗</span></div></article>
-        <article class="service-card"><div class="card-top"><span class="service-icon">G</span><span class="status live"><b></b> PLAYABLE RAIDS</span></div><div class="card-id">08 / EXPERIENCES</div><h3>GAMES</h3><p>The original Mahoraga boss raids, migrated into NEXUS.</p><div class="card-bottom"><a href="/games">Configure Games</a><span class="arrow">↗</span></div></article>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="NEXUS home"><img src="/logo.svg" alt=""><span>NEXUS</span></a>
+  <nav class="top-nav"><a class="active" href="/">Home</a><a href="#module-directory">Module directory</a><a href="#tool-groups">Tool groups</a></nav>
+  <div class="account-actions"><span id="account-name" class="account-name"></span><button id="logout" class="quiet hidden" type="button">Sign out</button><a id="login-link" class="button primary" href="/auth/discord/login">Connect Discord</a></div>
+</header>
+<main class="page-shell">
+  <section class="welcome-block">
+    <div class="welcome-copy">
+      <div class="eyebrow"><span class="eyebrow-mark"></span> YOUR SERVER WORKSPACE</div>
+      <h1>Welcome to<br><span>your NEXUS.</span></h1>
+      <p>One place to switch on the tools you need, organize your server, and get straight to the settings that matter.</p>
+    </div>
+    <div class="welcome-side">
+      <div class="server-picker">
+        <label for="guild-select">CURRENT SERVER</label>
+        <select id="guild-select" disabled><option value="">Connect Discord to begin</option></select>
+        <p id="guild-status" role="status">Sign in with Discord to load servers you manage.</p>
       </div>
-      <p class="directory-note"><span>✳</span> Enable and configure each module for your Discord server from its dashboard.</p>
-    </section>
-    <section class="about section wrap reveal" id="about"><div class="about-panel"><div class="eyebrow">BUILT TO CONNECT</div><h2>Different tools.<br><span>One home.</span></h2><p>NEXUS brings a collection of independent Discord experiences together under one roof. Each service is built for a clear purpose, so communities can use what they need without unnecessary clutter.</p><a class="text-link" href="#directory">Back to the directory ↑</a><div class="about-stamp">N<span>×</span></div></div></section>
-  </main>
-  <footer class="footer wrap"><a class="brand" href="/"><img class="brand-logo" src="/logo.svg" alt=""><span>NEXUS</span></a><span>One directory. A connected ecosystem.</span><span>© <span id="year"></span> NEXUS</span></footer>
-  <script src="/script.js"></script>
-</body>
-</html>
+      <div class="welcome-note"><span class="note-symbol">⌘</span><span>Choose your modules below. You can change them whenever your server needs something different.</span></div>
+    </div>
+  </section>
+
+  <section class="quick-start section-block" aria-labelledby="quick-title">
+    <div class="section-heading">
+      <div><div class="eyebrow">01 / QUICK START</div><h2 id="quick-title">Choose what to turn on.</h2></div>
+      <p>Enable only what you want active in this server. Your selection is saved to the server you have chosen.</p>
+    </div>
+    <div class="module-grid" id="quick-modules">
+      <article class="module-tile" data-module="server_management"><div class="tile-top"><span class="tile-icon">⌘</span><span class="tile-state" data-state>Checking</span></div><h3>Server Management</h3><p>Moderation, tickets, welcome messages, roles, logging, and server controls.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="server_management" disabled><span></span><b>Enabled</b></label><a href="/server-management">Open settings <span>↗</span></a></div></article>
+      <article class="module-tile" data-module="echo"><div class="tile-top"><span class="tile-icon">◉</span><span class="tile-state" data-state>Checking</span></div><h3>Echo</h3><p>Custom help, server information, and configurable responses.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="echo" disabled><span></span><b>Enabled</b></label><a href="/echo">Open settings <span>↗</span></a></div></article>
+      <article class="module-tile" data-module="archives"><div class="tile-top"><span class="tile-icon">▤</span><span class="tile-state" data-state>Checking</span></div><h3>Archives</h3><p>Conversation books, saved pages, notes, and quotes.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="archives" disabled><span></span><b>Enabled</b></label><a href="/archives">Open settings <span>↗</span></a></div></article>
+      <article class="module-tile" data-module="music"><div class="tile-top"><span class="tile-icon">♫</span><span class="tile-state" data-state>Checking</span></div><h3>Music</h3><p>Voice playback, queues, playlists, and playback controls.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="music" disabled><span></span><b>Enabled</b></label><a href="/community?module=music">Open settings <span>↗</span></a></div></article>
+      <article class="module-tile" data-module="memes_media"><div class="tile-top"><span class="tile-icon">✦</span><span class="tile-state" data-state>Checking</span></div><h3>Media</h3><p>Memes, stickers, image posts, and custom emoji tools.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="memes_media" disabled><span></span><b>Enabled</b></label><a href="/community?module=media">Open settings <span>↗</span></a></div></article>
+      <article class="module-tile" data-module="levels_social"><div class="tile-top"><span class="tile-icon">★</span><span class="tile-state" data-state>Checking</span></div><h3>Levels &amp; Social</h3><p>XP, ranks, leaderboards, profiles, achievements, and reputation.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="levels_social" disabled><span></span><b>Enabled</b></label><a href="/community?module=social">Open settings <span>↗</span></a></div></article>
+      <article class="module-tile" data-module="games"><div class="tile-top"><span class="tile-icon">◇</span><span class="tile-state" data-state>Checking</span></div><h3>Games</h3><p>Playable raids, builders, bosses, crates, and progression.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="games" disabled><span></span><b>Enabled</b></label><a href="/games">Open settings <span>↗</span></a></div></article>
+    </div>
+    <p class="section-footnote" id="module-feedback" role="status">Connect Discord and choose a server to manage module access.</p>
+  </section>
+
+  <section class="section-block directory-block" id="module-directory">
+    <div class="section-heading"><div><div class="eyebrow">02 / MODULE DIRECTORY</div><h2>Go straight to settings.</h2></div><p>Every module has its own settings area and its own Appearance controls.</p></div>
+    <div class="directory-list">
+      <a href="/server-management"><span class="directory-number">01</span><span><b>Server Management</b><small>Configure server-wide systems and moderation tools.</small></span><span class="directory-arrow">↗</span></a>
+      <a href="/echo"><span class="directory-number">02</span><span><b>Echo</b><small>Set up custom answers, triggers, and identity.</small></span><span class="directory-arrow">↗</span></a>
+      <a href="/archives"><span class="directory-number">03</span><span><b>Archives</b><small>Manage books, saved conversations, and quotes.</small></span><span class="directory-arrow">↗</span></a>
+      <a href="/community?module=music"><span class="directory-number">04</span><span><b>Music</b><small>Configure playback and voice features.</small></span><span class="directory-arrow">↗</span></a>
+      <a href="/community?module=media"><span class="directory-number">05</span><span><b>Media</b><small>Configure memes, stickers, and emojis.</small></span><span class="directory-arrow">↗</span></a>
+      <a href="/community?module=social"><span class="directory-number">06</span><span><b>Levels &amp; Social</b><small>Configure XP, profiles, ranks, and reputation.</small></span><span class="directory-arrow">↗</span></a>
+      <a href="/games"><span class="directory-number">07</span><span><b>Games</b><small>Manage raids, builders, and game settings.</small></span><span class="directory-arrow">↗</span></a>
+    </div>
+  </section>
+
+  <section class="section-block groups-block" id="tool-groups">
+    <div class="section-heading"><div><div class="eyebrow">03 / FIND BY PURPOSE</div><h2>Tools, grouped by task.</h2></div><p>Commands and settings are easier to find when they are organized around what you are trying to do—not just which module they came from.</p></div>
+    <div class="group-grid">
+      <article class="tool-group"><div class="group-kicker">01 / KEEP IT SAFE</div><h3>Protection &amp; moderation</h3><p>Keep conversations healthy and handle problems consistently.</p><div class="group-links"><a href="/server-management#automod">AutoMod <span>↗</span></a><a href="/server-management#security">Security <span>↗</span></a><a href="/server-management#verification">Verification <span>↗</span></a><a href="/server-management#roles">Role controls <span>↗</span></a></div></article>
+      <article class="tool-group"><div class="group-kicker">02 / HELP MEMBERS</div><h3>Support &amp; onboarding</h3><p>Give members a clear way to join, ask for help, and get oriented.</p><div class="group-links"><a href="/server-management#tickets">Tickets <span>↗</span></a><a href="/server-management#welcome">Welcome messages <span>↗</span></a><a href="/echo">Echo responses <span>↗</span></a></div></article>
+      <article class="tool-group"><div class="group-kicker">03 / RUN THE SERVER</div><h3>Operations &amp; insight</h3><p>Organize server settings and understand what is happening.</p><div class="group-links"><a href="/server-management#logs">Logging <span>↗</span></a><a href="/server-management#voice">Voice tools <span>↗</span></a><a href="/server-management#activity">API activity <span>↗</span></a><a href="/server-management#commands">Command library <span>↗</span></a></div></article>
+      <article class="tool-group"><div class="group-kicker">04 / BRING PEOPLE TOGETHER</div><h3>Community &amp; engagement</h3><p>Give members reasons to participate and ways to express themselves.</p><div class="group-links"><a href="/community?module=social">Levels &amp; Social <span>↗</span></a><a href="/community?module=media">Memes, stickers &amp; emojis <span>↗</span></a><a href="/echo">Community answers <span>↗</span></a></div></article>
+      <article class="tool-group"><div class="group-kicker">05 / ENTERTAINMENT</div><h3>Music &amp; games</h3><p>Bring shared activities and experiences into your server.</p><div class="group-links"><a href="/community?module=music">Music <span>↗</span></a><a href="/games">Raids &amp; builders <span>↗</span></a></div></article>
+      <article class="tool-group"><div class="group-kicker">06 / SAVE THE GOOD STUFF</div><h3>Knowledge &amp; archives</h3><p>Keep useful conversations, references, and quotes accessible.</p><div class="group-links"><a href="/archives">Archives <span>↗</span></a><a href="/archives">Saved quotes <span>↗</span></a></div></article>
+    </div>
+  </section>
+  <footer class="footer"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><span>One home for the tools your server needs.</span><span>© <span id="year"></span> NEXUS</span></footer>
+</main>
+<script src="/script.js?v=4"></script>
+</body></html>

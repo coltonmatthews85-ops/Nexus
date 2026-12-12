@@ -1,78 +1,309 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b050f">
-<meta name="description" content="Your NEXUS server dashboard. Enable modules, organize tools, and jump straight into settings.">
-<title>NEXUS — Server home</title>
-<link rel="icon" href="/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=4">
+<meta name="description" content="NEXUS is one connected Discord bot with independent modules for server management, music, media, social, archives and games.">
+<title>NEXUS — One connected Discord ecosystem</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ik5FWFVTIGNvbnN0ZWxsYXRpb24gbWFyayI+CjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0ibGluZSIgeDE9IjMwIiB5MT0iMzAiIHgyPSIyMjYiIHkyPSIyMjYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj48c3RvcCBzdG9wLWNvbG9yPSIjZjRmN2ZjIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYTdiOWU4Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNsaW5lKSIgc3Ryb2tlLXdpZHRoPSI1LjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CjxwYXRoIGQ9Ik00MyAyMDVWNTFsMTcwIDE1NFY1MSIvPjxwYXRoIGQ9Ik00MyA1MWwxNzAgMTU0TTQzIDIwNUwxMjggNTFsODUgMTU0TTQzIDEyOGw4NS03NyA4NSA3Ny04NSA3N3oiIG9wYWNpdHk9Ii45Ii8+PHBhdGggZD0iTTQzIDEyOGw4NSAwIDg1LTc3TTEyOCA1MXYxNTQiIG9wYWNpdHk9Ii42MiIvPjwvZz4KPGcgZmlsbD0iI2Y0ZjdmYyI+PGNpcmNsZSBjeD0iNDMiIGN5PSI1MSIgcj0iNS41Ii8+PGNpcmNsZSBjeD0iNDMiIGN5PSIxMjgiIHI9IjUuNSIvPjxjaXJjbGUgY3g9IjQzIiBjeT0iMjA1IiByPSI1LjUiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSI1MSIgcj0iNS41Ii8+PGNpcmNsZSBjeD0iMTI4IiBjeT0iMTI4IiByPSI2LjUiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIyMDUiIHI9IjUuNSIvPjxjaXJjbGUgY3g9IjIxMyIgY3k9IjUxIiByPSI1LjUiLz48Y2lyY2xlIGN4PSIyMTMiIGN5PSIxMjgiIHI9IjUuNSIvPjxjaXJjbGUgY3g9IjIxMyIgY3k9IjIwNSIgcj0iNS41Ii8+PC9nPgo8ZyBmaWxsPSIjNGQ3MWI4Ij48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjMuMiIvPjxjaXJjbGUgY3g9IjQzIiBjeT0iMjA1IiByPSIzIi8+PGNpcmNsZSBjeD0iMjEzIiBjeT0iNTEiIHI9IjMiLz48L2c+PC9zdmc+" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b050f;--surface:#140d1c;--surface2:#1b1326;--line:#30243d;--text:#f2eef8;--muted:#aaa0b8;--blue:#4d71b8;--ice:#a7b9e8;--violet:#4538a8;--good:#7fd1ae}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.6 "DM Sans",system-ui,sans-serif;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 500px at 78% -5%,rgba(69,56,168,.20),transparent 60%),radial-gradient(700px 500px at 5% 30%,rgba(77,113,184,.16),transparent 60%)}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-family:"Space Grotesk",sans-serif;margin:0;letter-spacing:-.03em}
+.wrap{width:min(1180px,calc(100% - 40px));margin:0 auto}
+.eyebrow{font:600 12px "Space Grotesk",sans-serif;letter-spacing:.16em;color:var(--ice);text-transform:uppercase}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:20;background:rgba(7,9,17,.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.nav .wrap{height:68px;display:flex;align-items:center;gap:32px}
+.brand{display:flex;align-items:center;gap:10px;font:700 15px "Space Grotesk",sans-serif;letter-spacing:.2em}
+.brand img{width:32px;height:32px}
+.links{display:flex;gap:26px;margin-left:12px}
+.links a{color:var(--muted);font-size:14px;font-weight:500;transition:color .15s}
+.links a:hover{color:var(--text)}
+.nav .btn{margin-left:auto}
+.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line);font-weight:600;font-size:14px;transition:transform .15s,background .15s,border-color .15s}
+.btn:hover{transform:translateY(-1px);border-color:#344062;background:var(--surface2)}
+.btn.primary{background:linear-gradient(135deg,var(--violet),var(--blue));border-color:transparent;box-shadow:0 8px 28px -8px rgba(109,92,224,.6)}
+.btn.primary:hover{background:linear-gradient(135deg,#7d6df0,#4478a8)}
+:focus-visible{outline:2px solid var(--ice);outline-offset:3px;border-radius:6px}
+
+/* hero */
+.hero{padding:84px 0 64px}
+.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:9px;padding:6px 14px;border:1px solid var(--line);border-radius:99px;background:var(--surface);font-size:13px;color:var(--muted)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 10px var(--good)}
+.hero h1{font-size:clamp(46px,7vw,84px);line-height:.98;margin:22px 0 20px;font-weight:700}
+.hero h1 em{font-style:normal;background:linear-gradient(120deg,#fff,var(--ice) 45%,var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{max-width:520px;color:var(--muted);font-size:18px;margin:0 0 32px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.stats{display:flex;gap:34px;margin-top:44px;padding-top:26px;border-top:1px solid var(--line)}
+.stats b{display:block;font:700 28px "Space Grotesk",sans-serif}
+.stats span{font-size:13px;color:var(--muted)}
+#sky{width:100%;height:auto;max-height:480px}
+#sky .edge{stroke:var(--ice);stroke-opacity:.28;stroke-width:1.2}
+#sky .node circle{fill:var(--surface2);stroke:var(--ice);stroke-opacity:.6;stroke-width:1.4;transition:.2s}
+#sky .node:hover circle{fill:var(--blue);stroke-opacity:1}
+#sky .node text{fill:var(--text);font:600 11px "Space Grotesk",sans-serif;text-anchor:middle}
+#sky .hub circle{fill:var(--surface);stroke:url(#g);stroke-width:2}
+.pulse{animation:pulse 3.6s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes pulse{50%{opacity:.35;transform:scale(1.25)}}
+
+/* sections */
+section{padding:84px 0}
+.head{display:flex;justify-content:space-between;align-items:end;gap:30px;margin-bottom:40px;flex-wrap:wrap}
+.head h2{font-size:clamp(30px,4vw,46px);line-height:1.05;margin-top:10px}
+.head p{max-width:420px;color:var(--muted);margin:0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.card{position:relative;display:flex;flex-direction:column;padding:22px;background:linear-gradient(180deg,var(--surface),#0a0e19);border:1px solid var(--line);border-radius:16px;transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-4px);border-color:#3a4a73}
+.card.feature{grid-column:span 2;background:linear-gradient(135deg,rgba(109,92,224,.2),rgba(55,103,148,.12) 60%,var(--surface))}
+.card .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:34px}
+.ico{width:42px;height:42px;display:grid;place-items:center;border-radius:11px;background:var(--surface2);border:1px solid var(--line);font-size:20px;color:var(--ice)}
+.tag{font:600 10px "Space Grotesk",sans-serif;letter-spacing:.1em;padding:4px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);text-transform:uppercase}
+.tag.beta{color:#e8c27a;border-color:rgba(232,194,122,.35)}
+.tag.live{color:var(--good);border-color:rgba(127,209,174,.35)}
+.card h3{font-size:20px;margin-bottom:8px}
+.card p{color:var(--muted);font-size:14.5px;margin:0 0 20px;flex:1}
+.card .go{font-size:13px;font-weight:600;color:var(--ice)}
+.card .go:after{content:" ↗";transition:margin .15s}
+.card:hover .go:after{margin-left:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.chips span{padding:5px 11px;font-size:12px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:#c9d3e6}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;counter-reset:s}
+.step{padding:28px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.step:before{counter-increment:s;content:"0" counter(s);display:block;font:700 40px "Space Grotesk",sans-serif;color:transparent;-webkit-text-stroke:1px var(--ice);opacity:.7;margin-bottom:18px}
+.step h3{font-size:20px;margin-bottom:8px}
+.step p{margin:0;color:var(--muted);font-size:15px}
+code{font:500 13px ui-monospace,monospace;background:var(--surface2);border:1px solid var(--line);padding:2px 7px;border-radius:6px;color:var(--ice)}
+
+/* cta band */
+.band{text-align:center;padding:70px 24px;border:1px solid var(--line);border-radius:24px;background:radial-gradient(600px 240px at 50% 0,rgba(109,92,224,.3),transparent 70%),var(--surface)}
+.band h2{font-size:clamp(32px,5vw,56px);line-height:1.02;margin-bottom:14px}
+.band p{color:var(--muted);max-width:480px;margin:0 auto 28px}
+.band .cta{justify-content:center}
+
+footer{padding:40px 0 50px;color:var(--muted);font-size:13px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
+footer small{display:block;max-width:560px;opacity:.75;margin-top:8px}
+
+@media(max-width:980px){.hero .wrap{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr)}.steps{grid-template-columns:1fr}#sky{max-width:520px;margin:0 auto}}
+@media(max-width:620px){.links{display:none}.grid{grid-template-columns:1fr}.card.feature{grid-column:auto}.hero{padding-top:50px}.stats{gap:22px}section{padding:60px 0}.nav .btn.ghost{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ===== motion layer ===== */
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+#stars{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#glow{position:fixed;left:0;top:0;width:460px;height:460px;margin:-230px 0 0 -230px;border-radius:50%;background:radial-gradient(circle,rgba(109,92,224,.17),transparent 65%);pointer-events:none;z-index:-1;will-change:transform}
+#bar{position:fixed;top:0;left:0;width:100%;height:2px;z-index:50;transform-origin:0 50%;transform:scaleX(var(--pg,0));background:linear-gradient(90deg,var(--violet),var(--ice))}
+.hero .wrap>div:first-child{transform:translateY(calc(var(--sy,0)*-.07px))}
+.ln{display:block;overflow:hidden;padding-bottom:.1em}
+.ln>span{display:block;transform:translateY(112%);animation:rise 1.1s cubic-bezier(.2,.8,.2,1) .15s forwards}
+.ln:nth-child(2)>span{animation-delay:.3s}
+.hero h1 em{background-size:220% 100%;animation:shim 6s linear infinite}
+@keyframes rise{to{transform:none}}
+@keyframes shim{to{background-position:-220% 0}}
+@keyframes fu{from{opacity:0;transform:translateY(22px)}}
+.hero .pill{animation:fu .9s cubic-bezier(.2,.8,.2,1) .05s both}
+.hero .lead{animation:fu .9s cubic-bezier(.2,.8,.2,1) .55s both}
+.hero .cta{animation:fu .9s cubic-bezier(.2,.8,.2,1) .7s both}
+.btn.primary{position:relative;overflow:hidden}
+.btn.primary:after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-20deg);animation:sh 3.6s ease-in-out infinite}
+@keyframes sh{0%,55%{left:-60%}100%{left:140%}}
+
+/* hero stage */
+.stage{position:relative;width:100%;max-width:580px;aspect-ratio:1;margin-left:auto;perspective:1000px}
+.tilt{position:absolute;inset:0;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(var(--s,1));opacity:var(--o,1);transition:transform .3s ease-out}
+.tilt svg{width:100%;height:100%;overflow:visible}
+.scr{transform-origin:300px 300px;transform:rotate(calc(var(--sy,0)*var(--k,.1)*1deg))}
+.spin{transform-origin:300px 300px;animation:spin var(--t,60s) linear infinite}
+.spin.rev{animation-direction:reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ring{fill:none;stroke:var(--ice);stroke-opacity:.2}
+.float{animation:float 7s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-10px)}}
+.draw{fill:none;stroke:url(#lg);stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.8s cubic-bezier(.5,0,.2,1) forwards;animation-delay:var(--d,0s)}
+@keyframes draw{to{stroke-dashoffset:0}}
+.n{transform-box:fill-box;transform-origin:center;opacity:0;animation:pop .6s cubic-bezier(.3,1.8,.5,1) var(--d,1s) forwards,tw 3.4s ease-in-out calc(var(--d,1s) + 1.2s) infinite}
+@keyframes pop{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+@keyframes tw{50%{opacity:.6;transform:scale(1.35)}}
+.ping{transform-box:fill-box;transform-origin:center;fill:none;stroke:var(--ice);stroke-width:1.5;animation:ping 3s ease-out 2s infinite;opacity:0}
+@keyframes ping{from{opacity:.8;transform:scale(1)}to{opacity:0;transform:scale(9)}}
+
+/* marquee */
+.marq{border-block:1px solid var(--line);overflow:hidden;padding:20px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.track{display:flex;width:max-content;animation:mq 38s linear infinite}
+.marq:hover .track{animation-play-state:paused}
+.track span{font:600 clamp(20px,3vw,30px) "Space Grotesk",sans-serif;letter-spacing:-.02em;color:#7f8ba3;white-space:nowrap;transition:color .2s}
+.track span:hover{color:var(--text)}
+.track span:after{content:"✦";margin:0 38px;color:var(--violet);font-size:.6em;vertical-align:middle}
+@keyframes mq{to{transform:translateX(-50%)}}
+
+/* reveal + cards */
+html.js .rv{opacity:0;transform:translateY(38px) scale(.97);transition:opacity .8s,transform .9s cubic-bezier(.2,.8,.2,1);transition-delay:var(--sd,0s)}
+html.js .rv.in{opacity:1;transform:none}
+html.js .rv.done{transition:transform .18s ease-out,border-color .2s;transition-delay:0s}
+.card{overflow:hidden}
+.card:before{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(280px circle at var(--mx,50%) var(--my,0),rgba(142,177,210,.17),transparent 60%);opacity:0;transition:opacity .25s;pointer-events:none}
+.card:hover:before{opacity:1}
+.card .ico{transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
+.card:hover .ico{transform:rotate(360deg) scale(1.1)}
+.step:before{transition:opacity .3s}
+.step:hover:before{opacity:1}
+.band{border:1px solid transparent;background:radial-gradient(600px 240px at 50% 0,rgba(109,92,224,.3),transparent 70%) padding-box,linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--a),transparent 55%,var(--violet),var(--ice),transparent) border-box;animation:ang 7s linear infinite}
+@keyframes ang{to{--a:360deg}}
+@media(pointer:coarse){#glow{display:none}}
+@media(max-width:980px){.stage{margin:0 auto;max-width:460px}}
+@media(prefers-reduced-motion:reduce){.draw{stroke-dashoffset:0!important}.n{opacity:1!important}.ln>span{transform:none!important}html.js .rv{opacity:1!important;transform:none!important}.track{animation:none!important}}
+</style>
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
-<header class="topbar">
-  <a class="brand" href="/" aria-label="NEXUS home"><img src="/logo.svg" alt=""><span>NEXUS</span></a>
-  <nav class="top-nav"><a class="active" href="/">Home</a><a href="#module-directory">Module directory</a><a href="#tool-groups">Tool groups</a></nav>
-  <div class="account-actions"><span id="account-name" class="account-name"></span><button id="logout" class="quiet hidden" type="button">Sign out</button><a id="login-link" class="button primary" href="/auth/discord/login">Connect Discord</a></div>
-</header>
-<main class="page-shell">
-  <section class="welcome-block">
-    <div class="welcome-copy">
-      <div class="eyebrow"><span class="eyebrow-mark"></span> YOUR SERVER WORKSPACE</div>
-      <h1>Welcome to<br><span>your NEXUS.</span></h1>
-      <p>One place to switch on the tools you need, organize your server, and get straight to the settings that matter.</p>
-    </div>
-    <div class="welcome-side">
-      <div class="server-picker">
-        <label for="guild-select">CURRENT SERVER</label>
-        <select id="guild-select" disabled><option value="">Connect Discord to begin</option></select>
-        <p id="guild-status" role="status">Sign in with Discord to load servers you manage.</p>
-      </div>
-      <div class="welcome-note"><span class="note-symbol">⌘</span><span>Choose your modules below. You can change them whenever your server needs something different.</span></div>
-    </div>
-  </section>
+<div id="bar"></div><canvas id="stars"></canvas><div id="glow"></div>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="/" aria-label="NEXUS home"><img src="/logo.svg" alt="">NEXUS</a>
+  <nav class="links" aria-label="Primary"><a href="#modules">Modules</a><a href="#how">How it works</a><a href="/server-management">Dashboard</a></nav>
+  <a class="btn primary" href="https://discord.gg/fTp762tAn">Join the support server</a>
+</div></header>
 
-  <section class="quick-start section-block" aria-labelledby="quick-title">
-    <div class="section-heading">
-      <div><div class="eyebrow">01 / QUICK START</div><h2 id="quick-title">Choose what to turn on.</h2></div>
-      <p>Enable only what you want active in this server. Your selection is saved to the server you have chosen.</p>
+<main>
+<section class="hero"><div class="wrap">
+  <div>
+    <span class="pill"><i></i> Beta · new modules landing regularly</span>
+    <h1><span class="ln"><span>Everything</span></span><span class="ln"><span>has a <em>place.</em></span></span></h1>
+    <p class="lead">NEXUS is one Discord bot made of independent modules: moderation, music, levels, games and more. Turn on what your server needs. Leave the rest off.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://discord.gg/fTp762tAn">Join the support server</a>
+      <a class="btn" href="#server-management">Open dashboard</a>
     </div>
-    <div class="module-grid" id="quick-modules">
-      <article class="module-tile" data-module="server_management"><div class="tile-top"><span class="tile-icon">⌘</span><span class="tile-state" data-state>Checking</span></div><h3>Server Management</h3><p>Moderation, tickets, welcome messages, roles, logging, and server controls.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="server_management" disabled><span></span><b>Enabled</b></label><a href="/server-management">Open settings <span>↗</span></a></div></article>
-      <article class="module-tile" data-module="echo"><div class="tile-top"><span class="tile-icon">◉</span><span class="tile-state" data-state>Checking</span></div><h3>Echo</h3><p>Custom help, server information, and configurable responses.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="echo" disabled><span></span><b>Enabled</b></label><a href="/echo">Open settings <span>↗</span></a></div></article>
-      <article class="module-tile" data-module="archives"><div class="tile-top"><span class="tile-icon">▤</span><span class="tile-state" data-state>Checking</span></div><h3>Archives</h3><p>Conversation books, saved pages, notes, and quotes.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="archives" disabled><span></span><b>Enabled</b></label><a href="/archives">Open settings <span>↗</span></a></div></article>
-      <article class="module-tile" data-module="music"><div class="tile-top"><span class="tile-icon">♫</span><span class="tile-state" data-state>Checking</span></div><h3>Music</h3><p>Voice playback, queues, playlists, and playback controls.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="music" disabled><span></span><b>Enabled</b></label><a href="/community?module=music">Open settings <span>↗</span></a></div></article>
-      <article class="module-tile" data-module="memes_media"><div class="tile-top"><span class="tile-icon">✦</span><span class="tile-state" data-state>Checking</span></div><h3>Media</h3><p>Memes, stickers, image posts, and custom emoji tools.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="memes_media" disabled><span></span><b>Enabled</b></label><a href="/community?module=media">Open settings <span>↗</span></a></div></article>
-      <article class="module-tile" data-module="levels_social"><div class="tile-top"><span class="tile-icon">★</span><span class="tile-state" data-state>Checking</span></div><h3>Levels &amp; Social</h3><p>XP, ranks, leaderboards, profiles, achievements, and reputation.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="levels_social" disabled><span></span><b>Enabled</b></label><a href="/community?module=social">Open settings <span>↗</span></a></div></article>
-      <article class="module-tile" data-module="games"><div class="tile-top"><span class="tile-icon">◇</span><span class="tile-state" data-state>Checking</span></div><h3>Games</h3><p>Playable raids, builders, bosses, crates, and progression.</p><div class="tile-actions"><label class="toggle"><input type="checkbox" data-toggle="games" disabled><span></span><b>Enabled</b></label><a href="/games">Open settings <span>↗</span></a></div></article>
-    </div>
-    <p class="section-footnote" id="module-feedback" role="status">Connect Discord and choose a server to manage module access.</p>
-  </section>
+    <div class="stats"><div><b data-n="8">8</b><span>modules</span></div><div><b data-n="1">1</b><span>bot to invite</span></div><div><b data-n="0" data-from="60">0</b><span>clutter by default</span></div></div>
+  </div>
+  <div class="stage" id="stage"><div class="tilt" id="tilt">
+<svg viewBox="0 0 600 600" role="img" aria-label="The NEXUS constellation mark inside slowly rotating orbits">
+<defs><linearGradient id="lg" x1="30" y1="30" x2="226" y2="226" gradientUnits="userSpaceOnUse"><stop stop-color="#f4f7fc"/><stop offset="1" stop-color="#8eb1d2"/></linearGradient>
+<filter id="glow2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<g class="scr" style="--k:.06"><g class="spin" style="--t:140s"><ellipse class="ring" cx="300" cy="300" rx="292" ry="150" transform="rotate(-24 300 300)"/><circle cx="12" cy="410" r="5" fill="#5f7fa6" filter="url(#glow2)" transform="rotate(-24 300 300)"/></g></g>
+<g class="scr" style="--k:-.12"><g class="spin rev" style="--t:90s"><circle class="ring" cx="300" cy="300" r="262" stroke-dasharray="1 12" stroke-linecap="round" stroke-width="2.5"/><circle cx="300" cy="38" r="6" fill="#8eb1d2" filter="url(#glow2)"/></g></g>
+<g class="scr" style="--k:.18"><g class="spin" style="--t:60s"><circle class="ring" cx="300" cy="300" r="205"/><circle cx="505" cy="300" r="4.5" fill="#fff" filter="url(#glow2)"/><circle cx="95" cy="300" r="3" fill="#6d5ce0" filter="url(#glow2)"/></g></g>
+<g class="scr" style="--k:-.25"><g class="spin rev" style="--t:40s"><circle class="ring" cx="300" cy="300" r="152" stroke-dasharray="2 7" stroke-opacity=".4"/><circle cx="452" cy="300" r="5" fill="#5f7fa6" filter="url(#glow2)"/></g></g>
+<g class="float"><g transform="translate(146 146) scale(1.2)" filter="url(#glow2)">
+<g stroke-width="5.5"><path class="draw" pathLength="1" d="M43 205V51l170 154V51"/><path class="draw" style="--d:.3s" pathLength="1" d="M43 51l170 154M43 205L128 51l85 154M43 128l85-77 85 77-85 77z" opacity=".9"/><path class="draw" style="--d:.6s" pathLength="1" d="M43 128l85 0 85-77M128 51v154" opacity=".62"/></g>
+<g fill="#f4f7fc"><circle class="n" style="--d:1.1s" cx="43" cy="51" r="5.5"/><circle class="n" style="--d:1.2000000000000002s" cx="43" cy="128" r="5.5"/><circle class="n" style="--d:1.3s" cx="43" cy="205" r="5.5"/><circle class="n" style="--d:1.4000000000000001s" cx="128" cy="51" r="5.5"/><circle class="n" style="--d:1.5s" cx="213" cy="51" r="5.5"/><circle class="n" style="--d:1.6s" cx="213" cy="128" r="5.5"/><circle class="n" style="--d:1.7000000000000002s" cx="213" cy="205" r="5.5"/><circle class="n" style="--d:1.8s" cx="128" cy="205" r="5.5"/><circle class="n" style="--d:1.3s" cx="128" cy="128" r="6.5"/></g>
+<g fill="#376794"><circle cx="128" cy="128" r="3.2"/><circle cx="43" cy="205" r="3"/><circle cx="213" cy="51" r="3"/></g>
+<circle class="ping" cx="128" cy="128" r="6.5"/></g></g>
+</svg></div></div>
+</div></section>
 
-  <section class="section-block directory-block" id="module-directory">
-    <div class="section-heading"><div><div class="eyebrow">02 / MODULE DIRECTORY</div><h2>Go straight to settings.</h2></div><p>Every module has its own settings area and its own Appearance controls.</p></div>
-    <div class="directory-list">
-      <a href="/server-management"><span class="directory-number">01</span><span><b>Server Management</b><small>Configure server-wide systems and moderation tools.</small></span><span class="directory-arrow">↗</span></a>
-      <a href="/echo"><span class="directory-number">02</span><span><b>Echo</b><small>Set up custom answers, triggers, and identity.</small></span><span class="directory-arrow">↗</span></a>
-      <a href="/archives"><span class="directory-number">03</span><span><b>Archives</b><small>Manage books, saved conversations, and quotes.</small></span><span class="directory-arrow">↗</span></a>
-      <a href="/community?module=music"><span class="directory-number">04</span><span><b>Music</b><small>Configure playback and voice features.</small></span><span class="directory-arrow">↗</span></a>
-      <a href="/community?module=media"><span class="directory-number">05</span><span><b>Media</b><small>Configure memes, stickers, and emojis.</small></span><span class="directory-arrow">↗</span></a>
-      <a href="/community?module=social"><span class="directory-number">06</span><span><b>Levels &amp; Social</b><small>Configure XP, profiles, ranks, and reputation.</small></span><span class="directory-arrow">↗</span></a>
-      <a href="/games"><span class="directory-number">07</span><span><b>Games</b><small>Manage raids, builders, and game settings.</small></span><span class="directory-arrow">↗</span></a>
-    </div>
-  </section>
+<div class="marq" aria-hidden="true"><div class="track"><span>Server Management</span><span>Echo</span><span>Music</span><span>Memes &amp; Stickers</span><span>Levels &amp; Social</span><span>Archive</span><span>Boss Raids</span><span>Automod</span><span>Tickets</span><span>Welcome Cards</span></div></div>
 
-  <section class="section-block groups-block" id="tool-groups">
-    <div class="section-heading"><div><div class="eyebrow">03 / FIND BY PURPOSE</div><h2>Tools, grouped by task.</h2></div><p>Commands and settings are easier to find when they are organized around what you are trying to do—not just which module they came from.</p></div>
-    <div class="group-grid">
-      <article class="tool-group"><div class="group-kicker">01 / KEEP IT SAFE</div><h3>Protection &amp; moderation</h3><p>Keep conversations healthy and handle problems consistently.</p><div class="group-links"><a href="/server-management?tab=automod">AutoMod <span>↗</span></a><a href="/server-management?tab=security">Security <span>↗</span></a><a href="/server-management?tab=verification">Verification <span>↗</span></a><a href="/server-management?tab=roles">Role controls <span>↗</span></a></div></article>
-      <article class="tool-group"><div class="group-kicker">02 / HELP MEMBERS</div><h3>Support &amp; onboarding</h3><p>Give members a clear way to join, ask for help, and get oriented.</p><div class="group-links"><a href="/server-management?tab=tickets">Tickets <span>↗</span></a><a href="/server-management?tab=welcome">Welcome messages <span>↗</span></a><a href="/echo">Echo responses <span>↗</span></a></div></article>
-      <article class="tool-group"><div class="group-kicker">03 / RUN THE SERVER</div><h3>Operations &amp; insight</h3><p>Organize server settings and understand what is happening.</p><div class="group-links"><a href="/server-management?tab=logs">Logging <span>↗</span></a><a href="/server-management?tab=voice">Voice tools <span>↗</span></a><a href="/server-management?tab=activity">API activity <span>↗</span></a><a href="/server-management?tab=commands">Command library <span>↗</span></a></div></article>
-      <article class="tool-group"><div class="group-kicker">04 / BRING PEOPLE TOGETHER</div><h3>Community &amp; engagement</h3><p>Give members reasons to participate and ways to express themselves.</p><div class="group-links"><a href="/community?module=social">Levels &amp; Social <span>↗</span></a><a href="/community?module=media">Memes, stickers &amp; emojis <span>↗</span></a><a href="/echo">Community answers <span>↗</span></a></div></article>
-      <article class="tool-group"><div class="group-kicker">05 / ENTERTAINMENT</div><h3>Music &amp; games</h3><p>Bring shared activities and experiences into your server.</p><div class="group-links"><a href="/community?module=music">Music <span>↗</span></a><a href="/games">Raids &amp; builders <span>↗</span></a></div></article>
-      <article class="tool-group"><div class="group-kicker">06 / SAVE THE GOOD STUFF</div><h3>Knowledge &amp; archives</h3><p>Keep useful conversations, references, and quotes accessible.</p><div class="group-links"><a href="/archives">Archives <span>↗</span></a><a href="/archives">Saved quotes <span>↗</span></a></div></article>
+<section id="modules"><div class="wrap">
+  <div class="head"><div><div class="eyebrow">The ecosystem</div><h2>Find your tool.</h2></div><p>Each module has its own purpose and its own settings. Enable and configure them per server from the dashboard.</p></div>
+  <div class="grid">
+    <a class="card feature" href="#server-management">
+      <div class="top"><span class="ico">⌘</span><span class="tag beta">Dashboard · Beta</span></div>
+      <h3 id="server-management">Server Management</h3>
+      <p>Everything you need to run a community, configured from one place.</p>
+      <div class="chips"><span>Moderation</span><span>AutoMod</span><span>Tickets</span><span>Welcome cards</span><span>Logging</span><span>Roles</span><span>Voice tools</span><span>Events</span><span>Security</span></div>
+      <span class="go">Dashboard preview</span>
+    </a>
+    <a class="card" href="/echo"><div class="top"><span class="ico">◉</span><span class="tag beta">Beta</span></div><h3 id="echo">Echo</h3><p>Conversational help, name-first message understanding, custom starters and server info.</p><span class="go">Configure Echo</span></a>
+    <a class="card" href="/community?module=music"><div class="top"><span class="ico">♫</span><span class="tag live">Available</span></div><h3 id="music">Music</h3><p>Playback, queues, playlists, search and voice-channel controls.</p><span class="go">Configure Music</span></a>
+    <a class="card" href="/community?module=media"><div class="top"><span class="ico">✦</span><span class="tag live">Available</span></div><h3 id="media">Memes, Stickers &amp; Emojis</h3><p>Family-friendly memes, image posts and custom emoji and sticker tools.</p><span class="go">Configure Media</span></a>
+    <a class="card" href="/community?module=social"><div class="top"><span class="ico">★</span><span class="tag live">Available</span></div><h3 id="social">Levels &amp; Social</h3><p>Chat XP, ranks, leaderboards, profiles, badges, achievements and reputation.</p><span class="go">Configure Levels &amp; Social</span></a>
+    <a class="card" href="/archives"><div class="top"><span class="ico">▤</span><span class="tag beta">Dashboard · Beta</span></div><h3 id="archives">Archive</h3><p>A home for books, pages, notes, quotes and saved knowledge.</p><span class="go">Open Archive</span></a>
+    <a class="card" href="/games"><div class="top"><span class="ico">◇</span><span class="tag live">Playable</span></div><h3 id="games">Games</h3><p>The original Mahoraga boss raids, now part of NEXUS.</p><span class="go">Configure Games</span></a>
+  </div>
+</div></section>
+
+<section id="how" style="padding-top:20px"><div class="wrap">
+  <div class="head"><div><div class="eyebrow">How it works</div><h2>Set up in three steps.</h2></div><p>No separate bots to juggle. Everything lives in the same application.</p></div>
+  <div class="steps">
+    <div class="step"><h3>Add NEXUS</h3><p>Invite the bot to your server. Run <code>/help</code> any time to see the directory.</p></div>
+    <div class="step"><h3>Sign in with Discord</h3><p>Open the dashboard and pick any server where you have Manage Server permission.</p></div>
+    <div class="step"><h3>Switch on modules</h3><p>Toggle only what you want. Turning a module off removes its commands from your server.</p></div>
+  </div>
+</div></section>
+
+<section style="padding-top:20px"><div class="wrap">
+  <div class="band">
+    <h2>One directory.<br>A connected ecosystem.</h2>
+    <p>Start with the tools you need today. Add more whenever your community grows.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://discord.gg/fTp762tAn">Join the support server</a>
+      <a class="btn" href="/server-management">Dashboard preview</a>
     </div>
-  </section>
-  <footer class="footer"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><span>One home for the tools your server needs.</span><span>© <span id="year"></span> NEXUS</span></footer>
+  </div>
+</div></section>
+
+<section id="dashboard-preview" style="padding-top:10px">
+  <div class="wrap">
+    <div class="band">
+      <div class="eyebrow">Server control panel</div>
+      <h2>Make NEXUS yours.</h2>
+      <p>Sign in with Discord, choose your server, switch modules on or off, and open the settings you need.</p>
+      <div class="cta"><a class="btn primary" href="/server-management">Open the dashboard</a><a class="btn" href="#modules">Explore modules</a></div>
+    </div>
+  </div>
+</section>
 </main>
-<script src="/script.js?v=4"></script>
-</body></html>
+
+<footer><div class="wrap">
+  <div><a class="brand" href="/"><img src="/logo.svg" alt="">NEXUS</a><small>NEXUS is an independent third-party service and is not affiliated with Discord.</small></div>
+  <span>© <span id="year"></span> NEXUS</span>
+</div></footer>
+
+<script>
+const R=matchMedia("(prefers-reduced-motion:reduce)").matches,$=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+$("#year").textContent=new Date().getFullYear();
+const tr=$(".track");tr.innerHTML+=tr.innerHTML;
+
+function count(b){const to=+b.dataset.n,from=+(b.dataset.from||0);if(R||from===to)return;const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1500),e=1-Math.pow(1-p,3);b.textContent=Math.round(from+(to-from)*e);if(p<1)requestAnimationFrame(f)})(t0)}
+$$(".head,.card,.step,.band,.stats>div").forEach((e,i)=>{e.classList.add("rv");e.style.setProperty("--sd",(i%4)*.08+"s")});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const t=e.target;t.classList.add("in");io.unobserve(t);setTimeout(()=>t.classList.add("done"),1300);const b=t.querySelector("b[data-n]");if(b)count(b)}),{threshold:.15});
+$$(".rv").forEach(e=>io.observe(e));
+
+/* hero tilt + scroll-linked motion */
+const tilt=$("#tilt"),hero=$(".hero");
+hero.addEventListener("pointermove",e=>{if(R)return;const r=hero.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;tilt.style.setProperty("--ry",x*18+"deg");tilt.style.setProperty("--rx",-y*14+"deg")});
+hero.addEventListener("pointerleave",()=>{tilt.style.setProperty("--ry","0deg");tilt.style.setProperty("--rx","0deg")});
+let tick=false;
+function onScroll(){const y=scrollY,h=Math.max(1,document.documentElement.scrollHeight-innerHeight),st=document.documentElement.style,p=Math.min(1,y/(innerHeight*.9));st.setProperty("--sy",y.toFixed(1));st.setProperty("--pg",(y/h).toFixed(4));tilt.style.setProperty("--s",(1-p*.28).toFixed(3));tilt.style.setProperty("--o",(1-p*.92).toFixed(3));tick=false}
+addEventListener("scroll",()=>{if(!tick){tick=true;requestAnimationFrame(onScroll)}},{passive:true});onScroll();
+
+/* card spotlight + 3D tilt */
+$$(".card").forEach(c=>{
+  c.addEventListener("pointermove",e=>{const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;c.style.setProperty("--mx",x+"px");c.style.setProperty("--my",y+"px");if(!R&&c.classList.contains("done"))c.style.transform="perspective(700px) rotateX("+((y/r.height-.5)*-8)+"deg) rotateY("+((x/r.width-.5)*10)+"deg) translateY(-4px)"});
+  c.addEventListener("pointerleave",()=>{c.style.transform=""});
+});
+
+/* living constellation background + cursor glow */
+const cv=$("#stars"),ctx=cv.getContext("2d"),glow=$("#glow");
+let W,H,P=[],mx=innerWidth/2,my=innerHeight/3,gx=mx,gy=my;
+function size(){W=cv.width=innerWidth;H=cv.height=innerHeight;P=Array.from({length:Math.min(90,W/14|0)},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*1.3+.4}))}
+size();addEventListener("resize",size);
+addEventListener("pointermove",e=>{mx=e.clientX;my=e.clientY});
+function frame(){
+  gx+=(mx-gx)*.08;gy+=(my-gy)*.08;glow.style.transform="translate("+gx+"px,"+gy+"px)";
+  ctx.clearRect(0,0,W,H);
+  const pts=P.map(p=>{if(!R){p.x=(p.x+p.vx+W)%W;p.y=(p.y+p.vy+H)%H}return[p.x,((p.y-scrollY*p.r*.12)%H+H)%H,p.r]});
+  pts.forEach((a,i)=>{
+    ctx.globalAlpha=.55;ctx.fillStyle="#8eb1d2";ctx.beginPath();ctx.arc(a[0],a[1],a[2],0,7);ctx.fill();
+    for(let j=i+1;j<pts.length;j++){const b=pts[j],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d<110){ctx.globalAlpha=(1-d/110)*.18;ctx.strokeStyle="#8eb1d2";ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}}
+    const dm=Math.hypot(a[0]-mx,a[1]-my);if(dm<170){ctx.globalAlpha=(1-dm/170)*.5;ctx.strokeStyle="#a99cff";ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(mx,my);ctx.stroke()}
+  });
+  if(!R)requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>

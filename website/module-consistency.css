@@ -120,3 +120,14 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:#879
 .overview-card .overview-icon{
   display:none!important;
 }
+
+
+/* Final shared palette and typography override for every module dashboard. */
+:root{--nx-bg:#070d1a;--nx-surface:#0d1729;--nx-surface-raised:#14233d;--nx-surface-soft:#091326;--nx-border:#263e60;--nx-border-soft:#203653;--nx-text:#f7faff;--nx-muted:#b4c2d8;--nx-accent:#438df5;--nx-accent-soft:#1a3154;--nx-cyan:#a78bfa}
+html,body,button,input,select,textarea{font-family:"Times New Roman",Times,serif!important}
+body{background:radial-gradient(ellipse at 14% 0%,#285ca52b,transparent 36%),radial-gradient(ellipse at 88% 8%,#7045bb18,transparent 30%),#070d1a!important;color:#f7faff!important}
+button,.primary-button,.games-button,.echo-button,.btn{font-family:"Times New Roman",Times,serif!important}
+.primary-button,.games-button,.echo-button,.btn.primary{background:#286bd1!important;border-color:#438df5!important;color:#fff!important}
+.primary-button:hover,.games-button:hover,.echo-button:hover,.btn.primary:hover{background:#397fe8!important}
+input:not([type=checkbox]):not([type=radio]),select,textarea{background:#091326!important;border-color:#2c4569!important;color:#f7faff!important;font-family:"Times New Roman",Times,serif!important}
+:focus-visible{outline:2px solid #9b78f5!important;outline-offset:2px!important}

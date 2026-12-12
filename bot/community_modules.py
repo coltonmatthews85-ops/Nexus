@@ -112,15 +112,9 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         MUSIC_NOW[guild.id] = track
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
-            try:
-                import imageio_ffmpeg
-                ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-            except ImportError:
-                ffmpeg = None
-        if not ffmpeg:
             MUSIC_QUEUES[guild.id].appendleft(track)
             MUSIC_NOW.pop(guild.id, None)
-            raise RuntimeError("FFmpeg is unavailable on the bot host. Install the bundled FFmpeg dependency.")
+            raise RuntimeError("FFmpeg is not installed on this host. Music playback requires a system FFmpeg binary with libopus support.")
         source = discord.FFmpegOpusAudio(
             track["url"], executable=ffmpeg,
             before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",

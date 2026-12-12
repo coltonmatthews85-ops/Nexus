@@ -7,7 +7,7 @@
   --nx-radius:12px;--nx-radius-sm:8px;--nx-shadow:0 12px 32px #0003;
 }
 html{background:var(--nx-bg)!important}
-body{background:radial-gradient(ellipse at 12% 0%,#536cff14,transparent 34%),var(--nx-bg)!important;color:var(--nx-text)!important;font-family:Manrope,Inter,system-ui,sans-serif!important}
+body{background:radial-gradient(ellipse at 12% 0%,#536cff14,transparent 34%),var(--nx-bg)!important;color:var(--nx-text)!important;font-family:Times New Roman,Times New Roman,system-ui,sans-serif!important}
 .topbar{height:68px!important;min-height:68px!important;padding:0 max(24px,calc((100% - 1240px)/2))!important;border-bottom:1px solid var(--nx-border-soft)!important;background:#090d16eF!important;backdrop-filter:blur(14px)}
 .brand{font-size:13px!important;letter-spacing:.16em!important;gap:11px!important}
 .brand img{width:34px!important;height:34px!important}
@@ -16,7 +16,7 @@ body{background:radial-gradient(ellipse at 12% 0%,#536cff14,transparent 34%),var
 .page-heading,.games-head,.echo-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:18px!important;margin:0 0 18px!important}
 .page-heading h1,.games-head h1,.echo-head h1{font-size:clamp(27px,3vw,34px)!important;line-height:1.15!important;letter-spacing:-.045em!important;margin:5px 0 7px!important}
 .page-heading p,.games-head p,.echo-head p{font-size:13px!important;line-height:1.65!important;color:var(--nx-muted)!important;margin:0!important;max-width:760px}
-.eyebrow,.pill{font-family:'DM Mono',monospace!important;font-size:10px!important;letter-spacing:.14em!important;color:#9ba9d1!important;text-transform:uppercase}
+.eyebrow,.pill{font-family:'Times New Roman',monospace!important;font-size:10px!important;letter-spacing:.14em!important;color:#9ba9d1!important;text-transform:uppercase}
 .profile{display:flex!important;align-items:center!important;gap:10px!important;color:#cbd3e6!important;font-size:12px!important}
 .profile img{width:34px!important;height:34px!important;border-radius:50%!important;object-fit:cover!important}
 .server-picker{display:grid!important;grid-template-columns:minmax(180px,1fr)!important;gap:8px!important;padding:14px 16px!important;margin:0 0 18px!important;background:var(--nx-surface)!important;border:1px solid var(--nx-border)!important;border-radius:var(--nx-radius)!important;box-shadow:none!important}
@@ -29,13 +29,13 @@ body{background:radial-gradient(ellipse at 12% 0%,#536cff14,transparent 34%),var
 .server-avatar{width:34px!important;height:34px!important;flex:0 0 34px!important;border-radius:9px!important}
 .sidebar-server strong{font-size:12px!important;color:var(--nx-text)!important}
 .sidebar-server small{font-size:10px!important;color:var(--nx-muted)!important}
-.sidebar-label{padding:13px 9px 6px!important;font:9px 'DM Mono',monospace!important;letter-spacing:.14em!important;color:#75829d!important;text-transform:uppercase!important}
+.sidebar-label{padding:13px 9px 6px!important;font:9px 'Times New Roman',monospace!important;letter-spacing:.14em!important;color:#75829d!important;text-transform:uppercase!important}
 .dashboard-sidebar .tabs,.games-sidebar .tabs,.echo-sidebar .tabs,.work-sidebar .tabs{display:flex!important;flex-direction:column!important;gap:3px!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:visible!important}
-.dashboard-sidebar .tab,.games-sidebar .tab,.echo-sidebar .tab,.work-sidebar .tabs button{display:flex!important;align-items:center!important;gap:10px!important;width:100%!important;min-height:38px!important;padding:9px 10px!important;border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:#aeb8cd!important;text-align:left!important;font:650 12px Manrope, sans-serif!important;white-space:nowrap!important;cursor:pointer!important}
+.dashboard-sidebar .tab,.games-sidebar .tab,.echo-sidebar .tab,.work-sidebar .tabs button{display:flex!important;align-items:center!important;gap:10px!important;width:100%!important;min-height:38px!important;padding:9px 10px!important;border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:#aeb8cd!important;text-align:left!important;font:650 12px Times New Roman, sans-serif!important;white-space:nowrap!important;cursor:pointer!important}
 .dashboard-sidebar .tab:hover,.games-sidebar .tab:hover,.echo-sidebar .tab:hover,.work-sidebar .tabs button:hover{background:#ffffff08!important;color:#f5f7ff!important}
 .dashboard-sidebar .tab.active,.games-sidebar .tab.active,.echo-sidebar .tab.active,.work-sidebar .tabs button.active{background:var(--nx-accent-soft)!important;border-color:#52618a66!important;color:#f5f7ff!important;box-shadow:inset 2px 0 0 var(--nx-accent)!important}
 .nav-icon{width:17px!important;flex:0 0 17px!important;text-align:center!important;color:#aab6ff!important;font-size:14px!important}
-.sidebar-footer{padding:14px 9px 5px!important;margin-top:10px!important;border-top:1px solid var(--nx-border)!important;color:#b6c0d6!important;font:700 9px 'DM Mono',monospace!important;letter-spacing:.13em!important}
+.sidebar-footer{padding:14px 9px 5px!important;margin-top:10px!important;border-top:1px solid var(--nx-border)!important;color:#b6c0d6!important;font:700 9px 'Times New Roman',monospace!important;letter-spacing:.13em!important}
 .sidebar-footer span{color:#7d8ba8!important}
 .module-control,.games-panel,.echo-panel,.panel,.overview-note,.overview-card,.echo-overview-card,.games-card,.setup-checklist,.permission-summary{background:var(--nx-surface)!important;border:1px solid var(--nx-border)!important;border-radius:var(--nx-radius)!important;box-shadow:none!important}
 .module-control,.games-panel,.echo-panel,.panel{padding:20px!important}
@@ -54,13 +54,13 @@ body{background:radial-gradient(ellipse at 12% 0%,#536cff14,transparent 34%),var
 .overview-card strong,.echo-overview-card strong,.games-card strong{font-size:13px!important;color:var(--nx-text)!important}
 .overview-card small,.echo-overview-card small,.games-card p{font-size:11px!important;line-height:1.6!important;color:var(--nx-muted)!important}
 .overview-icon{display:grid!important;place-items:center!important;width:32px!important;height:32px!important;border-radius:9px!important;background:var(--nx-accent-soft)!important;color:var(--nx-accent)!important}
-.text-action{align-self:flex-start!important;margin-top:auto!important;color:var(--nx-accent)!important;background:transparent!important;border:0!important;font:700 11px Manrope!important;cursor:pointer!important}
+.text-action{align-self:flex-start!important;margin-top:auto!important;color:var(--nx-accent)!important;background:transparent!important;border:0!important;font:700 11px Times New Roman!important;cursor:pointer!important}
 .games-callout,.echo-note,.echo-help{border-radius:var(--nx-radius-sm)!important;background:var(--nx-surface-raised)!important;border:1px solid var(--nx-border-soft)!important;color:var(--nx-muted)!important;padding:14px 16px!important}
 .setup-checklist,.permission-summary{padding:18px!important;margin:14px 0!important}
 .setup-checklist-heading{display:flex!important;justify-content:space-between!important;align-items:flex-start!important;gap:12px!important}
 .setup-checklist-heading h3{font-size:16px!important;margin:5px 0!important}
 .setup-checklist-heading p{font-size:11px!important;color:var(--nx-muted)!important}
-button,.primary-button,.games-button,.echo-button,.btn{font-family:Manrope,Arial,sans-serif!important;transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease!important}
+button,.primary-button,.games-button,.echo-button,.btn{font-family:Times New Roman,Arial,sans-serif!important;transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease!important}
 .primary-button,.games-button,.echo-button,.btn.primary{min-height:38px!important;padding:10px 15px!important;border-radius:8px!important;background:#dce1ff!important;color:#111728!important;border:1px solid #dce1ff!important;font-size:11px!important;font-weight:800!important}
 .primary-button:hover,.games-button:hover,.echo-button:hover,.btn.primary:hover{background:#f1f2ff!important;transform:translateY(-1px)!important}
 button:not(.primary-button):not(.games-button):not(.echo-button):not(.tab):not(.text-action):not(.quiet):not(.btn){border-radius:8px}

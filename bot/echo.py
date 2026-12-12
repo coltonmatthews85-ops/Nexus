@@ -14,6 +14,7 @@ from typing import Any
 
 import discord
 import logging
+import os
 
 DEFAULT_STARTERS = [
     {"id": "help", "label": "General help", "phrases": ["help", "can i get help", "need help", "what can you do"], "intent": "help", "response": "", "enabled": True},
@@ -202,7 +203,7 @@ def _module_guide(guild: discord.Guild, intent: str, cfg: dict, bot: discord.Cli
             return "I couldn't find any visible server administrators."
         return "Server administrators: " + ", ".join(member.mention for member in members[:15])
     if intent == "links":
-        return f"NEXUS dashboard: https://nexus.onrender.com/\nUse the server's configured links for other destinations."
+        return f"NEXUS dashboard: {os.getenv('SITE_URL', 'https://nexus.nexus-bot.workers.dev').strip().rstrip('/')}\nUse the server's configured links for other destinations."
     return None
 
 class EchoModule:

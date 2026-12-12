@@ -1,7 +1,7 @@
 const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
 
 const PAGE_ASSETS = new Map([
-  ["/", "/index.html"],
+  ["/", "/"],
   ["/server-management", "/server-management.html"],
   ["/echo", "/echo.html"],
   ["/archives", "/archives.html"],

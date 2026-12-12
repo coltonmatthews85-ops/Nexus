@@ -848,7 +848,7 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         return JSONResponse({"detail": "Request origin could not be verified."}, status_code=403)
     try:
         body = await request.json()
-        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "verification", "roles_settings", "general", "echo", "archives", "games"}:
+        if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "verification", "roles_settings", "general", "echo", "archives", "games", "community_modules"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
         builder = body.get("builder", "")
         if body.get("section") == "games" and builder:

@@ -23,8 +23,6 @@ def install(client: discord.Client, management):
         rule = raid_cfg.get("builder_access", {}).get(key, {"mode": "roles", "role_ids": fallback})
         if not isinstance(rule, dict):
             return False
-        if rule.get("mode") == "open":
-            return True
         if rule.get("mode") != "roles":
             return False
         ids = {str(x) for x in rule.get("role_ids", []) if str(x).isdigit()}

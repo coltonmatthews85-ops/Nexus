@@ -7,6 +7,7 @@ import io
 import re
 import shutil
 from collections import defaultdict, deque
+from urllib.parse import urlparse
 from typing import Any
 
 import aiohttp
@@ -24,7 +25,7 @@ MUSIC_NOW: dict[int, dict[str, Any]] = {}
 XP_COOLDOWNS: dict[tuple[int, int], float] = {}
 XP_SAVE_TIMES: dict[int, float] = {}
 REP_COOLDOWNS: dict[tuple[int, int], str] = {}
-SAFE_MEME_SUBREDDITS = ("wholesomememes", "memes", "dankmemes")
+SAFE_MEME_SUBREDDITS = ("wholesomememes",)
 
 
 def _enabled(management, guild_id: int, module: str) -> bool:
@@ -70,6 +71,9 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
     async def music_track(query: str) -> dict[str, Any]:
         if yt_dlp is None:
             raise RuntimeError("Music playback dependencies are not installed yet.")
+        parsed = urlparse(query)
+        if parsed.scheme and (parsed.scheme not in {"http", "https"} or not parsed.netloc):
+            raise RuntimeError("Use a normal HTTPS/HTTP music link or search by title.")
         options = {
             "format": "bestaudio/best", "noplaylist": True, "quiet": True,
             "no_warnings": True, "default_search": "ytsearch1",

@@ -72,8 +72,13 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         if yt_dlp is None:
             raise RuntimeError("Music playback dependencies are not installed yet.")
         parsed = urlparse(query)
-        if parsed.scheme and (parsed.scheme not in {"http", "https"} or not parsed.netloc):
-            raise RuntimeError("Use a normal HTTPS/HTTP music link or search by title.")
+        if parsed.scheme:
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise RuntimeError("Use a normal HTTPS/HTTP music link or search by title.")
+            host = parsed.hostname.casefold().rstrip(".")
+            supported_hosts = ("youtube.com", "youtu.be", "soundcloud.com", "bandcamp.com", "vimeo.com", "twitch.tv", "mixcloud.com", "archive.org")
+            if not any(host == domain or host.endswith("." + domain) for domain in supported_hosts):
+                raise RuntimeError("That music link host isn't supported. Search by title or use a supported music provider.")
         options = {
             "format": "bestaudio/best", "noplaylist": True, "quiet": True,
             "no_warnings": True, "default_search": "ytsearch1",

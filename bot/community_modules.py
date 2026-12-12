@@ -39,6 +39,7 @@ async def _persist(management) -> None:
             await asyncio.wrap_future(future)
         except Exception:
             log.exception("Community module settings could not be persisted")
+            raise
 
 
 def _xp_needed(level: int) -> int:
@@ -625,7 +626,10 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
                 log.debug("Level-up announcement could not be sent in guild %s", guild_id)
         if now - XP_SAVE_TIMES.get(guild_id, 0.0) >= 60:
             XP_SAVE_TIMES[guild_id] = now
-            await _persist(management)
+            try:
+                await _persist(management)
+            except Exception:
+                log.exception("Could not persist XP updates for guild %s", guild_id)
 
     client.add_listener(on_message, "on_message")
     client.tree.add_command(music)

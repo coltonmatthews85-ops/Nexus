@@ -39,6 +39,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
 oauth_states: dict[str, float] = {}
 oauth_return_paths: dict[str, str] = {}
+oauth_redirect_uris: dict[str, str] = {}
 
 from . import server_management as management
 from . import echo
@@ -631,15 +632,24 @@ async def discord_login(request: Request):
     for expired_state, expiry in list(oauth_states.items()):
         if expiry < now:
             oauth_states.pop(expired_state, None)
+            oauth_return_paths.pop(expired_state, None)
+            oauth_redirect_uris.pop(expired_state, None)
     state = secrets.token_urlsafe(32)
     oauth_states[state] = now + 600
     return_path = request.query_params.get("next", "/server-management")
     if not return_path.startswith("/") or return_path.startswith("//") or "\\" in return_path:
         return_path = "/server-management"
     oauth_return_paths[state] = return_path
+    forwarded_host = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip()
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
+    if forwarded_host and forwarded_proto in {"http", "https"}:
+        redirect_uri = f"{forwarded_proto}://{forwarded_host}/auth/discord/callback"
+    else:
+        redirect_uri = OAUTH_REDIRECT_URI
+    oauth_redirect_uris[state] = redirect_uri
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
-        "redirect_uri": OAUTH_REDIRECT_URI,
+        "redirect_uri": redirect_uri,
         "response_type": "code",
         "scope": "identify guilds",
         "state": state,
@@ -657,6 +667,7 @@ async def discord_callback(request: Request):
     saved_state = request.cookies.get("nexus_oauth_state")
     expiry = oauth_states.pop(state or "", 0)
     return_path = oauth_return_paths.pop(state or "", "/server-management")
+    redirect_uri = oauth_redirect_uris.pop(state or "", OAUTH_REDIRECT_URI)
     if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state) or expiry < time.time():
         return JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please try again."}, status_code=400)
     try:
@@ -668,7 +679,7 @@ async def discord_callback(request: Request):
                     "client_secret": OAUTH_CLIENT_SECRET,
                     "grant_type": "authorization_code",
                     "code": code,
-                    "redirect_uri": OAUTH_REDIRECT_URI,
+                    "redirect_uri": redirect_uri,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
                 timeout=aiohttp.ClientTimeout(total=15),

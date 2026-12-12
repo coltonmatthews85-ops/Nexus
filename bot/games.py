@@ -450,7 +450,31 @@ def install(client: discord.Client, management):
                         continue
                     raid_config = (cfg.get("games") or {}).get("raid_config") or {}
                     settings = raid_config.get("raid_settings") or {}
-                    if not settings.get("auto_enabled", False) or current_raid(guild):
+                    if not settings.get("auto_enabled", False):
+                        continue
+                    existing_raid = current_raid(guild)
+                    if existing_raid:
+                        if existing_raid.get("status") == "lobby" and existing_raid.get("automatic") and now >= float(existing_raid.get("auto_start_at", now + 1)):
+                            channel = guild.get_channel(int(existing_raid.get("channel_id", 0)))
+                            if existing_raid.get("players"):
+                                existing_raid["status"] = "active"
+                                existing_raid["round"] = 1
+                                existing_raid["expires_at"] = now + int(existing_raid.get("duration_minutes", 30)) * 60
+                                await save_raid(guild, existing_raid)
+                                if isinstance(channel, discord.TextChannel):
+                                    await management.send_module_message(
+                                        channel, persona="games",
+                                        content=f"**{existing_raid['boss_name']}** raid has started automatically! Use /raid attack to take your turn.",
+                                        allowed_mentions=discord.AllowedMentions.none(),
+                                    )
+                            else:
+                                await save_raid(guild, None)
+                                if isinstance(channel, discord.TextChannel):
+                                    await management.send_module_message(
+                                        channel, persona="games",
+                                        content="The automatic raid lobby closed because nobody joined.",
+                                        allowed_mentions=discord.AllowedMentions.none(),
+                                    )
                         continue
                     interval = safe_int(settings.get("interval_minutes", 60), 60, 5, 10080)
                     if now - float(cfg.get("last_auto_raid_ts", 0) or 0) < interval * 60:
@@ -475,6 +499,7 @@ def install(client: discord.Client, management):
                         "max_players": safe_int(settings.get("max_players", 5), 5, 1, 25),
                         "duration_minutes": safe_int((boss or {}).get("duration_minutes", settings.get("duration_minutes", 30)), 30, 2, 720),
                         "channel_id": channel.id, "created_at": now,
+                        "auto_start_at": now + safe_int(settings.get("lobby_seconds", 60), 60, 15, 600),
                         "automatic": True,
                     }
                     cfg["last_auto_raid_ts"] = now
@@ -486,7 +511,7 @@ def install(client: discord.Client, management):
                         )
                         await management.send_module_message(
                             channel, persona="games",
-                            content="An automatic raid lobby has opened! Use **/raid join** to enter. A Raid Manager can use **/raid start** when the party is ready.",
+                            content="An automatic raid lobby has opened! Use **/raid join** before the lobby timer ends to enter. The battle will start automatically.",
                             allowed_mentions=discord.AllowedMentions.none(),
                         )
                     except (discord.Forbidden, discord.HTTPException, RuntimeError):

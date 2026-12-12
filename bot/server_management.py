@@ -5359,25 +5359,37 @@ async def api_update_archives(request: web.Request):
     identity = copy.deepcopy(current.get('identity') or {})
     name = payload.get('display_name', identity.get('display_name', 'Archives'))
     avatar = payload.get('avatar_url', identity.get('avatar_url'))
-    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
-        raise web.HTTPBadRequest(text='Archives display name must be 1–80 characters')
+    if not isinstance(name, str) or len(name.strip()) > 80:
+        raise web.HTTPBadRequest(text='Archives display name must be 0–80 characters')
+    name = name.strip() or 'Archives'
     if avatar in ('', None):
         avatar = None
-    elif isinstance(avatar, str) and avatar.startswith(('data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,')):
+    elif isinstance(avatar, str) and avatar.startswith(('data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/gif;base64,', 'data:image/webp;base64,')):
         try:
             stored_image = base64.b64decode(avatar.split(',', 1)[1], validate=True)
             if not stored_image or len(stored_image) > 5 * 1024 * 1024:
                 raise ValueError('image size')
-            avatar = 'data:image/png;base64,' + base64.b64encode(_normalize_webhook_avatar(stored_image)).decode('ascii')
+            normalized = _normalize_webhook_avatar(stored_image)
+            mime = 'image/gif' if normalized.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
+            avatar = f'data:{mime};base64,' + base64.b64encode(normalized).decode('ascii')
         except Exception:
             raise web.HTTPBadRequest(text='The uploaded Archives profile picture is invalid. Choose another image.')
     elif not isinstance(avatar, str) or len(avatar) > 2000 or urllib.parse.urlparse(avatar).scheme != 'https' or not urllib.parse.urlparse(avatar).netloc:
         raise web.HTTPBadRequest(text='Avatar must be a public HTTPS image URL')
+    else:
+        try:
+            imported = await _download_webhook_avatar(avatar)
+        except RuntimeError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        if not imported:
+            raise web.HTTPBadRequest(text='NEXUS could not import an image from that link.')
+        mime = 'image/gif' if imported.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
+        avatar = f'data:{mime};base64,' + base64.b64encode(imported).decode('ascii')
     modules = cfg.setdefault('enabled_modules', {})
     previous = bool(modules.get('archives', False))
     if enabled != previous and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A module command update is already in progress.')
-    cfg['archives'] = {'identity': {'display_name': name.strip(), 'avatar_url': avatar}, 'archive_channel_id': str(channel_id) if channel_id else None, 'retention_days': current.get('retention_days', 0)}
+    cfg['archives'] = {'identity': {'display_name': name, 'avatar_url': avatar}, 'archive_channel_id': str(channel_id) if channel_id else None, 'retention_days': current.get('retention_days', 0)}
     modules['archives'] = enabled
     cloud_save = save_config(config)
     if cloud_save is not None:

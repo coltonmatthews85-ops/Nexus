@@ -103,7 +103,7 @@ jobs:
           assert {"open", "join", "start", "attack", "status", "leave", "close", "stats", "inventory", "open_crate", "leaderboard", "boss", "technique", "crate"} <= {command.name for command in raid.commands}
           assert {"play", "skip", "pause", "resume", "stop", "queue", "playlist_save", "playlist_list", "playlist_play", "playlist_delete"} <= {command.name for command in management.bot.tree.get_command("music").commands}
           assert {"meme", "post", "emojis", "stickers", "emoji_add", "emoji_remove", "sticker_add", "sticker_remove"} <= {command.name for command in management.bot.tree.get_command("media").commands}
-          assert {"rank", "leaderboard", "profile", "rep"} <= {command.name for command in management.bot.tree.get_command("social").commands}
+          assert {"rank", "leaderboard", "profile", "rep", "achievements"} <= {command.name for command in management.bot.tree.get_command("social").commands}
           assert len(games_commands) == 1 and len(community_commands) == 3
           assert {command.name for command in archive_module.group.commands} >= {"conversation", "list", "search", "view", "delete"}
           assert "restore" not in names, "Legacy restore command is still registered"

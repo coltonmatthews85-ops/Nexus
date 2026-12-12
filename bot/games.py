@@ -317,6 +317,15 @@ def install(client: discord.Client, management):
             coins = safe_int(boss_data.get("coin_reward", 100), 100, 0, 1000000)
             xp = safe_int(boss_data.get("xp_reward", 75), 75, 0, 1000000)
             stats = management.gcfg(guild.id).setdefault("raid_player_stats", {})
+            crates = management.gcfg(guild.id).get("custom_crates", {})
+            techniques_library = management.gcfg(guild.id).get("custom_techniques", {})
+            crate_id = str(boss_data.get("crate_drop") or "")
+            crate_chance = safe_int(boss_data.get("crate_drop_chance_pct", 0), 0, 0, 100)
+            crate_min = safe_int(boss_data.get("crate_min", 1), 1, 1, 100)
+            crate_max = safe_int(boss_data.get("crate_max", crate_min), crate_min, crate_min, 100)
+            unlock_technique = str(boss_data.get("unlock_technique") or "")
+            reroll_chance = safe_int(boss_data.get("reroll_chance_pct", 0), 0, 0, 100)
+            reward_lines = []
             for player_id, player_data in raid["players"].items():
                 if int(player_data.get("damage", 0)) <= 0:
                     continue
@@ -324,10 +333,25 @@ def install(client: discord.Client, management):
                 record["coins"] = min(100000000, int(record.get("coins", 0)) + coins)
                 record["xp"] = min(100000000, int(record.get("xp", 0)) + xp)
                 record["raids_won"] = int(record.get("raids_won", 0)) + 1
+                extras = []
+                if crate_id and crate_id in crates and random.randint(1, 100) <= crate_chance:
+                    quantity = random.randint(crate_min, crate_max)
+                    inventory = record.setdefault("crates", {})
+                    inventory[crate_id] = min(100000, int(inventory.get(crate_id, 0)) + quantity)
+                    extras.append(f"{quantity}× {crates[crate_id].get('name', crate_id)}")
+                if unlock_technique and unlock_technique in techniques_library:
+                    unlocked = record.setdefault("unlocked_techniques", [])
+                    if unlock_technique not in unlocked:
+                        unlocked.append(unlock_technique)
+                        extras.append(f"unlocked {unlock_technique}")
+                if reroll_chance and random.randint(1, 100) <= reroll_chance:
+                    record["reroll_tokens"] = min(100000, int(record.get("reroll_tokens", 0)) + 1)
+                    extras.append("1 reroll token")
+                reward_lines.append(f"<@{player_id}> · {coins} coins · {xp} XP" + (f" · {', '.join(extras)}" if extras else ""))
             await save_raid(guild, None)
             embed = discord.Embed(
                 title="Raid Victory!",
-                description=f"{result}\n**{raid['boss_name']}** has been defeated!\nEach contributing player earned **{coins} coins** and **{xp} XP**.",
+                description=f"{result}\n**{raid['boss_name']}** has been defeated!\n\n" + "\n".join(reward_lines),
                 color=discord.Color.gold(),
             )
             try:
@@ -489,6 +513,11 @@ def install(client: discord.Client, management):
         embed.add_field(name="Coins", value=f"{int(record.get('coins', 0)):,}")
         embed.add_field(name="Raid XP", value=f"{int(record.get('xp', 0)):,}")
         embed.add_field(name="Victories", value=str(int(record.get("raids_won", 0))))
+        embed.add_field(name="Reroll Tokens", value=str(int(record.get("reroll_tokens", 0))))
+        crate_items = record.get("crates", {})
+        embed.add_field(name="Crates", value=", ".join(f"{name} ×{count}" for name, count in crate_items.items())[:1024] or "None", inline=False)
+        unlocked = record.get("unlocked_techniques", [])
+        embed.add_field(name="Unlocked Techniques", value=", ".join(unlocked)[:1024] or "None", inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @raid_group.command(name="leaderboard", description="Show the top raid contributors in this server.")

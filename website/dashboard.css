@@ -402,3 +402,6 @@ body{background:radial-gradient(ellipse at 14% 0%,#285ca52b,transparent 36%),rad
 select,input,textarea{background:#091326!important;border-color:#2c4569!important;color:#f7faff!important;font-family:"Times New Roman",Times,serif!important}
 input[type=checkbox]{accent-color:#9b78f5!important}
 :focus-visible{outline:2px solid #9b78f5!important;outline-offset:2px!important}
+
+/* Enforce one type system across nested module components. */
+*,*::before,*::after{font-family:"Times New Roman",Times,serif!important}

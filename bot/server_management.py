@@ -433,8 +433,8 @@ def setup_error_hint(error: Exception) -> str:
     return f'{type(error).__name__}: {str(error)[:180]}'
 
 
-_module_webhook_cache: dict[tuple[int, int], discord.Webhook] = {}
-_module_webhook_identity_cache: dict[tuple[int, int], tuple[str, str | None]] = {}
+_module_webhook_cache: dict[tuple[int, int, str], discord.Webhook] = {}
+_module_webhook_identity_cache: dict[tuple[int, int, str], tuple[str, str | None]] = {}
 _IMAGE_DECODE_LOCK = threading.RLock()
 
 def _normalize_webhook_avatar(data: bytes) -> bytes:
@@ -548,59 +548,79 @@ async def _download_webhook_avatar(url: str | None, *, png_only: bool = False) -
                 return _normalize_webhook_avatar(data)
     raise RuntimeError('NEXUS could not follow the image link.');
 
-async def send_module_message(channel: discord.abc.Messageable, **kwargs):
-    """Send through a per-server webhook whose actual Discord profile has the configured name and avatar."""
+async def send_module_message(channel: discord.abc.Messageable, *, persona: str = 'server_management', **kwargs):
+    """Send using the selected module's per-server webhook identity, or the normal bot identity."""
+    persona_key = str(persona or 'server_management').strip().casefold()
+    persona_settings = {
+        'server_management': ('server_management_identity', 'Server Management'),
+        'archives': ('archives', 'Archives'),
+    }
+    if persona_key not in persona_settings:
+        raise ValueError(f'Unsupported NEXUS webhook persona: {persona_key}')
+    config_key, default_name = persona_settings[persona_key]
     guild = getattr(channel, 'guild', None)
     thread = channel if isinstance(channel, discord.Thread) else None
     target = channel.parent if thread else channel
     if guild is None or not isinstance(target, discord.TextChannel):
         raise RuntimeError('Branded module messages require a server text channel or thread.')
-    identity = gcfg(guild.id).get('server_management_identity', {})
+    guild_config = gcfg(guild.id)
+    module_config = guild_config.get(config_key, {}) if persona_key == 'server_management' else guild_config.get(config_key, {})
+    identity = module_config if persona_key == 'server_management' else module_config.get('identity', {})
     configured_name = str(identity.get('display_name') or '').strip()[:80]
     avatar_url = identity.get('avatar_url') or None
-    # Empty identity means use NEXUS's real Discord account and avatar.
-    # Older saved defaults ("Server Management") are also treated as uncustomized.
-    if not configured_name and not avatar_url or configured_name == 'Server Management' and not avatar_url:
+    # Blank/default identity fields deliberately use NEXUS's real account, not a webhook.
+    if (not configured_name and not avatar_url) or (configured_name == default_name and not avatar_url):
         allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
         delete_after = kwargs.pop('delete_after', None)
         sent = await channel.send(**kwargs, allowed_mentions=allowed_mentions)
         if delete_after:
             asyncio.create_task(sent.delete(delay=float(delete_after)))
         return sent
+
     username = configured_name or (bot.user.name if bot.user else 'NEXUS')
-    key = (guild.id, target.id)
+    webhook_name = f'NEXUS {default_name}'
+    key = (guild.id, target.id, persona_key)
     webhook = _module_webhook_cache.get(key)
     if webhook is None:
         hooks = await target.webhooks()
-        webhook = discord.utils.get(hooks, name='Server Management')
+        webhook = discord.utils.get(hooks, name=webhook_name)
         if webhook is None:
-            webhook = await target.create_webhook(name=username, reason='SERVER MANAGEMENT custom identity')
+            webhook = await target.create_webhook(name=webhook_name, reason=f'NEXUS {default_name} custom identity')
         _module_webhook_cache[key] = webhook
+
     identity_key = (username, avatar_url)
     if _module_webhook_identity_cache.get(key) != identity_key:
         try:
-            avatar_bytes = (base64.b64decode(avatar_url.split(',', 1)[1], validate=True) if isinstance(avatar_url, str) and avatar_url.startswith('data:image/png;base64,') else await _download_webhook_avatar(avatar_url))
-        except RuntimeError as exc:
-            # A broken custom avatar must never prevent ticket panels, logs, or
-            # moderation notices from being delivered. Keep the current webhook
-            # avatar and report the image problem for diagnosis.
+            if isinstance(avatar_url, str) and avatar_url.startswith('data:image/') and ';base64,' in avatar_url:
+                avatar_bytes = base64.b64decode(avatar_url.split(',', 1)[1], validate=True)
+            elif isinstance(avatar_url, str) and avatar_url.startswith('https://'):
+                avatar_bytes = await _download_webhook_avatar(avatar_url)
+            elif bot.user:
+                avatar_bytes = await bot.user.display_avatar.read()
+            else:
+                avatar_bytes = None
+        except (RuntimeError, ValueError, discord.HTTPException) as exc:
             print(
-                f'Server Management webhook avatar could not be updated: guild={guild.id} '
-                f'channel={target.id} error={exc}',
+                f'{default_name} webhook avatar could not be updated: guild={guild.id} '
+                f'channel={target.id} error={type(exc).__name__}: {exc}',
                 flush=True,
             )
             _module_webhook_identity_cache[key] = identity_key
         else:
-            webhook = await webhook.edit(name=username, avatar=avatar_bytes, reason='Update SERVER MANAGEMENT webhook identity')
+            webhook = await webhook.edit(
+                name=webhook_name, avatar=avatar_bytes,
+                reason=f'Update NEXUS {default_name} webhook identity',
+            )
             _module_webhook_cache[key] = webhook
             _module_webhook_identity_cache[key] = identity_key
+
     allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
     delete_after = kwargs.pop('delete_after', None)
     try:
         send_options = {'wait': True, 'allowed_mentions': allowed_mentions}
         if thread is not None:
             send_options['thread'] = thread
-        sent = await webhook.send(**kwargs, **send_options)
+        sent = await webhook.send(username=username, **kwargs, **send_options)
         if delete_after:
             asyncio.create_task(sent.delete(delay=float(delete_after)))
         return sent

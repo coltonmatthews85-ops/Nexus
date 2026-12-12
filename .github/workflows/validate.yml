@@ -57,9 +57,11 @@ jobs:
         run: |
           python - <<'PY'
           from bot import server_management as management
-          from bot import archives
+          from bot import archives, games, community_modules
 
           archive_module = archives.install(management.bot, management)
+          games_commands = games.install(management.bot, management)
+          community_commands = community_modules.install(management.bot, management)
           names = {command.name for command in management.bot.tree.get_commands()}
           expected = {
               "tickets", "roles", "moderation", "automod",

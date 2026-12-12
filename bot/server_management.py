@@ -554,6 +554,7 @@ async def send_module_message(channel: discord.abc.Messageable, *, persona: str 
     persona_settings = {
         'server_management': ('server_management_identity', 'Server Management'),
         'archives': ('archives', 'Archives'),
+        'games': ('games', 'Games'),
     }
     if persona_key not in persona_settings:
         raise ValueError(f'Unsupported NEXUS webhook persona: {persona_key}')

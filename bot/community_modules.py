@@ -211,9 +211,10 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         if not await require_module(interaction, "music", "Music"):
             return
         voice = interaction.guild.voice_client if interaction.guild else None
-        if voice:
+        if interaction.guild:
             MUSIC_QUEUES[interaction.guild.id].clear()
             MUSIC_NOW.pop(interaction.guild.id, None)
+        if voice:
             if voice.is_playing() or voice.is_paused():
                 voice.stop()
             await voice.disconnect()
@@ -265,7 +266,7 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         if not emojis:
             await interaction.response.send_message("This server doesn't have any custom emojis yet.", ephemeral=True)
             return
-        lines = [f"{emoji}  ·  {'Animated' if emoji.animated else 'Static'}  ·  {'Managed' if emoji.managed else 'Custom'}" for emoji in emojis[:40]]
+        lines = [f"{emoji}  ·  ID {emoji.id}  ·  {'Animated' if emoji.animated else 'Static'}  ·  {'Managed' if emoji.managed else 'Custom'}" for emoji in emojis[:40]]
         embed = discord.Embed(title=f"Server Emojis ({len(emojis)})", description="\n".join(lines), color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -441,7 +442,7 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         await interaction.response.send_message(f"You gave {member.mention} one reputation point.", ephemeral=True)
 
     async def on_message(message: discord.Message):
-        if not message.guild or message.author.bot or not message.content.strip():
+        if not message.guild or message.author.bot or (not message.content.strip() and not message.attachments):
             return
         guild_id = message.guild.id
         if not _enabled(management, guild_id, "levels_social"):

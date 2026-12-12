@@ -223,18 +223,24 @@ class ArchivesModule:
         bot.tree.add_command(self.quote_context)
 
     async def archive_destination(self, interaction: discord.Interaction):
+        async def notify(message: str):
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+
         if not interaction.guild:
-            await interaction.response.send_message("Archives can only be used in a server.", ephemeral=True)
+            await notify("Archives can only be used in a server.")
             return None
         cfg = bucket(self.management, interaction.guild.id)
         channel_id = cfg["archives"].get("archive_channel_id")
         channel = interaction.guild.get_channel(int(channel_id)) if str(channel_id or "").isdigit() else None
         if not isinstance(channel, discord.TextChannel):
-            await interaction.response.send_message("Set an Archive destination channel in the NEXUS Archives dashboard first.", ephemeral=True)
+            await notify("Set an Archive destination channel in the NEXUS Archives dashboard first.")
             return None
         perms = channel.permissions_for(interaction.guild.me)
         if not (perms.view_channel and perms.send_messages and perms.attach_files):
-            await interaction.response.send_message("I need View Channel, Send Messages, and Attach Files in the Archive destination.", ephemeral=True)
+            await notify("I need View Channel, Send Messages, and Attach Files in the Archive destination.")
             return None
         return cfg, channel
 
@@ -377,13 +383,19 @@ class ArchivesModule:
         await self.save_quote(interaction, source_message.content, source_message=source_message, title=title)
 
     async def save_quote(self, interaction, text, author=None, source=None, source_message=None, title=None):
+        async def notify(message: str):
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+
         if not interaction.guild:
-            await interaction.response.send_message("Quotes can only be saved in a server.", ephemeral=True); return
+            await notify("Quotes can only be saved in a server."); return
         content = (source_message.content if source_message else text).strip()
         if not content:
-            await interaction.response.send_message("There is no text to quote.", ephemeral=True); return
+            await notify("There is no text to quote."); return
         if len(content) > 3500:
-            await interaction.response.send_message("Quotes must be 3,500 characters or fewer.", ephemeral=True); return
+            await notify("Quotes must be 3,500 characters or fewer."); return
         destination = await self.archive_destination(interaction)
         if destination is None: return
         cfg, channel = destination

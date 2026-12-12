@@ -1,0 +1,383 @@
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import logging
+import math
+import os
+import re
+import shutil
+from collections import defaultdict, deque
+from typing import Any
+from urllib.parse import urlparse
+
+import aiohttp
+import discord
+from discord import app_commands
+
+try:
+    import yt_dlp
+except ImportError:  # Music commands remain available with a clear runtime message.
+    yt_dlp = None
+
+log = logging.getLogger("nexus.community")
+MUSIC_QUEUES: dict[int, deque[dict[str, Any]]] = defaultdict(deque)
+MUSIC_NOW: dict[int, dict[str, Any]] = {}
+XP_COOLDOWNS: dict[tuple[int, int], float] = {}
+XP_SAVE_TIMES: dict[int, float] = {}
+REP_COOLDOWNS: dict[tuple[int, int], str] = {}
+SAFE_MEME_SUBREDDITS = ("wholesomememes", "memes", "dankmemes")
+
+
+def _enabled(management, guild_id: int, module: str) -> bool:
+    return bool(management.gcfg(guild_id).get("enabled_modules", {}).get(module, False))
+
+
+async def _persist(management) -> None:
+    future = management.save_config(management.config)
+    if future is not None:
+        try:
+            await asyncio.wrap_future(future)
+        except Exception:
+            log.exception("Community module settings could not be persisted")
+
+
+def _xp_needed(level: int) -> int:
+    return 100 + max(0, level) * 50
+
+
+def _level_for_xp(total: int) -> tuple[int, int]:
+    level = 0
+    remaining = max(0, int(total))
+    while remaining >= _xp_needed(level):
+        remaining -= _xp_needed(level)
+        level += 1
+    return level, remaining
+
+
+def install(client: discord.Client, management) -> list[app_commands.Command | app_commands.Group]:
+    music = app_commands.Group(name="music", description="Play music in a voice channel.")
+    media = app_commands.Group(name="media", description="Memes, emojis, and server stickers.")
+    social = app_commands.Group(name="social", description="Member levels, profiles, and reputation.")
+
+    async def require_module(interaction: discord.Interaction, module: str, label: str) -> bool:
+        if interaction.guild is None:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return False
+        if not _enabled(management, interaction.guild.id, module):
+            await interaction.response.send_message(f"{label} is disabled in this server. Enable it in the NEXUS dashboard.", ephemeral=True)
+            return False
+        return True
+
+    async def music_track(query: str) -> dict[str, Any]:
+        if yt_dlp is None:
+            raise RuntimeError("Music playback dependencies are not installed yet.")
+        options = {
+            "format": "bestaudio/best", "noplaylist": True, "quiet": True,
+            "no_warnings": True, "default_search": "ytsearch1",
+            "extract_flat": False, "skip_download": True,
+        }
+        def extract():
+            with yt_dlp.YoutubeDL(options) as ydl:
+                return ydl.extract_info(query, download=False)
+        info = await asyncio.to_thread(extract)
+        if info and "entries" in info:
+            info = next((entry for entry in info["entries"] if entry), None)
+        if not info or not info.get("url"):
+            raise RuntimeError("I couldn't find a playable audio stream for that search.")
+        return {
+            "title": str(info.get("title") or "Unknown track")[:180],
+            "url": info["url"],
+            "webpage_url": info.get("webpage_url") or query,
+            "duration": int(info.get("duration") or 0),
+            "requester": None,
+        }
+
+    async def play_next(guild: discord.Guild) -> None:
+        voice = guild.voice_client
+        if not voice or voice.is_playing() or voice.is_paused():
+            return
+        if not MUSIC_QUEUES[guild.id]:
+            MUSIC_NOW.pop(guild.id, None)
+            return
+        track = MUSIC_QUEUES[guild.id].popleft()
+        MUSIC_NOW[guild.id] = track
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            MUSIC_QUEUES[guild.id].appendleft(track)
+            MUSIC_NOW.pop(guild.id, None)
+            raise RuntimeError("FFmpeg is not installed on the bot host. Music playback needs FFmpeg.")
+        source = discord.FFmpegPCMAudio(
+            track["url"], executable=ffmpeg,
+            before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
+            options="-vn",
+        )
+        def after(error):
+            if error:
+                log.warning("Music playback ended with an error in guild %s: %s", guild.id, error)
+            future = asyncio.run_coroutine_threadsafe(play_next(guild), client.loop)
+            try:
+                future.result(timeout=0)
+            except Exception:
+                pass
+        voice.play(source, after=after)
+
+    @music.command(name="play", description="Play a search or audio/video URL in your voice channel.")
+    @app_commands.describe(query="A song title or supported URL")
+    async def music_play(interaction: discord.Interaction, query: str):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        if not isinstance(interaction.user, discord.Member) or not interaction.user.voice or not interaction.user.voice.channel:
+            await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            track = await music_track(query.strip())
+            track["requester"] = interaction.user.id
+            guild = interaction.guild
+            voice = guild.voice_client
+            target = interaction.user.voice.channel
+            if voice and voice.channel != target:
+                await voice.move_to(target)
+            elif not voice:
+                await target.connect()
+            MUSIC_QUEUES[guild.id].append(track)
+            if not guild.voice_client.is_playing() and not guild.voice_client.is_paused():
+                await play_next(guild)
+            await interaction.followup.send(
+                f"Queued **{discord.utils.escape_markdown(track['title'])}** · position {len(MUSIC_QUEUES[guild.id]) + (1 if guild.id in MUSIC_NOW else 0)}",
+                ephemeral=True,
+            )
+        except (RuntimeError, discord.DiscordException, OSError) as exc:
+            await interaction.followup.send(f"Music couldn't start: {exc}", ephemeral=True)
+
+    @music.command(name="skip", description="Skip the current track.")
+    async def music_skip(interaction: discord.Interaction):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        voice = interaction.guild.voice_client if interaction.guild else None
+        if not voice or not voice.is_playing():
+            await interaction.response.send_message("Nothing is playing right now.", ephemeral=True)
+            return
+        voice.stop()
+        await interaction.response.send_message("Skipped the current track.", ephemeral=True)
+
+    @music.command(name="pause", description="Pause the current track.")
+    async def music_pause(interaction: discord.Interaction):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        voice = interaction.guild.voice_client if interaction.guild else None
+        if not voice or not voice.is_playing():
+            await interaction.response.send_message("Nothing is playing right now.", ephemeral=True)
+            return
+        voice.pause()
+        await interaction.response.send_message("Playback paused.", ephemeral=True)
+
+    @music.command(name="resume", description="Resume paused playback.")
+    async def music_resume(interaction: discord.Interaction):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        voice = interaction.guild.voice_client if interaction.guild else None
+        if not voice or not voice.is_paused():
+            await interaction.response.send_message("Playback isn't paused.", ephemeral=True)
+            return
+        voice.resume()
+        await interaction.response.send_message("Playback resumed.", ephemeral=True)
+
+    @music.command(name="stop", description="Stop playback and clear the queue.")
+    async def music_stop(interaction: discord.Interaction):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        voice = interaction.guild.voice_client if interaction.guild else None
+        if voice:
+            MUSIC_QUEUES[interaction.guild.id].clear()
+            MUSIC_NOW.pop(interaction.guild.id, None)
+            if voice.is_playing() or voice.is_paused():
+                voice.stop()
+            await voice.disconnect()
+        await interaction.response.send_message("Playback stopped and the queue was cleared.", ephemeral=True)
+
+    @music.command(name="queue", description="Show the current track and upcoming queue.")
+    async def music_queue(interaction: discord.Interaction):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        guild_id = interaction.guild.id
+        current = MUSIC_NOW.get(guild_id)
+        queued = list(MUSIC_QUEUES[guild_id])[:10]
+        lines = [f"**Now playing:** {current['title']}" if current else "**Now playing:** Nothing"]
+        lines.extend(f"{i}. {item['title']}" for i, item in enumerate(queued, 1))
+        embed = discord.Embed(title="Music Queue", description="\n".join(lines), color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @media.command(name="meme", description="Get a safe-for-work meme.")
+    async def media_meme(interaction: discord.Interaction):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        await interaction.response.defer(thinking=True)
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
+                for subreddit in SAFE_MEME_SUBREDDITS:
+                    async with session.get(f"https://meme-api.com/gimme/{subreddit}") as response:
+                        if response.status != 200:
+                            continue
+                        data = await response.json(content_type=None)
+                    image_url = data.get("url", "")
+                    if data.get("nsfw") or data.get("spoiler") or not image_url.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")):
+                        continue
+                    embed = discord.Embed(title=str(data.get("title") or "Meme")[:240], color=discord.Color.blurple())
+                    embed.set_image(url=image_url)
+                    embed.set_footer(text=f"r/{subreddit} · NEXUS Media")
+                    await management.send_module_message(interaction.channel, persona="memes_media", embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                    await interaction.followup.send("Posted a meme.", ephemeral=True)
+                    return
+            await interaction.followup.send("No suitable meme was available right now. Try again later.", ephemeral=True)
+        except (aiohttp.ClientError, asyncio.TimeoutError, discord.DiscordException):
+            log.exception("Meme fetch failed")
+            await interaction.followup.send("The meme service is temporarily unavailable.", ephemeral=True)
+
+    @media.command(name="emojis", description="List this server's custom emojis.")
+    async def media_emojis(interaction: discord.Interaction):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        emojis = list(interaction.guild.emojis)
+        if not emojis:
+            await interaction.response.send_message("This server doesn't have any custom emojis yet.", ephemeral=True)
+            return
+        lines = [f"{emoji}  ·  {'Animated' if emoji.animated else 'Static'}  ·  {'Managed' if emoji.managed else 'Custom'}" for emoji in emojis[:40]]
+        embed = discord.Embed(title=f"Server Emojis ({len(emojis)})", description="\n".join(lines), color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @media.command(name="stickers", description="List this server's custom stickers.")
+    async def media_stickers(interaction: discord.Interaction):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        stickers = list(interaction.guild.stickers)
+        if not stickers:
+            await interaction.response.send_message("This server doesn't have any custom stickers yet.", ephemeral=True)
+            return
+        lines = [f"**{discord.utils.escape_markdown(sticker.name)}** · {sticker.format.name.title()} · {sticker.id}" for sticker in stickers[:30]]
+        embed = discord.Embed(title=f"Server Stickers ({len(stickers)})", description="\n".join(lines), color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @media.command(name="post", description="Post an image meme with a caption.")
+    @app_commands.describe(image="Upload an image", caption="Caption to display")
+    async def media_post(interaction: discord.Interaction, image: discord.Attachment, caption: str):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        if image.content_type not in {"image/png", "image/jpeg", "image/gif", "image/webp"} or image.size > 8 * 1024 * 1024:
+            await interaction.response.send_message("Upload a PNG, JPG, GIF, or WEBP image under 8 MB.", ephemeral=True)
+            return
+        embed = discord.Embed(description=caption[:1800], color=discord.Color.blurple())
+        embed.set_image(url=image.url)
+        await management.send_module_message(interaction.channel, persona="memes_media", embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await interaction.response.send_message("Your meme was posted.", ephemeral=True)
+
+    @social.command(name="rank", description="View your level and XP progress.")
+    @app_commands.describe(member="Member to view")
+    async def social_rank(interaction: discord.Interaction, member: discord.Member | None = None):
+        if not await require_module(interaction, "levels_social", "Levels & Social"):
+            return
+        target = member or interaction.user
+        cfg = management.gcfg(interaction.guild.id).setdefault("levels_social", {})
+        profiles = cfg.setdefault("profiles", {})
+        record = profiles.get(str(target.id), {})
+        xp = int(record.get("xp", 0))
+        level, progress = _level_for_xp(xp)
+        embed = discord.Embed(title=f"{target.display_name} · Level {level}", color=discord.Color.blurple())
+        embed.set_thumbnail(url=target.display_avatar.url)
+        embed.add_field(name="Total XP", value=f"{xp:,}", inline=True)
+        embed.add_field(name="Progress", value=f"{progress}/{_xp_needed(level)} XP", inline=True)
+        embed.add_field(name="Reputation", value=str(int(record.get("rep", 0))), inline=True)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @social.command(name="leaderboard", description="Show the top members by XP.")
+    async def social_leaderboard(interaction: discord.Interaction):
+        if not await require_module(interaction, "levels_social", "Levels & Social"):
+            return
+        profiles = management.gcfg(interaction.guild.id).setdefault("levels_social", {}).setdefault("profiles", {})
+        ranked = sorted(((int(v.get("xp", 0)), uid) for uid, v in profiles.items() if isinstance(v, dict)), reverse=True)[:10]
+        if not ranked:
+            await interaction.response.send_message("No XP has been earned yet. Chat activity starts the leaderboard.", ephemeral=True)
+            return
+        lines = []
+        for index, (xp, uid) in enumerate(ranked, 1):
+            member = interaction.guild.get_member(int(uid))
+            name = member.display_name if member else f"Former member ({uid})"
+            level, _ = _level_for_xp(xp)
+            lines.append(f"**{index}.** {discord.utils.escape_markdown(name)} · Level {level} · {xp:,} XP")
+        embed = discord.Embed(title="Server Leaderboard", description="\n".join(lines), color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @social.command(name="profile", description="Set or view your social profile.")
+    @app_commands.describe(bio="A short profile bio (leave blank to view)")
+    async def social_profile(interaction: discord.Interaction, bio: str | None = None):
+        if not await require_module(interaction, "levels_social", "Levels & Social"):
+            return
+        cfg = management.gcfg(interaction.guild.id).setdefault("levels_social", {})
+        profiles = cfg.setdefault("profiles", {})
+        record = profiles.setdefault(str(interaction.user.id), {"xp": 0, "rep": 0})
+        if bio is not None:
+            record["bio"] = bio.strip()[:160]
+            await _persist(management)
+        embed = discord.Embed(title=f"{interaction.user.display_name}'s Profile", description=record.get("bio") or "No bio set yet.", color=discord.Color.blurple())
+        embed.set_thumbnail(url=interaction.user.display_avatar.url)
+        embed.add_field(name="Level", value=str(_level_for_xp(int(record.get("xp", 0)))[0]))
+        embed.add_field(name="Reputation", value=str(int(record.get("rep", 0))))
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @social.command(name="rep", description="Give another member one reputation point per day.")
+    async def social_rep(interaction: discord.Interaction, member: discord.Member):
+        if not await require_module(interaction, "levels_social", "Levels & Social"):
+            return
+        if member.bot or member.id == interaction.user.id:
+            await interaction.response.send_message("You can give reputation to another server member, not yourself or a bot.", ephemeral=True)
+            return
+        cfg = management.gcfg(interaction.guild.id).setdefault("levels_social", {})
+        profiles = cfg.setdefault("profiles", {})
+        giver = profiles.setdefault(str(interaction.user.id), {"xp": 0, "rep": 0})
+        today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        if giver.get("last_rep_date") == today:
+            await interaction.response.send_message("You've already given reputation today.", ephemeral=True)
+            return
+        receiver = profiles.setdefault(str(member.id), {"xp": 0, "rep": 0})
+        receiver["rep"] = min(1000000, int(receiver.get("rep", 0)) + 1)
+        giver["last_rep_date"] = today
+        await _persist(management)
+        await interaction.response.send_message(f"You gave {member.mention} one reputation point.", ephemeral=True)
+
+    async def on_message(message: discord.Message):
+        if not message.guild or message.author.bot or not message.content.strip():
+            return
+        guild_id = message.guild.id
+        if not _enabled(management, guild_id, "levels_social"):
+            return
+        now = asyncio.get_running_loop().time()
+        key = (guild_id, message.author.id)
+        if now - XP_COOLDOWNS.get(key, 0.0) < 60:
+            return
+        XP_COOLDOWNS[key] = now
+        cfg = management.gcfg(guild_id).setdefault("levels_social", {})
+        profiles = cfg.setdefault("profiles", {})
+        record = profiles.setdefault(str(message.author.id), {"xp": 0, "rep": 0})
+        old_level, _ = _level_for_xp(int(record.get("xp", 0)))
+        record["xp"] = min(100000000, int(record.get("xp", 0)) + 15 + (message.author.id % 11))
+        new_level, _ = _level_for_xp(record["xp"])
+        if new_level > old_level:
+            channel = message.channel
+            try:
+                await management.send_module_message(
+                    channel, persona="levels_social",
+                    content=f"🎉 {message.author.mention} reached **Level {new_level}**!",
+                    allowed_mentions=discord.AllowedMentions(users=True),
+                )
+            except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                log.debug("Level-up announcement could not be sent in guild %s", guild_id)
+        if now - XP_SAVE_TIMES.get(guild_id, 0.0) >= 60:
+            XP_SAVE_TIMES[guild_id] = now
+            await _persist(management)
+
+    client.add_listener(on_message, "on_message")
+    client.tree.add_command(music)
+    client.tree.add_command(media)
+    client.tree.add_command(social)
+    return [music, media, social]

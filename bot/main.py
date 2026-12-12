@@ -72,7 +72,7 @@ def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
         ("Archives", "Books, notes, pages, and saved knowledge.", "archives"),
         ("Music", "Voice playback, queues, skip, pause, resume, and playback controls.", "music"),
         ("Memes, Stickers & Emojis", "Safe memes, image posts, and server emoji/sticker directories.", "memes_media"),
-        ("Levels & Social", "Chat XP, levels, leaderboards, member profiles, and reputation.", "levels_social"),
+        ("Levels & Social", "Chat XP, levels, leaderboards, member profiles, badges, achievements, and reputation.", "levels_social"),
         ("Games", "Playable boss raids, scheduled lobbies, builders, crates, rewards, and progression.", "games"),
     ]
     lines = []
@@ -111,7 +111,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "archives": ("Archives", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
         "music": ("Music", "Use /music play to search for a track or paste a supported URL. Use /music queue, /music skip, /music pause, /music resume, and /music stop to control playback. Save, list, play, and delete server playlists with /music playlist_save, /music playlist_list, /music playlist_play, and /music playlist_delete. The bot needs voice permissions, FFmpeg, and voice dependencies on its host."),
         "memes, stickers & emojis": ("Memes, Stickers & Emojis", "Use /media meme for a family-friendly meme and /media post to publish an uploaded image. Use /media emojis and /media stickers to browse server media. Members with Manage Emojis and Stickers can use /media emoji_add, /media emoji_remove, /media sticker_add, and /media sticker_remove."),
-        "levels & social": ("Levels & Social", "Chat earns XP once per minute. Enable Message Content Intent in the Discord Developer Portal. Use /social rank, /social leaderboard, /social profile, and /social rep to view progress and interact with member profiles."),
+        "levels & social": ("Levels & Social", "Chat earns XP once per minute. Enable Message Content Intent in the Discord Developer Portal. Use /social rank, /social leaderboard, /social profile, /social rep, and /social achievements for progress, badges, and milestones."),
         "games": ("Games", "Use /raid open to create a lobby, /raid join to enter, /raid start to begin, and /raid attack [technique] to fight. Use /raid status, /raid stats, /raid inventory, /raid open_crate, and /raid leaderboard for progress and rewards. Raid Managers and administrators control lobbies; configured Builder roles create new raid content."),
     }
     if module:

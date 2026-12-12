@@ -405,3 +405,36 @@ input[type=checkbox]{accent-color:#9b78f5!important}
 
 /* Enforce one type system across nested module components. */
 *,*::before,*::after{font-family:"Times New Roman",Times,serif!important}
+
+
+/* FINAL BUTTON SIZE STANDARD — action buttons share one geometry site-wide.
+   Navigation tabs, text links, switches and icon-only controls keep their own compact sizing. */
+button:not(.tab):not(.text-action):not(.quiet):not(.switch):not(.icon-button),
+input[type="button"],
+input[type="submit"],
+.button,
+.primary-button,
+.echo-button,
+.games-button,
+.btn,
+.nav-cta {
+  box-sizing: border-box !important;
+  min-height: 44px !important;
+  height: 44px !important;
+  padding: 0 16px !important;
+  line-height: 1.2 !important;
+  font-size: 13px !important;
+  border-radius: 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
+}
+button.tab,
+.tabs button,
+button.text-action,
+button.quiet,
+button.switch,
+.icon-button {
+  height: auto !important;
+}

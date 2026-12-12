@@ -320,7 +320,8 @@ class ArchivesModule:
             reader = ArchiveBookView(record)
             embed = reader.make_embed()
             embed.set_author(name=identity.get("display_name") or "Archives")
-            posted = await archive_channel.send(
+            posted = await self.management.send_module_message(
+                archive_channel, persona="archives",
                 embed=embed, view=reader,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
@@ -414,12 +415,12 @@ class ArchivesModule:
         identity = cfg["archives"].get("identity", {})
         # Avoid passing stored/imported avatar strings to Discord's
         # author.icon_url field; use the attachment thumbnail for PNG avatars.
-        avatar_file = identity_avatar_attachment(identity)
         embed.set_author(name=identity.get("display_name") or "Archives")
-        if avatar_file:
-            embed.set_thumbnail(url="attachment://archives-avatar.png")
         embed.set_footer(text=f"NEXUS Archives · Quote {record['id']}")
-        await channel.send(embed=embed, files=[avatar_file] if avatar_file else [], allowed_mentions=discord.AllowedMentions.none())
+        await self.management.send_module_message(
+            channel, persona="archives", embed=embed,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
         await interaction.followup.send(f"Quote saved as {record['id']}.", ephemeral=True)
 
     async def quote_message(self, interaction: discord.Interaction, message: discord.Message):

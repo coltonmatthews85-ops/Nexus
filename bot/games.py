@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import random
+import time
 import discord
 from discord import app_commands
 
@@ -81,6 +83,251 @@ def install(client: discord.Client, management):
     @raid_group.command(name="rewards", description="Open the Boss Rewards Builder.")
     async def rewards(interaction: discord.Interaction):
         await open_builder(interaction, "rewards", "rewards")
+
+    def manager_allowed(member: discord.Member, guild: discord.Guild) -> bool:
+        if member.guild_permissions.administrator or member.id == guild.owner_id:
+            return True
+        ids = {str(x) for x in ((management.gcfg(guild.id).get("games") or {}).get("raid_config") or {}).get("raid_manager_role_ids", [])}
+        return any(str(role.id) in ids for role in member.roles)
+
+    def current_raid(guild: discord.Guild) -> dict | None:
+        raid = management.gcfg(guild.id).get("active_raid")
+        if not isinstance(raid, dict) or raid.get("status") not in {"lobby", "active"}:
+            return None
+        if time.time() - float(raid.get("created_at", 0)) > 43200:
+            management.gcfg(guild.id).pop("active_raid", None)
+            management.save_config(management.config)
+            return None
+        return raid
+
+    async def save_raid(guild: discord.Guild, raid: dict | None) -> None:
+        cfg = management.gcfg(guild.id)
+        if raid is None:
+            cfg.pop("active_raid", None)
+        else:
+            cfg["active_raid"] = raid
+        future = management.save_config(management.config)
+        if future is not None:
+            import asyncio
+            await asyncio.wrap_future(future)
+
+    def raid_embed(raid: dict) -> discord.Embed:
+        players = raid.get("players", {})
+        lines = [
+            f"<@{uid}> · {max(0, int(p.get('hp', 0)))}/{int(p.get('max_hp', 100))} HP · {int(p.get('damage', 0))} damage"
+            for uid, p in players.items()
+        ]
+        embed = discord.Embed(
+            title=f"Raid · {raid.get('boss_name', 'Unknown Boss')}",
+            description=(
+                f"**Boss HP:** {max(0, int(raid.get('boss_hp', 0)))}/{int(raid.get('boss_max_hp', 1))}\n"
+                f"**Status:** {str(raid.get('status', 'lobby')).title()}\n"
+                f"**Players:** {len(players)}/{int(raid.get('max_players', 5))}\n\n"
+                + ("\n".join(lines) if lines else "No players have joined yet.")
+            ),
+            color=discord.Color.blurple(),
+        )
+        embed.set_footer(text=f"NEXUS Raids · Round {int(raid.get('round', 0))}")
+        return embed
+
+    @raid_group.command(name="open", description="Open a raid lobby for your server.")
+    @app_commands.describe(boss_name="Name of a configured boss (optional)")
+    async def raid_open(interaction: discord.Interaction, boss_name: str | None = None):
+        guild = interaction.guild
+        if not guild or not isinstance(interaction.user, discord.Member):
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        if not management.gcfg(guild.id).get("enabled_modules", {}).get("games", False):
+            await interaction.response.send_message("Games is disabled. Enable it in the NEXUS dashboard first.", ephemeral=True)
+            return
+        if not manager_allowed(interaction.user, guild):
+            await interaction.response.send_message("Only a Raid Manager, server administrator, or server owner can open a raid.", ephemeral=True)
+            return
+        if current_raid(guild):
+            await interaction.response.send_message("A raid is already open in this server. Use /raid status to view it.", ephemeral=True)
+            return
+        cfg = management.gcfg(guild.id)
+        library = cfg.get("custom_bosses", [])
+        bosses = [b for b in library if isinstance(b, dict) and str(b.get("name", "")).strip()]
+        boss = next((b for b in bosses if b["name"].casefold() == (boss_name or "").casefold()), None) if boss_name else (random.choice(bosses) if bosses else None)
+        if boss_name and boss is None:
+            await interaction.response.send_message("That boss isn't in this server's Boss Library. Add it in the Boss Builder first.", ephemeral=True)
+            return
+        settings = ((cfg.get("games") or {}).get("raid_config") or {}).get("raid_settings") or {}
+        hp = max(100, min(1000000, int((boss or {}).get("health", (boss or {}).get("max_health", 1000)) or 1000)))
+        raid = {
+            "status": "lobby", "boss_name": str((boss or {}).get("name", "Cursed Guardian"))[:80],
+            "boss_hp": hp, "boss_max_hp": hp,
+            "boss_damage": max(5, min(500, int((boss or {}).get("damage", 25) or 25))),
+            "boss_data": boss or {}, "players": {}, "round": 0,
+            "max_players": max(1, min(25, int(settings.get("max_players", 5)))),
+            "channel_id": interaction.channel_id, "created_at": time.time(),
+        }
+        await save_raid(guild, raid)
+        await interaction.response.send_message(embed=raid_embed(raid))
+        try:
+            await management.send_module_message(
+                interaction.channel, persona="games",
+                content="A raid lobby has opened! Use **/raid join** to enter and **/raid status** to view the party.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except (discord.Forbidden, discord.HTTPException, RuntimeError):
+            pass
+
+    @raid_group.command(name="join", description="Join the currently open server raid.")
+    async def raid_join(interaction: discord.Interaction):
+        guild = interaction.guild
+        if not guild:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        if not management.gcfg(guild.id).get("enabled_modules", {}).get("games", False):
+            await interaction.response.send_message("Games is disabled in this server.", ephemeral=True)
+            return
+        raid = current_raid(guild)
+        if not raid or raid.get("status") != "lobby":
+            await interaction.response.send_message("There isn't an open raid lobby right now.", ephemeral=True)
+            return
+        uid = str(interaction.user.id)
+        if uid in raid["players"]:
+            await interaction.response.send_message("You're already in this raid.", ephemeral=True)
+            return
+        if len(raid["players"]) >= int(raid.get("max_players", 5)):
+            await interaction.response.send_message("This raid party is full.", ephemeral=True)
+            return
+        raid["players"][uid] = {"hp": 100, "max_hp": 100, "damage": 0, "acted_round": -1}
+        await save_raid(guild, raid)
+        await interaction.response.send_message(f"{interaction.user.mention} joined **{raid['boss_name']}**.", allowed_mentions=discord.AllowedMentions(users=True))
+
+    @raid_group.command(name="start", description="Start the raid battle (Raid Manager only).")
+    async def raid_start(interaction: discord.Interaction):
+        guild = interaction.guild
+        if not guild or not isinstance(interaction.user, discord.Member):
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        raid = current_raid(guild)
+        if not raid or raid.get("status") != "lobby":
+            await interaction.response.send_message("There isn't a raid lobby ready to start.", ephemeral=True)
+            return
+        if not manager_allowed(interaction.user, guild):
+            await interaction.response.send_message("Only a Raid Manager, server administrator, or server owner can start a raid.", ephemeral=True)
+            return
+        if not raid.get("players"):
+            await interaction.response.send_message("At least one player must join before the raid starts.", ephemeral=True)
+            return
+        raid["status"] = "active"
+        raid["round"] = 1
+        await save_raid(guild, raid)
+        await interaction.response.send_message(embed=raid_embed(raid))
+
+    @raid_group.command(name="attack", description="Attack the raid boss.")
+    @app_commands.describe(technique="Optional technique name from the server's Technique Library")
+    async def raid_attack(interaction: discord.Interaction, technique: str | None = None):
+        guild = interaction.guild
+        if not guild:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        raid = current_raid(guild)
+        if not raid or raid.get("status") != "active":
+            await interaction.response.send_message("There isn't an active raid battle.", ephemeral=True)
+            return
+        uid = str(interaction.user.id)
+        player = raid.get("players", {}).get(uid)
+        if not player or int(player.get("hp", 0)) <= 0:
+            await interaction.response.send_message("Join the raid while its lobby is open to participate.", ephemeral=True)
+            return
+        round_no = int(raid.get("round", 1))
+        if int(player.get("acted_round", -1)) == round_no:
+            await interaction.response.send_message("You've already taken your action this round. Wait for the next round.", ephemeral=True)
+            return
+        techniques = management.gcfg(guild.id).get("custom_techniques", {})
+        selected = next((v for k, v in techniques.items() if k.casefold() == technique.casefold()), None) if technique and isinstance(techniques, dict) else None
+        if technique and selected is None:
+            await interaction.response.send_message("That technique isn't in this server's Technique Library.", ephemeral=True)
+            return
+        base_damage = int((selected or {}).get("damage", (selected or {}).get("base_damage", 30)) or 30)
+        damage = max(5, min(500, base_damage + random.randint(-5, 10)))
+        raid["boss_hp"] = max(0, int(raid["boss_hp"]) - damage)
+        player["damage"] = int(player.get("damage", 0)) + damage
+        player["acted_round"] = round_no
+        result = f"{interaction.user.mention} dealt **{damage}** damage"
+        if technique:
+            result += f" with **{discord.utils.escape_markdown(technique)}**"
+        if raid["boss_hp"] <= 0:
+            raid["status"] = "complete"
+            boss_data = raid.get("boss_data") or {}
+            coins = max(0, min(1000000, int(boss_data.get("coin_reward", 100) or 100)))
+            xp = max(0, min(1000000, int(boss_data.get("xp_reward", 75) or 75)))
+            stats = management.gcfg(guild.id).setdefault("raid_player_stats", {})
+            for player_id, player_data in raid["players"].items():
+                if int(player_data.get("damage", 0)) <= 0:
+                    continue
+                record = stats.setdefault(player_id, {"coins": 0, "xp": 0, "raids_won": 0})
+                record["coins"] = min(100000000, int(record.get("coins", 0)) + coins)
+                record["xp"] = min(100000000, int(record.get("xp", 0)) + xp)
+                record["raids_won"] = int(record.get("raids_won", 0)) + 1
+            await save_raid(guild, None)
+            embed = discord.Embed(
+                title="Raid Victory!",
+                description=f"{result}\n**{raid['boss_name']}** has been defeated!\nEach contributing player earned **{coins} coins** and **{xp} XP**.",
+                color=discord.Color.gold(),
+            )
+            await interaction.response.send_message(embed=embed)
+            future = management.save_config(management.config)
+            if future is not None:
+                import asyncio
+                await asyncio.wrap_future(future)
+            return
+        living = [p for p in raid["players"].values() if int(p.get("hp", 0)) > 0]
+        if living:
+            target = random.choice(living)
+            boss_damage = int(raid.get("boss_damage", 25))
+            incoming = random.randint(max(5, boss_damage - 5), min(500, boss_damage + 10))
+            target["hp"] = max(0, int(target["hp"]) - incoming)
+            result += f"\nThe boss counterattacked for **{incoming}** damage."
+        if not any(int(p.get("hp", 0)) > 0 for p in raid["players"].values()):
+            await save_raid(guild, None)
+            await interaction.response.send_message(f"**Raid failed.** {raid['boss_name']} overwhelmed the party.")
+            return
+        if all(int(p.get("acted_round", -1)) == round_no or int(p.get("hp", 0)) <= 0 for p in raid["players"].values()):
+            raid["round"] = round_no + 1
+        await save_raid(guild, raid)
+        await interaction.response.send_message(result, allowed_mentions=discord.AllowedMentions(users=True))
+
+    @raid_group.command(name="status", description="View the current raid party and boss health.")
+    async def raid_status(interaction: discord.Interaction):
+        raid = current_raid(interaction.guild) if interaction.guild else None
+        if not raid:
+            await interaction.response.send_message("There is no active raid in this server.", ephemeral=True)
+            return
+        await interaction.response.send_message(embed=raid_embed(raid), ephemeral=True)
+
+    @raid_group.command(name="leave", description="Leave the current raid lobby.")
+    async def raid_leave(interaction: discord.Interaction):
+        guild = interaction.guild
+        raid = current_raid(guild) if guild else None
+        if not raid or raid.get("status") != "lobby":
+            await interaction.response.send_message("You can only leave before the raid starts.", ephemeral=True)
+            return
+        if raid.get("players", {}).pop(str(interaction.user.id), None) is None:
+            await interaction.response.send_message("You're not in this raid.", ephemeral=True)
+            return
+        await save_raid(guild, raid)
+        await interaction.response.send_message("You left the raid lobby.", ephemeral=True)
+
+    @raid_group.command(name="close", description="Close the current raid (Raid Manager only).")
+    async def raid_close(interaction: discord.Interaction):
+        guild = interaction.guild
+        if not guild or not isinstance(interaction.user, discord.Member):
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        if not manager_allowed(interaction.user, guild):
+            await interaction.response.send_message("Only a Raid Manager, server administrator, or server owner can close a raid.", ephemeral=True)
+            return
+        if not current_raid(guild):
+            await interaction.response.send_message("There isn't a raid to close.", ephemeral=True)
+            return
+        await save_raid(guild, None)
+        await interaction.response.send_message("The raid has been closed.", ephemeral=True)
 
     client.tree.add_command(raid_group)
     return [raid_group]

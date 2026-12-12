@@ -100,7 +100,7 @@ async function loadConfig(){
   $("archives-enabled").checked=!!currentConfig.modules?.archives;
   const sync=currentConfig.module_sync||{};
   $("module-status").textContent=sync.state==="pending"?"Settings saved. Discord is publishing Archives commands…":sync.state==="failed"?"Command publishing failed. Check the NEXUS logs.":$("archives-enabled").checked?"ARCHIVES is enabled. Its commands are available in this server.":"ARCHIVES is off. Enable it to publish its commands.";
-  $("archive-display-name").value=identity.display_name||"Archives";
+  $("archive-display-name").value=identity.display_name==="Archives"&&!identity.avatar_url?"":(identity.display_name||"");
   const savedAvatar=identity.avatar_url||"";
   $("archive-avatar-url").value=savedAvatar.startsWith("data:image/")?"":savedAvatar;
   $("archive-avatar-file").value="";selectedAvatarData=null;
@@ -134,7 +134,7 @@ $("archive-avatar-file").addEventListener("change",async()=>{
 $("save-identity").addEventListener("click",async()=>{
   const button=$("save-identity");button.disabled=true;$("identity-status").textContent="Saving…";
   try{
-    await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values:{enabled:$("archives-enabled").checked,display_name:$("archive-display-name").value.trim(),avatar_url:selectedAvatarData||$("archive-avatar-url").value.trim()||currentConfig?.archives?.identity?.avatar_url||null}})});
+    await api("/api/dashboard/guilds/"+encodeURIComponent(selectedGuild)+"/config",{method:"PATCH",body:JSON.stringify({section:"archives",values:{enabled:$("archives-enabled").checked,display_name:$("archive-display-name").value.trim(),avatar_url:selectedAvatarData||$("archive-avatar-url").value.trim()||null}})});
     selectedAvatarData=null;await loadConfig();$("identity-status").textContent="Archives identity saved.";toast("Archives identity saved.");
   }catch(error){$("identity-status").textContent=error.message;toast(error.message);}
   finally{button.disabled=false;}

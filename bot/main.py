@@ -616,6 +616,11 @@ async def raids_page():
     return FileResponse(WEBSITE / "raids.html")
 
 
+@app.get("/community", include_in_schema=False)
+async def community_page():
+    return FileResponse(WEBSITE / "community.html")
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok", "service": "nexus"}

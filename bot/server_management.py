@@ -582,11 +582,21 @@ async def send_module_message(channel: discord.abc.Messageable, *, persona: str 
     key = (guild.id, target.id, persona_key)
     webhook = _module_webhook_cache.get(key)
     if webhook is None:
-        hooks = await target.webhooks()
-        webhook = discord.utils.get(hooks, name=webhook_name)
-        if webhook is None:
-            webhook = await target.create_webhook(name=webhook_name, reason=f'NEXUS {default_name} custom identity')
-        _module_webhook_cache[key] = webhook
+        try:
+            hooks = await target.webhooks()
+            webhook = discord.utils.get(hooks, name=webhook_name)
+            if webhook is None:
+                webhook = await target.create_webhook(name=webhook_name, reason=f'NEXUS {default_name} custom identity')
+            _module_webhook_cache[key] = webhook
+        except discord.Forbidden:
+            # Custom identities are optional; never let missing Manage Webhooks
+            # permission block the underlying module action.
+            allowed_mentions = kwargs.pop('allowed_mentions', discord.AllowedMentions.none())
+            delete_after = kwargs.pop('delete_after', None)
+            sent = await channel.send(**kwargs, allowed_mentions=allowed_mentions)
+            if delete_after:
+                asyncio.create_task(sent.delete(delay=float(delete_after)))
+            return sent
 
     identity_key = (username, avatar_url)
     if _module_webhook_identity_cache.get(key) != identity_key:

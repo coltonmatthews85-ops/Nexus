@@ -1,0 +1,25 @@
+name: Restore supplied NEXUS website
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract the uploaded website exactly as supplied
+        run: |
+          mkdir -p /tmp/nexus-website
+          unzip -o nexus-website-update.zip -d /tmp/nexus-website
+          test -f /tmp/nexus-website/website/index.html
+          cp -a /tmp/nexus-website/website/. website/
+      - name: Commit the nine supplied website files and remove this helper
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add website/echo.html website/archives.html website/nexus-theme.css website/nexus-fx.js website/index.html website/community.html website/raids.html website/games.html website/server-management.html
+          git rm .github/workflows/restore-supplied-website.yml
+          git commit -m "Restore supplied NEXUS website files verbatim"
+          git push

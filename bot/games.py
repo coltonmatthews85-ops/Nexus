@@ -499,7 +499,7 @@ def install(client: discord.Client, management):
                         "max_players": safe_int(settings.get("max_players", 5), 5, 1, 25),
                         "duration_minutes": safe_int((boss or {}).get("duration_minutes", settings.get("duration_minutes", 30)), 30, 2, 720),
                         "channel_id": channel.id, "created_at": now,
-                        "auto_start_at": now + safe_int(settings.get("lobby_seconds", 60), 60, 15, 600),
+                        "auto_start_at": now + safe_int(settings.get("lobby_seconds", 60), 60, 15, 3600),
                         "automatic": True,
                     }
                     cfg["last_auto_raid_ts"] = now

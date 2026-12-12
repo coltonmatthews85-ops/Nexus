@@ -1,10 +1,30 @@
 const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
 
+const PAGE_ASSETS = new Map([
+  ["/", "/index.html"],
+  ["/server-management", "/server-management.html"],
+  ["/echo", "/echo.html"],
+  ["/archives", "/archives.html"],
+  ["/games", "/games.html"],
+  ["/raids", "/raids.html"],
+  ["/community", "/community.html"],
+]);
+
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
-    const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, BACKEND_ORIGIN);
 
+    // Serve the website pages and static files from this Worker deployment.
+    // API, authentication, and health requests continue to the live bot backend.
+    if ((request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
+      const assetUrl = new URL(request.url);
+      assetUrl.pathname = PAGE_ASSETS.get(incomingUrl.pathname) || incomingUrl.pathname;
+      const assetRequest = new Request(assetUrl.toString(), request);
+      const assetResponse = await env.ASSETS.fetch(assetRequest);
+      if (assetResponse.status !== 404) return assetResponse;
+    }
+
+    const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, BACKEND_ORIGIN);
     const headers = new Headers(request.headers);
     headers.set("x-forwarded-proto", incomingUrl.protocol.slice(0, -1));
     headers.set("x-forwarded-host", incomingUrl.host);

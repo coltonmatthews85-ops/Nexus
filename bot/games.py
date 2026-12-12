@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import random
 import time
 import discord
 from discord import app_commands
+
+log = logging.getLogger('nexus.games')
 
 
 def install(client: discord.Client, management):

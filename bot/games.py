@@ -90,6 +90,17 @@ def install(client: discord.Client, management):
         ids = {str(x) for x in ((management.gcfg(guild.id).get("games") or {}).get("raid_config") or {}).get("raid_manager_role_ids", [])}
         return any(str(role.id) in ids for role in member.roles)
 
+    def safe_int(value, default: int, minimum: int, maximum: int) -> int:
+        try:
+            number = int(value)
+        except (TypeError, ValueError, OverflowError):
+            number = default
+        return max(minimum, min(maximum, number))
+
+    def in_raid_channel(interaction: discord.Interaction, raid: dict) -> bool:
+        channel_id = raid.get("channel_id")
+        return not channel_id or str(interaction.channel_id) == str(channel_id)
+
     def current_raid(guild: discord.Guild) -> dict | None:
         raid = management.gcfg(guild.id).get("active_raid")
         if not isinstance(raid, dict) or raid.get("status") not in {"lobby", "active"}:
@@ -154,13 +165,13 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("That boss isn't in this server's Boss Library. Add it in the Boss Builder first.", ephemeral=True)
             return
         settings = ((cfg.get("games") or {}).get("raid_config") or {}).get("raid_settings") or {}
-        hp = max(100, min(1000000, int((boss or {}).get("health", (boss or {}).get("max_health", 1000)) or 1000)))
+        hp = safe_int((boss or {}).get("health", (boss or {}).get("max_health", 1000)), 1000, 100, 1000000)
         raid = {
             "status": "lobby", "boss_name": str((boss or {}).get("name", "Cursed Guardian"))[:80],
             "boss_hp": hp, "boss_max_hp": hp,
-            "boss_damage": max(5, min(500, int((boss or {}).get("damage", 25) or 25))),
+            "boss_damage": safe_int((boss or {}).get("damage", 25), 25, 5, 500),
             "boss_data": boss or {}, "players": {}, "round": 0,
-            "max_players": max(1, min(25, int(settings.get("max_players", 5)))),
+            "max_players": safe_int(settings.get("max_players", 5), 5, 1, 25),
             "channel_id": interaction.channel_id, "created_at": time.time(),
         }
         await save_raid(guild, raid)
@@ -187,6 +198,9 @@ def install(client: discord.Client, management):
         if not raid or raid.get("status") != "lobby":
             await interaction.response.send_message("There isn't an open raid lobby right now.", ephemeral=True)
             return
+        if not in_raid_channel(interaction, raid):
+            await interaction.response.send_message("Join this raid from its configured activity channel.", ephemeral=True)
+            return
         uid = str(interaction.user.id)
         if uid in raid["players"]:
             await interaction.response.send_message("You're already in this raid.", ephemeral=True)
@@ -207,6 +221,9 @@ def install(client: discord.Client, management):
         raid = current_raid(guild)
         if not raid or raid.get("status") != "lobby":
             await interaction.response.send_message("There isn't a raid lobby ready to start.", ephemeral=True)
+            return
+        if not in_raid_channel(interaction, raid):
+            await interaction.response.send_message("Start this raid from its configured activity channel.", ephemeral=True)
             return
         if not manager_allowed(interaction.user, guild):
             await interaction.response.send_message("Only a Raid Manager, server administrator, or server owner can start a raid.", ephemeral=True)
@@ -230,6 +247,9 @@ def install(client: discord.Client, management):
         if not raid or raid.get("status") != "active":
             await interaction.response.send_message("There isn't an active raid battle.", ephemeral=True)
             return
+        if not in_raid_channel(interaction, raid):
+            await interaction.response.send_message("Use the raid's configured activity channel for battle commands.", ephemeral=True)
+            return
         uid = str(interaction.user.id)
         player = raid.get("players", {}).get(uid)
         if not player or int(player.get("hp", 0)) <= 0:
@@ -244,7 +264,7 @@ def install(client: discord.Client, management):
         if technique and selected is None:
             await interaction.response.send_message("That technique isn't in this server's Technique Library.", ephemeral=True)
             return
-        base_damage = int((selected or {}).get("damage", (selected or {}).get("base_damage", 30)) or 30)
+        base_damage = safe_int((selected or {}).get("damage", (selected or {}).get("base_damage", 30)), 30, 5, 500)
         damage = max(5, min(500, base_damage + random.randint(-5, 10)))
         raid["boss_hp"] = max(0, int(raid["boss_hp"]) - damage)
         player["damage"] = int(player.get("damage", 0)) + damage
@@ -255,8 +275,8 @@ def install(client: discord.Client, management):
         if raid["boss_hp"] <= 0:
             raid["status"] = "complete"
             boss_data = raid.get("boss_data") or {}
-            coins = max(0, min(1000000, int(boss_data.get("coin_reward", 100) or 100)))
-            xp = max(0, min(1000000, int(boss_data.get("xp_reward", 75) or 75)))
+            coins = safe_int(boss_data.get("coin_reward", 100), 100, 0, 1000000)
+            xp = safe_int(boss_data.get("xp_reward", 75), 75, 0, 1000000)
             stats = management.gcfg(guild.id).setdefault("raid_player_stats", {})
             for player_id, player_data in raid["players"].items():
                 if int(player_data.get("damage", 0)) <= 0:
@@ -280,7 +300,7 @@ def install(client: discord.Client, management):
         living = [p for p in raid["players"].values() if int(p.get("hp", 0)) > 0]
         if living:
             target = random.choice(living)
-            boss_damage = int(raid.get("boss_damage", 25))
+            boss_damage = safe_int(raid.get("boss_damage", 25), 25, 5, 500)
             incoming = random.randint(max(5, boss_damage - 5), min(500, boss_damage + 10))
             target["hp"] = max(0, int(target["hp"]) - incoming)
             result += f"\nThe boss counterattacked for **{incoming}** damage."
@@ -299,6 +319,9 @@ def install(client: discord.Client, management):
         if not raid:
             await interaction.response.send_message("There is no active raid in this server.", ephemeral=True)
             return
+        if not in_raid_channel(interaction, raid):
+            await interaction.response.send_message("View this raid from its configured activity channel.", ephemeral=True)
+            return
         await interaction.response.send_message(embed=raid_embed(raid), ephemeral=True)
 
     @raid_group.command(name="leave", description="Leave the current raid lobby.")
@@ -307,6 +330,9 @@ def install(client: discord.Client, management):
         raid = current_raid(guild) if guild else None
         if not raid or raid.get("status") != "lobby":
             await interaction.response.send_message("You can only leave before the raid starts.", ephemeral=True)
+            return
+        if not in_raid_channel(interaction, raid):
+            await interaction.response.send_message("Leave this raid from its configured activity channel.", ephemeral=True)
             return
         if raid.get("players", {}).pop(str(interaction.user.id), None) is None:
             await interaction.response.send_message("You're not in this raid.", ephemeral=True)

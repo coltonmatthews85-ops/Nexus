@@ -17,7 +17,7 @@
 .identity-echo-actions{display:flex!important;gap:12px!important;align-items:center!important;flex-wrap:wrap!important;margin-top:16px!important}
 .identity-echo-actions button{min-height:44px!important;padding:11px 17px!important;border:1px solid #efa27f!important;border-radius:7px!important;background:#efa27f!important;color:#38251f!important;font-weight:800!important;box-shadow:none!important;text-shadow:none!important;transition:background-color .16s ease,border-color .16s ease,color .16s ease!important}
 .identity-echo-status{color:#67d7df!important;font-size:12px!important}
-</style>  <link rel="stylesheet" href="/module-consistency.css?v=9">
+</style>  <link rel="stylesheet" href="/module-consistency.css?v=10">
 </head>
 <body>
   <header class="topbar">
@@ -48,26 +48,29 @@
           <div class="sidebar-server"><span class="server-avatar" id="server-avatar">N</span><span><strong id="sidebar-server-name">Your server</strong><small>Server dashboard</small></span></div>
           <div class="sidebar-label">GENERAL</div>
           <nav class="tabs" aria-label="Dashboard sections">
-            <button class="tab active" data-tab="overview"><span class="nav-icon">⌂</span>Overview</button>
+            <button class="tab active" data-tab="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</button>
+          </nav>
+          <div class="sidebar-label">MODULE SETTINGS</div>
+          <nav class="tabs" aria-label="Module settings">
+            <button class="tab" data-tab="identity"><span class="nav-icon" aria-hidden="true">◈</span>Appearance</button>
           </nav>
           <div class="sidebar-label">SERVER MANAGEMENT</div>
           <nav class="tabs" aria-label="Server management">
-            <button class="tab" data-tab="identity"><span class="nav-icon">◈</span>Appearance</button>
-            <button class="tab" data-tab="automod"><span class="nav-icon">◈</span>AutoMod</button>
-            <button class="tab" data-tab="tickets"><span class="nav-icon">▤</span>Tickets</button>
-            <button class="tab" data-tab="welcome"><span class="nav-icon">✳</span>Welcome</button>
-            <button class="tab" data-tab="verification"><span class="nav-icon">✓</span>Verification</button>
-            <button class="tab" data-tab="logs"><span class="nav-icon">≡</span>Logging</button>
-            <button class="tab" data-tab="community"><span class="nav-icon">✦</span>Community</button>
-            <button class="tab" data-tab="roles"><span class="nav-icon">♙</span>Roles</button>
-            <button class="tab" data-tab="voice"><span class="nav-icon">♫</span>Voice</button>
-            <button class="tab" data-tab="security"><span class="nav-icon">⬡</span>Security</button>
-            <button class="tab" data-tab="general"><span class="nav-icon">⚙</span>Access</button>
-            <button class="tab" data-tab="activity"><span class="nav-icon">⌁</span>API Activity</button>
+            <button class="tab" data-tab="automod"><span class="nav-icon" aria-hidden="true">⬡</span>AutoMod</button>
+            <button class="tab" data-tab="tickets"><span class="nav-icon" aria-hidden="true">▤</span>Tickets</button>
+            <button class="tab" data-tab="welcome"><span class="nav-icon" aria-hidden="true">✳</span>Welcome</button>
+            <button class="tab" data-tab="verification"><span class="nav-icon" aria-hidden="true">✓</span>Verification</button>
+            <button class="tab" data-tab="logs"><span class="nav-icon" aria-hidden="true">≡</span>Logging</button>
+            <button class="tab" data-tab="community"><span class="nav-icon" aria-hidden="true">✦</span>Community</button>
+            <button class="tab" data-tab="roles"><span class="nav-icon" aria-hidden="true">♙</span>Roles</button>
+            <button class="tab" data-tab="voice"><span class="nav-icon" aria-hidden="true">♫</span>Voice</button>
+            <button class="tab" data-tab="security"><span class="nav-icon" aria-hidden="true">⬡</span>Security</button>
+            <button class="tab" data-tab="general"><span class="nav-icon" aria-hidden="true">⚙</span>Access</button>
+            <button class="tab" data-tab="activity"><span class="nav-icon" aria-hidden="true">⌁</span>API Activity</button>
           </nav>
           <div class="sidebar-label">MORE TOOLS</div>
           <nav class="tabs" aria-label="More tools">
-            <button class="tab" data-tab="commands"><span class="nav-icon">⌘</span>Command library</button>
+            <button class="tab" data-tab="commands"><span class="nav-icon" aria-hidden="true">⌘</span>Command library</button>
           </nav>
           <div class="sidebar-footer">NEXUS <span>SERVER CONTROL</span></div>
         </aside>

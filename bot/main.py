@@ -73,14 +73,11 @@ def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
         ("Music", "Voice playback, queues, skip, pause, resume, and playback controls.", "music"),
         ("Memes, Stickers & Emojis", "Safe memes, image posts, and server emoji/sticker directories.", "memes_media"),
         ("Levels & Social", "Chat XP, levels, leaderboards, member profiles, and reputation.", "levels_social"),
-        ("Games", "The original Mahoraga raid system, brought into NEXUS.", "games"),
+        ("Games", "Playable boss raids, scheduled lobbies, builders, crates, rewards, and progression.", "games"),
     ]
     lines = []
     for title, description, key in rows:
-        if key in {"music", "memes_media", "levels_social"}:
-            state = "Coming soon"
-        else:
-            state = "Enabled" if enabled.get(key, False) else ("Available" if guild is None else "Not enabled")
+        state = "Available" if guild is None else ("Enabled" if enabled.get(key, False) else "Not enabled")
         lines.append(f"**{title}** · {state}\n{description}")
     embed = discord.Embed(
         title="NEXUS | Your server ecosystem",

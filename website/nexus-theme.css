@@ -1,0 +1,25 @@
+/* NEXUS shared theme — applied after each module's existing styles. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+:root{--nx-bg:#0b050f;--nx-surface:#140d1c;--nx-raised:#1b1326;--nx-border:#30243d;--nx-text:#f2eef8;--nx-muted:#aaa0b8;--nx-blue:#4d71b8;--nx-violet:#4538a8;--nx-radius:14px}
+html,body{background:var(--nx-bg)!important;color:var(--nx-text)!important;font-family:"DM Sans",system-ui,sans-serif!important}
+body:before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(850px 500px at 82% -8%,rgba(69,56,168,.18),transparent 62%),radial-gradient(650px 460px at 0 35%,rgba(77,113,184,.14),transparent 62%)}
+h1,h2,h3,.brand,.eyebrow,.sidebar-label,.sidebar-footer{font-family:"Space Grotesk",sans-serif!important}
+input,select,textarea,button{font-family:"DM Sans",system-ui,sans-serif!important}
+input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--nx-violet)}
+::selection{background:rgba(69,56,168,.5)}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#3b2d53;border-radius:9px}::-webkit-scrollbar-track{background:transparent}
+.topbar{background:rgba(11,5,15,.86)!important;backdrop-filter:blur(16px)!important;border-bottom:1px solid rgba(167,185,232,.13)!important}
+.dashboard-sidebar,.games-sidebar,.echo-sidebar,.work-sidebar{background:rgba(20,13,28,.94)!important;border:1px solid var(--nx-border)!important;border-radius:16px!important;box-shadow:0 18px 55px -34px #000!important}
+.dashboard-sidebar .tab,.games-sidebar .tab,.echo-sidebar .tab,.work-sidebar .tabs button{border-radius:10px!important;color:#b8aec7!important;min-height:40px!important;font:600 13px "DM Sans",sans-serif!important}
+.dashboard-sidebar .tab:hover,.games-sidebar .tab:hover,.echo-sidebar .tab:hover,.work-sidebar .tabs button:hover{background:rgba(77,113,184,.12)!important;color:#fff!important}
+.dashboard-sidebar .tab.active,.games-sidebar .tab.active,.echo-sidebar .tab.active,.work-sidebar .tabs button.active{background:linear-gradient(90deg,rgba(69,56,168,.34),rgba(77,113,184,.13))!important;border-color:rgba(167,185,232,.25)!important;color:#fff!important;box-shadow:inset 3px 0 0 var(--nx-violet)!important}
+.nav-icon,.eyebrow,.pill{color:#a7b9e8!important}
+.module-control,.games-panel,.echo-panel,.panel,.overview-note,.overview-card,.echo-overview-card,.games-card,.setup-checklist,.permission-summary,.book-card,.archive-record,.server-picker,.identity-echo-panel{background:linear-gradient(180deg,rgba(27,19,38,.96),rgba(17,10,24,.96))!important;border:1px solid var(--nx-border)!important;border-radius:var(--nx-radius)!important}
+.overview-icon{background:linear-gradient(135deg,rgba(69,56,168,.34),rgba(77,113,184,.22))!important;border:1px solid rgba(167,185,232,.25)!important}
+.primary-button,.games-button,.echo-button,.btn.primary,.identity-echo-actions button{background:linear-gradient(135deg,var(--nx-violet),var(--nx-blue))!important;color:#fff!important;border:1px solid transparent!important;border-radius:9px!important;font-weight:700!important}
+.primary-button:hover,.games-button:hover,.echo-button:hover,.btn.primary:hover,.identity-echo-actions button:hover{filter:brightness(1.13);transform:translateY(-1px)!important}
+input:not([type=checkbox]):not([type=radio]),select,textarea{background:#100918!important;border:1px solid #3a2c4b!important;border-radius:9px!important;color:var(--nx-text)!important}
+input:focus,select:focus,textarea:focus{border-color:var(--nx-blue)!important;box-shadow:0 0 0 3px rgba(77,113,184,.2)!important}
+.save-status,.identity-echo-status{color:#8bd8b7!important}
+:focus-visible{outline:2px solid #a7b9e8!important;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}

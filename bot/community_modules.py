@@ -3,13 +3,9 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
-import math
-import os
-import re
 import shutil
 from collections import defaultdict, deque
 from typing import Any
-from urllib.parse import urlparse
 
 import aiohttp
 import discord

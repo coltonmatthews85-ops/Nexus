@@ -105,7 +105,9 @@ def install(client: discord.Client, management):
         raid = management.gcfg(guild.id).get("active_raid")
         if not isinstance(raid, dict) or raid.get("status") not in {"lobby", "active"}:
             return None
-        if time.time() - float(raid.get("created_at", 0)) > 43200:
+        now = time.time()
+        expires_at = raid.get("expires_at")
+        if now - float(raid.get("created_at", 0)) > 43200 or (expires_at and now >= float(expires_at)):
             management.gcfg(guild.id).pop("active_raid", None)
             management.save_config(management.config)
             return None
@@ -170,13 +172,14 @@ def install(client: discord.Client, management):
             await interaction.response.send_message(f"Open raids in <#{configured_channel}>.", ephemeral=True)
             return
         settings = raid_config.get("raid_settings") or {}
-        hp = safe_int((boss or {}).get("health", (boss or {}).get("max_health", 1000)), 1000, 100, 1000000)
+        hp = safe_int((boss or {}).get("hp", (boss or {}).get("health", (boss or {}).get("max_health", 1000))), 1000, 100, 1000000)
         raid = {
             "status": "lobby", "boss_name": str((boss or {}).get("name", "Cursed Guardian"))[:80],
             "boss_hp": hp, "boss_max_hp": hp,
             "boss_damage": safe_int((boss or {}).get("damage", 25), 25, 5, 500),
             "boss_data": boss or {}, "players": {}, "round": 0,
             "max_players": safe_int(settings.get("max_players", 5), 5, 1, 25),
+            "duration_minutes": safe_int((boss or {}).get("duration_minutes", settings.get("duration_minutes", 30)), 30, 2, 720),
             "channel_id": interaction.channel_id, "created_at": time.time(),
         }
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -258,6 +261,7 @@ def install(client: discord.Client, management):
             return
         raid["status"] = "active"
         raid["round"] = 1
+        raid["expires_at"] = time.time() + int(raid.get("duration_minutes", 30)) * 60
         await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
         try:
@@ -338,7 +342,9 @@ def install(client: discord.Client, management):
             boss_damage = safe_int(raid.get("boss_damage", 25), 25, 5, 500)
             incoming = random.randint(max(5, boss_damage - 5), min(500, boss_damage + 10))
             target["hp"] = max(0, int(target["hp"]) - incoming)
-            result += f"\nThe boss counterattacked for **{incoming}** damage."
+            boss_technique = str((raid.get("boss_data") or {}).get("technique") or "").strip()
+            attack_label = f" using **{discord.utils.escape_markdown(boss_technique)}**" if boss_technique else ""
+            result += f"\nThe boss counterattacked{attack_label} for **{incoming}** damage."
         if not any(int(p.get("hp", 0)) > 0 for p in raid["players"].values()):
             await save_raid(guild, None)
             try:

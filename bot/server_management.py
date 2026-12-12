@@ -5535,7 +5535,7 @@ async def api_update_games(request: web.Request):
         if not isinstance(rule, dict):
             raise web.HTTPBadRequest(text=f'Invalid access rule for {key}.')
         if rule.get('mode') != 'roles':
-            raise web.HTTPBadRequest(text=f'{key} builder access must be open or restricted to selected roles.')
+            raise web.HTTPBadRequest(text=f'{key} builder access must be restricted to selected roles.')
         role_ids = rule.get('role_ids', [])
         if not isinstance(role_ids, list) or len(role_ids) > 20:
             raise web.HTTPBadRequest(text=f'Choose up to 20 roles for {key}.')

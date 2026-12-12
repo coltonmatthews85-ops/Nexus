@@ -199,7 +199,7 @@ def install(client: discord.Client, management):
         await interaction.edit_original_response(content="Raid lobby opened. Players can use /raid join in this channel.")
         announcement_id = raid_config.get("announcement_channel_id")
         announcement_channel = guild.get_channel(int(announcement_id)) if str(announcement_id or "").isdigit() else None
-        if isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != interaction.channel_id:
+        if raid_config.get("announce_raid_openings", True) and isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != interaction.channel_id:
             try:
                 await management.send_module_message(
                     announcement_channel, persona="games",
@@ -516,6 +516,14 @@ def install(client: discord.Client, management):
                         )
                     except (discord.Forbidden, discord.HTTPException, RuntimeError):
                         log.warning("Automatic raid announcement failed in guild %s", guild.id)
+                    announcement_id = raid_config.get("announcement_channel_id")
+                    announcement_channel = guild.get_channel(int(announcement_id)) if str(announcement_id or "").isdigit() else None
+                    if raid_config.get("announce_raid_openings", True) and isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != channel.id:
+                        await management.send_module_message(
+                            announcement_channel, persona="games",
+                            content=f"A scheduled raid for **{raid['boss_name']}** has opened in <#{channel.id}>.",
+                            allowed_mentions=discord.AllowedMentions.none(),
+                        )
                 except Exception:
                     log.exception("Automatic raid scheduler failed in guild %s", guild.id)
             await asyncio.sleep(60)

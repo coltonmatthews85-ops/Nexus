@@ -675,4 +675,4 @@ $("module-server_management").addEventListener("change",async()=>{
 });
 $("logout").addEventListener("click",async()=>{await fetch("/auth/discord/logout",{method:"POST",credentials:"same-origin"});location.reload();});
 $("vf-add-question")?.addEventListener("click",()=>{const questions=readVerificationQuestions();questions.push({prompt:"",answers:[]});renderVerificationQuestions(questions);});
-init();
+init().then(()=>{const requestedTab=new URLSearchParams(location.search).get("tab");if(requestedTab)openTab(requestedTab);});

@@ -247,3 +247,26 @@ body,body *{font-family:var(--nx-font)!important}
   #community-dashboard>.community-sidebar .tab{flex:1 1 135px!important;width:auto!important}
   #community-dashboard .sidebar-label,#community-dashboard .sidebar-footer{display:none!important}
 }
+
+
+/* Shared sidebar navigation icon system used by every NEXUS module. */
+.dashboard-sidebar .nav-icon,.echo-sidebar .nav-icon,.games-sidebar .nav-icon,.community-sidebar .nav-icon,.work-sidebar .nav-icon{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  flex:0 0 18px!important;
+  width:18px!important;
+  min-width:18px!important;
+  height:18px!important;
+  margin-right:9px!important;
+  color:#aebcff!important;
+  font-size:15px!important;
+  line-height:1!important;
+  font-weight:700!important;
+  text-align:center!important;
+}
+.dashboard-sidebar .tab,.echo-sidebar .tab,.games-sidebar .tab,.community-sidebar .tab,.work-sidebar .tabs button{
+  display:flex!important;
+  align-items:center!important;
+  text-align:left!important;
+}

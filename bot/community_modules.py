@@ -423,13 +423,17 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         profiles = cfg.setdefault("profiles", {})
         record = profiles.setdefault(str(interaction.user.id), {"xp": 0, "rep": 0})
         if bio is not None:
+            await interaction.response.defer(ephemeral=True, thinking=True)
             record["bio"] = bio.strip()[:160]
             await _persist(management)
         embed = discord.Embed(title=f"{interaction.user.display_name}'s Profile", description=record.get("bio") or "No bio set yet.", color=discord.Color.blurple())
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
         embed.add_field(name="Level", value=str(_level_for_xp(int(record.get("xp", 0)))[0]))
         embed.add_field(name="Reputation", value=str(int(record.get("rep", 0))))
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        if bio is not None:
+            await interaction.edit_original_response(embed=embed)
+        else:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @social.command(name="rep", description="Give another member one reputation point per day.")
     async def social_rep(interaction: discord.Interaction, member: discord.Member):
@@ -446,10 +450,11 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
             await interaction.response.send_message("You've already given reputation today.", ephemeral=True)
             return
         receiver = profiles.setdefault(str(member.id), {"xp": 0, "rep": 0})
+        await interaction.response.defer(ephemeral=True, thinking=True)
         receiver["rep"] = min(1000000, int(receiver.get("rep", 0)) + 1)
         giver["last_rep_date"] = today
         await _persist(management)
-        await interaction.response.send_message(f"You gave {member.mention} one reputation point.", ephemeral=True)
+        await interaction.edit_original_response(content=f"You gave {member.mention} one reputation point.")
 
     async def on_message(message: discord.Message):
         if not message.guild or message.author.bot or (not message.content.strip() and not message.attachments):

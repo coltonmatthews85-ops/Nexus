@@ -387,3 +387,18 @@ input[type="submit"]:disabled {
     opacity: 1; transform: none; transition: none;
   }
 }
+
+
+/* NEXUS unified visual system — midnight blue, white and violet; Times New Roman. */
+:root{color-scheme:dark;--bg:#070d1a;--panel:#0d1729;--panel2:#14233d;--text:#f7faff;--muted:#b4c2d8;--line:#263e60;--accent:#438df5;--cyan:#a78bfa;--nx-purple:#9b78f5}
+html,body,button,input,select,textarea{font-family:"Times New Roman",Times,serif!important}
+body{background:radial-gradient(ellipse at 14% 0%,#285ca52b,transparent 36%),radial-gradient(ellipse at 88% 8%,#7045bb18,transparent 30%),#070d1a!important;color:#f7faff!important}
+.panel,.dashboard-sidebar,.server-picker,.module-control{background:#0d1729!important;border-color:#263e60!important}
+.tabs,.tab-panel{border-color:#263e60!important}
+.tab.active{background:#172b49!important;color:#fff!important;border-color:#438df5!important}
+.tab{color:#b4c2d8!important}
+.primary-button,.btn.primary,.games-button,.echo-button{background:#286bd1!important;border-color:#438df5!important;color:#fff!important;font-family:"Times New Roman",Times,serif!important}
+.primary-button:hover,.btn.primary:hover,.games-button:hover,.echo-button:hover{background:#397fe8!important}
+select,input,textarea{background:#091326!important;border-color:#2c4569!important;color:#f7faff!important;font-family:"Times New Roman",Times,serif!important}
+input[type=checkbox]{accent-color:#9b78f5!important}
+:focus-visible{outline:2px solid #9b78f5!important;outline-offset:2px!important}

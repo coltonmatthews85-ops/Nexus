@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import random
 import time
@@ -554,7 +555,7 @@ def install(client: discord.Client, management):
         stats = cfg.setdefault("raid_player_stats", {})
         record = stats.setdefault(str(interaction.user.id), {"coins": 0, "xp": 0, "raids_won": 0})
         inventory = record.setdefault("crates", {})
-        if not isinstance(inventory, dict) or int(inventory.get(crate_id, 0)) <= 0:
+        if not isinstance(inventory, dict) or safe_int(inventory.get(crate_id, 0), 0, 0, 100000) <= 0:
             await interaction.response.send_message("You don't have that crate. Earn crates by defeating raid bosses.", ephemeral=True)
             return
         drops = crate.get("drops", [])
@@ -568,7 +569,7 @@ def install(client: discord.Client, management):
                     weight = float(drop.get("weight", drop.get("chance", 1)))
                 except (TypeError, ValueError):
                     weight = 0
-                if weight > 0 and (drop.get("name") or drop.get("item") or drop.get("id")):
+                if math.isfinite(weight) and weight > 0 and (drop.get("name") or drop.get("item") or drop.get("id")):
                     valid_drops.append(drop)
                     weights.append(weight)
         if not valid_drops:
@@ -578,14 +579,14 @@ def install(client: discord.Client, management):
         item_name = str(selected.get("name") or selected.get("item") or selected.get("id"))[:80]
         quantity = safe_int(selected.get("quantity", 1), 1, 1, 100)
         await interaction.response.defer(ephemeral=True, thinking=True)
-        inventory[crate_id] = int(inventory.get(crate_id, 0)) - 1
+        inventory[crate_id] = safe_int(inventory.get(crate_id, 0), 0, 0, 100000) - 1
         if inventory[crate_id] <= 0:
             inventory.pop(crate_id, None)
         items = record.setdefault("items", {})
         if not isinstance(items, dict):
             items = {}
             record["items"] = items
-        items[item_name] = min(100000, int(items.get(item_name, 0)) + quantity)
+        items[item_name] = min(100000, safe_int(items.get(item_name, 0), 0, 0, 100000) + quantity)
         future = management.save_config(management.config)
         if future is not None:
             await asyncio.wrap_future(future)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import random
 import time
@@ -408,6 +409,70 @@ def install(client: discord.Client, management):
         await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, None)
         await interaction.edit_original_response(content="The raid has been closed.")
+
+    auto_task = None
+
+    async def auto_raid_scheduler():
+        while not client.is_closed():
+            now = time.time()
+            for guild in list(client.guilds):
+                try:
+                    cfg = management.gcfg(guild.id)
+                    if not cfg.get("enabled_modules", {}).get("games", False):
+                        continue
+                    raid_config = (cfg.get("games") or {}).get("raid_config") or {}
+                    settings = raid_config.get("raid_settings") or {}
+                    if not settings.get("auto_enabled", False) or current_raid(guild):
+                        continue
+                    interval = safe_int(settings.get("interval_minutes", 60), 60, 5, 10080)
+                    if now - float(cfg.get("last_auto_raid_ts", 0) or 0) < interval * 60:
+                        continue
+                    target_id = raid_config.get("raid_channel_id") or raid_config.get("announcement_channel_id")
+                    channel = guild.get_channel(int(target_id)) if str(target_id or "").isdigit() else None
+                    if not isinstance(channel, discord.TextChannel):
+                        continue
+                    library = cfg.get("custom_bosses", [])
+                    bosses = [
+                        boss for boss in library
+                        if isinstance(boss, dict) and boss.get("name") and not boss.get("manual_only", False)
+                    ]
+                    boss = random.choice(bosses) if bosses else None
+                    hp = safe_int((boss or {}).get("hp", (boss or {}).get("health", 1000)), 1000, 100, 1000000)
+                    raid = {
+                        "status": "lobby",
+                        "boss_name": str((boss or {}).get("name", "Cursed Guardian"))[:80],
+                        "boss_hp": hp, "boss_max_hp": hp,
+                        "boss_damage": safe_int((boss or {}).get("damage", 25), 25, 5, 500),
+                        "boss_data": boss or {}, "players": {}, "round": 0,
+                        "max_players": safe_int(settings.get("max_players", 5), 5, 1, 25),
+                        "duration_minutes": safe_int((boss or {}).get("duration_minutes", settings.get("duration_minutes", 30)), 30, 2, 720),
+                        "channel_id": channel.id, "created_at": now,
+                        "automatic": True,
+                    }
+                    cfg["last_auto_raid_ts"] = now
+                    await save_raid(guild, raid)
+                    try:
+                        await management.send_module_message(
+                            channel, persona="games", embed=raid_embed(raid),
+                            allowed_mentions=discord.AllowedMentions.none(),
+                        )
+                        await management.send_module_message(
+                            channel, persona="games",
+                            content="An automatic raid lobby has opened! Use **/raid join** to enter. A Raid Manager can use **/raid start** when the party is ready.",
+                            allowed_mentions=discord.AllowedMentions.none(),
+                        )
+                    except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                        log.warning("Automatic raid announcement failed in guild %s", guild.id)
+                except Exception:
+                    log.exception("Automatic raid scheduler failed in guild %s", guild.id)
+            await asyncio.sleep(60)
+
+    async def start_auto_raid_scheduler():
+        nonlocal auto_task
+        if auto_task is None or auto_task.done():
+            auto_task = asyncio.create_task(auto_raid_scheduler())
+
+    client.add_listener(start_auto_raid_scheduler, "on_ready")
 
     @raid_group.command(name="stats", description="View your raid coins, XP, and victories.")
     async def raid_stats(interaction: discord.Interaction):

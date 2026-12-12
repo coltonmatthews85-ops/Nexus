@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+import io
+import re
 import shutil
 from collections import defaultdict, deque
 from typing import Any
@@ -274,6 +276,77 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         lines = [f"**{discord.utils.escape_markdown(sticker.name)}** · {sticker.format.name.title()} · {sticker.id}" for sticker in stickers[:30]]
         embed = discord.Embed(title=f"Server Stickers ({len(stickers)})", description="\n".join(lines), color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @media.command(name="emoji_add", description="Upload a custom server emoji.")
+    @app_commands.describe(name="Emoji name (letters, numbers, underscores)", image="PNG, JPG, GIF, or WEBP image")
+    async def media_emoji_add(interaction: discord.Interaction, name: str, image: discord.Attachment):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        if not interaction.guild.me.guild_permissions.manage_emojis_and_stickers:
+            await interaction.response.send_message("NEXUS needs Manage Emojis and Stickers permission.", ephemeral=True)
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_]{2,32}", name):
+            await interaction.response.send_message("Emoji names must be 2–32 letters, numbers, or underscores.", ephemeral=True)
+            return
+        if image.content_type not in {"image/png", "image/jpeg", "image/gif", "image/webp"} or image.size > 256 * 1024:
+            await interaction.response.send_message("Upload a PNG, JPG, GIF, or WEBP image under 256 KB.", ephemeral=True)
+            return
+        try:
+            emoji = await interaction.guild.create_custom_emoji(name=name, image=await image.read(), reason=f"Requested by {interaction.user}")
+            await interaction.response.send_message(f"Created {emoji}.", ephemeral=True)
+        except discord.HTTPException as exc:
+            await interaction.response.send_message(f"Discord couldn't create that emoji: {exc}", ephemeral=True)
+
+    @media.command(name="emoji_remove", description="Remove a custom server emoji.")
+    async def media_emoji_remove(interaction: discord.Interaction, emoji: discord.Emoji):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        if not interaction.user.guild_permissions.manage_emojis_and_stickers:
+            await interaction.response.send_message("You need Manage Emojis and Stickers permission.", ephemeral=True)
+            return
+        if emoji.guild_id != interaction.guild.id:
+            await interaction.response.send_message("That emoji doesn't belong to this server.", ephemeral=True)
+            return
+        await emoji.delete(reason=f"Requested by {interaction.user}")
+        await interaction.response.send_message(f"Removed :{emoji.name}:.", ephemeral=True)
+
+    @media.command(name="sticker_add", description="Upload a custom server sticker.")
+    @app_commands.describe(name="Sticker name", description="Short sticker description", emoji="Related emoji", image="Square PNG image")
+    async def media_sticker_add(interaction: discord.Interaction, name: str, description: str, emoji: str, image: discord.Attachment):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        if not interaction.guild.me.guild_permissions.manage_emojis_and_stickers:
+            await interaction.response.send_message("NEXUS needs Manage Emojis and Stickers permission.", ephemeral=True)
+            return
+        if not name.strip() or len(name) > 30 or not description.strip() or len(description) > 100 or len(emoji) > 10:
+            await interaction.response.send_message("Use a sticker name up to 30 characters, description up to 100, and one related emoji.", ephemeral=True)
+            return
+        if image.content_type != "image/png" or image.size > 512 * 1024:
+            await interaction.response.send_message("Upload a PNG sticker image under 512 KB.", ephemeral=True)
+            return
+        try:
+            sticker = await interaction.guild.create_sticker(
+                name=name.strip(), description=description.strip(), emoji=emoji,
+                file=discord.File(io.BytesIO(await image.read()), filename="nexus-sticker.png"),
+                reason=f"Requested by {interaction.user}",
+            )
+            await interaction.response.send_message(f"Created sticker **{sticker.name}**.", ephemeral=True)
+        except discord.HTTPException as exc:
+            await interaction.response.send_message(f"Discord couldn't create that sticker: {exc}", ephemeral=True)
+
+    @media.command(name="sticker_remove", description="Remove a custom server sticker by ID.")
+    async def media_sticker_remove(interaction: discord.Interaction, sticker_id: str):
+        if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        if not interaction.user.guild_permissions.manage_emojis_and_stickers:
+            await interaction.response.send_message("You need Manage Emojis and Stickers permission.", ephemeral=True)
+            return
+        sticker = discord.utils.get(interaction.guild.stickers, id=int(sticker_id)) if sticker_id.isdigit() else None
+        if sticker is None:
+            await interaction.response.send_message("I couldn't find that sticker in this server. Use /media stickers to see sticker IDs.", ephemeral=True)
+            return
+        await sticker.delete(reason=f"Requested by {interaction.user}")
+        await interaction.response.send_message(f"Removed sticker **{sticker.name}**.", ephemeral=True)
 
     @media.command(name="post", description="Post an image meme with a caption.")
     @app_commands.describe(image="Upload an image", caption="Caption to display")

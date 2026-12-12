@@ -152,9 +152,8 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
             MUSIC_QUEUES[guild.id].append(track)
             if not guild.voice_client.is_playing() and not guild.voice_client.is_paused():
                 await play_next(guild)
-            await interaction.followup.send(
-                f"Queued **{discord.utils.escape_markdown(track['title'])}** · position {len(MUSIC_QUEUES[guild.id]) + (1 if guild.id in MUSIC_NOW else 0)}",
-                ephemeral=True,
+            await interaction.edit_original_response(
+                content=f"Queued **{discord.utils.escape_markdown(track['title'])}** · position {len(MUSIC_QUEUES[guild.id]) + (1 if guild.id in MUSIC_NOW else 0)}"
             )
             try:
                 notice = discord.Embed(
@@ -170,8 +169,9 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
                 )
             except (discord.Forbidden, discord.HTTPException, RuntimeError):
                 log.debug("Music queue announcement could not be sent in guild %s", guild.id)
-        except (RuntimeError, discord.DiscordException, OSError) as exc:
-            await interaction.followup.send(f"Music couldn't start: {exc}", ephemeral=True)
+        except Exception as exc:
+            log.exception("Music playback command failed")
+            await interaction.edit_original_response(content=f"Music couldn't start: {exc}")
 
     @music.command(name="skip", description="Skip the current track.")
     async def music_skip(interaction: discord.Interaction):
@@ -210,6 +210,7 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
     async def music_stop(interaction: discord.Interaction):
         if not await require_module(interaction, "music", "Music"):
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         voice = interaction.guild.voice_client if interaction.guild else None
         if interaction.guild:
             MUSIC_QUEUES[interaction.guild.id].clear()
@@ -218,7 +219,7 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
             if voice.is_playing() or voice.is_paused():
                 voice.stop()
             await voice.disconnect()
-        await interaction.response.send_message("Playback stopped and the queue was cleared.", ephemeral=True)
+        await interaction.edit_original_response(content="Playback stopped and the queue was cleared.")
 
     @music.command(name="queue", description="Show the current track and upcoming queue.")
     async def music_queue(interaction: discord.Interaction):
@@ -236,7 +237,7 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
     async def media_meme(interaction: discord.Interaction):
         if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
             return
-        await interaction.response.defer(thinking=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
                 for subreddit in SAFE_MEME_SUBREDDITS:
@@ -251,12 +252,12 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
                     embed.set_image(url=image_url)
                     embed.set_footer(text=f"r/{subreddit} · NEXUS Media")
                     await management.send_module_message(interaction.channel, persona="memes_media", embed=embed, allowed_mentions=discord.AllowedMentions.none())
-                    await interaction.followup.send("Posted a meme.", ephemeral=True)
+                    await interaction.edit_original_response(content="Posted a meme.")
                     return
-            await interaction.followup.send("No suitable meme was available right now. Try again later.", ephemeral=True)
+            await interaction.edit_original_response(content="No suitable meme was available right now. Try again later.")
         except (aiohttp.ClientError, asyncio.TimeoutError, discord.DiscordException):
             log.exception("Meme fetch failed")
-            await interaction.followup.send("The meme service is temporarily unavailable.", ephemeral=True)
+            await interaction.edit_original_response(content="The meme service is temporarily unavailable.")
 
     @media.command(name="emojis", description="List this server's custom emojis.")
     async def media_emojis(interaction: discord.Interaction):

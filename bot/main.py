@@ -115,7 +115,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "music": ("Music", "Use /music play to search for a track or paste a supported URL. Use /music queue, /music skip, /music pause, /music resume, and /music stop to control playback. The bot needs voice permissions, FFmpeg, and voice dependencies on its host."),
         "memes, stickers & emojis": ("Memes, Stickers & Emojis", "Use /media meme for a family-friendly meme and /media post to publish an uploaded image. Use /media emojis and /media stickers to browse server media. Members with Manage Emojis and Stickers can use /media emoji_add, /media emoji_remove, /media sticker_add, and /media sticker_remove."),
         "levels & social": ("Levels & Social", "Chat earns XP once per minute. Use /social rank, /social leaderboard, /social profile, and /social rep to view progress and interact with member profiles."),
-        "games": ("Games", "Use /raid open to create a lobby, /raid join to enter, /raid start to begin, and /raid attack [technique] to fight. Use /raid status, /raid stats, and /raid leaderboard for progress. Raid Managers and administrators control lobbies; configured Builder roles create new raid content."),
+        "games": ("Games", "Use /raid open to create a lobby, /raid join to enter, /raid start to begin, and /raid attack [technique] to fight. Use /raid status, /raid stats, /raid inventory, /raid open_crate, and /raid leaderboard for progress and rewards. Raid Managers and administrators control lobbies; configured Builder roles create new raid content."),
     }
     if module:
         key = module.strip().casefold()

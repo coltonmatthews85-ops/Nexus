@@ -131,3 +131,6 @@ button,.primary-button,.games-button,.echo-button,.btn{font-family:"Times New Ro
 .primary-button:hover,.games-button:hover,.echo-button:hover,.btn.primary:hover{background:#397fe8!important}
 input:not([type=checkbox]):not([type=radio]),select,textarea{background:#091326!important;border-color:#2c4569!important;color:#f7faff!important;font-family:"Times New Roman",Times,serif!important}
 :focus-visible{outline:2px solid #9b78f5!important;outline-offset:2px!important}
+
+/* Enforce one type system across nested module components. */
+*,*::before,*::after{font-family:"Times New Roman",Times,serif!important}

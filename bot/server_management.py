@@ -4926,6 +4926,26 @@ async def _archives_command_check(interaction: discord.Interaction) -> bool:
     return True
 
 
+async def _community_command_check(interaction: discord.Interaction, module: str, label: str) -> bool:
+    if interaction.guild_id is None:
+        return False
+    if not gcfg(interaction.guild_id).get('enabled_modules', {}).get(module, False):
+        raise app_commands.CheckFailure(f'{label} is disabled for this server. Enable it from the NEXUS website.')
+    return True
+
+
+async def _music_command_check(interaction: discord.Interaction) -> bool:
+    return await _community_command_check(interaction, 'music', 'MUSIC')
+
+
+async def _media_command_check(interaction: discord.Interaction) -> bool:
+    return await _community_command_check(interaction, 'memes_media', 'MEDIA')
+
+
+async def _social_command_check(interaction: discord.Interaction) -> bool:
+    return await _community_command_check(interaction, 'levels_social', 'LEVELS & SOCIAL')
+
+
 async def sync_guild_module_commands(guild: discord.Guild) -> int:
     # Publish each module's commands only when that module is enabled.
     started = time.monotonic()
@@ -4933,11 +4953,21 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
     bot.tree.clear_commands(guild=guild)
     for template in _module_command_templates:
         command_name = str(getattr(template, 'name', '')).casefold()
-        module_key = ('archives' if command_name in {'archive', 'quote', 'quote message'} else ('games' if command_name in {'raid', 'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'} else 'server_management'))
+        if command_name in {'archive', 'quote', 'quote message'}:
+            module_key, check = 'archives', _archives_command_check
+        elif command_name in {'raid', 'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'}:
+            module_key, check = 'games', _games_command_check
+        elif command_name == 'music':
+            module_key, check = 'music', _music_command_check
+        elif command_name == 'media':
+            module_key, check = 'memes_media', _media_command_check
+        elif command_name == 'social':
+            module_key, check = 'levels_social', _social_command_check
+        else:
+            module_key, check = 'server_management', _server_management_command_check
         if not modules.get(module_key, False):
             continue
         command = copy.deepcopy(template)
-        check = _archives_command_check if module_key == 'archives' else (_games_command_check if module_key == 'games' else _server_management_command_check)
         def add_module_check(target):
             if isinstance(target, app_commands.Group):
                 for child in target.commands:

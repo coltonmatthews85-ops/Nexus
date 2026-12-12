@@ -115,7 +115,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "music": ("Music", "Use /music play to search for a track or paste a supported URL. Use /music queue, /music skip, /music pause, /music resume, and /music stop to control playback. The bot needs voice permissions, FFmpeg, and voice dependencies on its host."),
         "memes, stickers & emojis": ("Memes, Stickers & Emojis", "Use /media meme for a safe-for-work meme, /media post to publish an uploaded image with a caption, /media emojis to list server emojis, and /media stickers to list server stickers."),
         "levels & social": ("Levels & Social", "Chat earns XP once per minute. Use /social rank, /social leaderboard, /social profile, and /social rep to view progress and interact with member profiles."),
-        "games": ("Games", "The original Mahoraga boss-raid experience, including raid lobbies, team battles, boss abilities, rewards, and custom bosses. The raid system is being migrated into NEXUS."),
+        "games": ("Games", "Use /raid open to create a lobby, /raid join to enter, /raid start to begin, and /raid attack [technique] to fight. Use /raid status, /raid stats, and /raid leaderboard for progress. Raid Managers and administrators control lobbies; configured Builder roles create new raid content."),
     }
     if module:
         key = module.strip().casefold()

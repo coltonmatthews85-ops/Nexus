@@ -308,3 +308,62 @@ button.secondary,.echo-button.secondary,.games-button.secondary,.btn:not(.primar
 .overview-note,.echo-help,.games-callout{background:#14233d!important;border-color:#355276!important;color:#e3edfc!important}
 @media(max-width:900px){#dashboard-content,#echo-dashboard,#games-dashboard,#community-dashboard,.work-layout{grid-template-columns:1fr!important;gap:12px!important}.dashboard-sidebar,.echo-sidebar,.games-sidebar,.community-sidebar,.work-sidebar{position:static!important}.dashboard-sidebar .tabs,.echo-sidebar .tabs,.games-sidebar .tabs,.community-sidebar .tabs,.work-sidebar .tabs{flex-direction:row!important;flex-wrap:wrap!important}.dashboard-sidebar .tab,.echo-sidebar .tab,.games-sidebar .tab,.community-sidebar .tab,.work-sidebar .tabs button{width:auto!important;flex:1 1 145px!important}.sidebar-label,.sidebar-footer{display:none!important}}
 @media(max-width:620px){.shell,.echo-shell,.games-shell,.wrap{width:calc(100% - 28px)!important;padding:20px 0 44px!important}.page-heading,.echo-head,.games-head{align-items:flex-start!important;flex-direction:column!important}.server-picker,.module-control,.games-panel,.echo-panel,.panel{padding:14px!important}.section-title{flex-direction:column!important}}
+
+
+/* FINAL SIDEBAR STANDARD: identical navigation geometry and icon treatment. */
+#dashboard-content,#echo-dashboard,#games-dashboard,#community-dashboard,.work-layout{
+  grid-template-columns:220px minmax(0,1fr)!important;
+  column-gap:18px!important;
+}
+.dashboard-sidebar,.echo-sidebar,.games-sidebar,.community-sidebar,.work-sidebar{
+  width:220px!important;min-width:220px!important;max-width:220px!important;
+  box-sizing:border-box!important;padding:10px!important;
+  background:#091326!important;border:1px solid #263e60!important;
+  border-radius:10px!important;
+}
+.dashboard-sidebar .sidebar-server,.echo-sidebar .sidebar-server,.games-sidebar .sidebar-server,.community-sidebar .sidebar-server,.work-sidebar .sidebar-server{
+  display:flex!important;align-items:center!important;gap:10px!important;
+  min-height:56px!important;padding:9px 8px 14px!important;margin:0 0 12px!important;
+  border-bottom:1px solid #263e60!important;
+}
+.dashboard-sidebar .sidebar-label,.echo-sidebar .sidebar-label,.games-sidebar .sidebar-label,.community-sidebar .sidebar-label,.work-sidebar .sidebar-label{
+  display:block!important;padding:12px 9px 6px!important;margin:0!important;
+  color:#8494b1!important;font:600 9px/1.35 Inter,"Segoe UI",Roboto,Arial,sans-serif!important;
+  letter-spacing:.14em!important;text-transform:uppercase!important;
+}
+.dashboard-sidebar nav.tabs,.echo-sidebar nav.tabs,.games-sidebar nav.tabs,.community-sidebar nav.tabs,.work-sidebar nav.tabs{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  gap:3px!important;width:100%!important;margin:0!important;padding:0!important;
+  border:0!important;background:transparent!important;
+}
+.dashboard-sidebar .tab,.echo-sidebar .tab,.games-sidebar .tab,.community-sidebar .tab,.work-sidebar .tabs button{
+  display:flex!important;flex-direction:row!important;align-items:center!important;
+  justify-content:flex-start!important;gap:10px!important;width:100%!important;
+  min-width:0!important;min-height:38px!important;height:38px!important;
+  box-sizing:border-box!important;padding:0 10px!important;margin:0!important;
+  border:1px solid transparent!important;border-radius:6px!important;
+  background:transparent!important;color:#b4c2d8!important;
+  font:650 12px/1.25 Inter,"Segoe UI",Roboto,Arial,sans-serif!important;
+  text-align:left!important;white-space:normal!important;
+}
+.dashboard-sidebar .tab .nav-icon,.echo-sidebar .tab .nav-icon,.games-sidebar .tab .nav-icon,.community-sidebar .tab .nav-icon,.work-sidebar .tabs button .nav-icon{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  flex:0 0 18px!important;width:18px!important;min-width:18px!important;height:18px!important;
+  margin:0!important;padding:0!important;color:#aebcff!important;
+  font-family:"Segoe UI Symbol","Noto Sans Symbols 2","Arial Unicode MS",sans-serif!important;
+  font-size:15px!important;font-style:normal!important;font-weight:600!important;
+  line-height:18px!important;text-align:center!important;
+}
+.dashboard-sidebar .tab.active,.echo-sidebar .tab.active,.games-sidebar .tab.active,.community-sidebar .tab.active,.work-sidebar .tabs button.active{
+  background:#1a3154!important;border:1px solid #2b4e7d!important;
+  box-shadow:inset 3px 0 #438df5!important;color:#fff!important;
+}
+.dashboard-sidebar .sidebar-footer,.echo-sidebar .sidebar-footer,.games-sidebar .sidebar-footer,.community-sidebar .sidebar-footer,.work-sidebar .sidebar-footer{
+  margin-top:14px!important;padding:13px 8px 3px!important;
+  border-top:1px solid #263e60!important;color:#aebcff!important;
+}
+@media(max-width:900px){
+  .dashboard-sidebar,.echo-sidebar,.games-sidebar,.community-sidebar,.work-sidebar{
+    width:100%!important;min-width:0!important;max-width:none!important;
+  }
+}

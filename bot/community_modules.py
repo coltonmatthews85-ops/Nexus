@@ -293,6 +293,9 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
     async def media_emoji_add(interaction: discord.Interaction, name: str, image: discord.Attachment):
         if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
             return
+        if not interaction.user.guild_permissions.manage_emojis_and_stickers:
+            await interaction.response.send_message("You need Manage Emojis and Stickers permission.", ephemeral=True)
+            return
         if not interaction.guild.me.guild_permissions.manage_emojis_and_stickers:
             await interaction.response.send_message("NEXUS needs Manage Emojis and Stickers permission.", ephemeral=True)
             return
@@ -329,6 +332,9 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
     @app_commands.describe(name="Sticker name", description="Short sticker description", emoji="Related emoji", image="Square PNG image")
     async def media_sticker_add(interaction: discord.Interaction, name: str, description: str, emoji: str, image: discord.Attachment):
         if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):
+            return
+        if not interaction.user.guild_permissions.manage_emojis_and_stickers:
+            await interaction.response.send_message("You need Manage Emojis and Stickers permission.", ephemeral=True)
             return
         if not interaction.guild.me.guild_permissions.manage_emojis_and_stickers:
             await interaction.response.send_message("NEXUS needs Manage Emojis and Stickers permission.", ephemeral=True)

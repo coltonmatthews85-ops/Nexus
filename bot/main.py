@@ -25,7 +25,7 @@ load_dotenv(ROOT / ".env")
 WEBSITE = ROOT / "website"
 TOKEN = os.getenv("NEXUS_TOKEN")
 PORT = int(os.getenv("PORT", "10000"))
-SITE_URL = os.getenv("SITE_URL", "https://nexus-ddby.onrender.com").strip().rstrip("/")
+SITE_URL = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").strip().rstrip("/")
 OAUTH_CLIENT_ID = os.getenv("DISCORD_OAUTH_CLIENT_ID", "").strip()
 OAUTH_CLIENT_SECRET = os.getenv("DISCORD_OAUTH_CLIENT_SECRET", "").strip()
 OAUTH_REDIRECT_URI = os.getenv("DISCORD_OAUTH_REDIRECT_URI", f"{SITE_URL}/auth/discord/callback").strip()

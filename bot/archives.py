@@ -222,7 +222,7 @@ class ArchivesModule:
         bot.tree.add_command(self.group)
         bot.tree.add_command(self.quote_context)
 
-    async def archive_destination(self, interaction: discord.Interaction):
+    async def archive_destination(self, interaction: discord.Interaction, *, require_attachments: bool = True):
         async def notify(message: str):
             if interaction.response.is_done():
                 await interaction.followup.send(message, ephemeral=True)
@@ -239,8 +239,9 @@ class ArchivesModule:
             await notify("Set an Archive destination channel in the NEXUS Archives dashboard first.")
             return None
         perms = channel.permissions_for(interaction.guild.me)
-        if not (perms.view_channel and perms.send_messages and perms.attach_files):
-            await notify("I need View Channel, Send Messages, and Attach Files in the Archive destination.")
+        if not (perms.view_channel and perms.send_messages and (perms.attach_files or not require_attachments)):
+            missing = "View Channel, Send Messages, and Attach Files" if require_attachments else "View Channel and Send Messages"
+            await notify(f"I need {missing} in the Archive destination.")
             return None
         return cfg, channel
 
@@ -396,7 +397,7 @@ class ArchivesModule:
             await notify("There is no text to quote."); return
         if len(content) > 3500:
             await notify("Quotes must be 3,500 characters or fewer."); return
-        destination = await self.archive_destination(interaction)
+        destination = await self.archive_destination(interaction, require_attachments=False)
         if destination is None: return
         cfg, channel = destination
         # quote_from_command may already have deferred while fetching the

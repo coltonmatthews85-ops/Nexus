@@ -355,5 +355,41 @@ def install(client: discord.Client, management):
         await save_raid(guild, None)
         await interaction.response.send_message("The raid has been closed.", ephemeral=True)
 
+    @raid_group.command(name="stats", description="View your raid coins, XP, and victories.")
+    async def raid_stats(interaction: discord.Interaction):
+        guild = interaction.guild
+        if not guild:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        stats = management.gcfg(guild.id).get("raid_player_stats", {})
+        record = stats.get(str(interaction.user.id), {}) if isinstance(stats, dict) else {}
+        embed = discord.Embed(title=f"{interaction.user.display_name} · Raid Stats", color=discord.Color.blurple())
+        embed.add_field(name="Coins", value=f"{int(record.get('coins', 0)):,}")
+        embed.add_field(name="Raid XP", value=f"{int(record.get('xp', 0)):,}")
+        embed.add_field(name="Victories", value=str(int(record.get("raids_won", 0))))
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @raid_group.command(name="leaderboard", description="Show the top raid contributors in this server.")
+    async def raid_leaderboard(interaction: discord.Interaction):
+        guild = interaction.guild
+        if not guild:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        stats = management.gcfg(guild.id).get("raid_player_stats", {})
+        ranked = sorted(
+            ((int(value.get("xp", 0)), uid, value) for uid, value in stats.items() if isinstance(value, dict)),
+            reverse=True,
+        )[:10] if isinstance(stats, dict) else []
+        if not ranked:
+            await interaction.response.send_message("No raid victories have been recorded yet.", ephemeral=True)
+            return
+        lines = []
+        for index, (xp, uid, value) in enumerate(ranked, 1):
+            member = guild.get_member(int(uid))
+            name = member.display_name if member else f"Former member ({uid})"
+            lines.append(f"**{index}.** {discord.utils.escape_markdown(name)} · {xp:,} XP · {int(value.get('raids_won', 0))} wins")
+        embed = discord.Embed(title="Raid Leaderboard", description="\n".join(lines), color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
     client.tree.add_command(raid_group)
     return [raid_group]

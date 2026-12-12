@@ -131,3 +131,6 @@ body{background:radial-gradient(ellipse at 14% 0%,#285ca52b,transparent 36%),rad
 .primary-button{background:#286bd1!important;color:#fff!important;border:1px solid #438df5!important;font-family:"Times New Roman",Times,serif!important}
 .primary-button:hover{background:#397fe8!important}
 a{color:#9fc5ff}
+
+/* Enforce one type system across nested module components. */
+*,*::before,*::after{font-family:"Times New Roman",Times,serif!important}

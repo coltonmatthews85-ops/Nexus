@@ -450,8 +450,6 @@ def install(client: discord.Client, management):
                         continue
                     raid_config = (cfg.get("games") or {}).get("raid_config") or {}
                     settings = raid_config.get("raid_settings") or {}
-                    if not settings.get("auto_enabled", False):
-                        continue
                     existing_raid = current_raid(guild)
                     if existing_raid:
                         if existing_raid.get("status") == "lobby" and existing_raid.get("automatic") and now >= float(existing_raid.get("auto_start_at", now + 1)):
@@ -475,6 +473,8 @@ def install(client: discord.Client, management):
                                         content="The automatic raid lobby closed because nobody joined.",
                                         allowed_mentions=discord.AllowedMentions.none(),
                                     )
+                        continue
+                    if not settings.get("auto_enabled", False):
                         continue
                     interval = safe_int(settings.get("interval_minutes", 60), 60, 5, 10080)
                     if now - float(cfg.get("last_auto_raid_ts", 0) or 0) < interval * 60:

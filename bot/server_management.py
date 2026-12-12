@@ -188,6 +188,9 @@ def default_guild_config() -> dict:
             'listen_channel_ids': [], 'cooldown_seconds': 5,
         },
         'server_management_identity': {'display_name': 'Server Management', 'avatar_url': None},
+        'music': {'identity': {'display_name': 'Music', 'avatar_url': None}},
+        'memes_media': {'identity': {'display_name': 'Media', 'avatar_url': None}},
+        'levels_social': {'identity': {'display_name': 'Community', 'avatar_url': None}},
         'verification': {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3},
         'member_role_backups': {},
         'archives': {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0},
@@ -555,6 +558,9 @@ async def send_module_message(channel: discord.abc.Messageable, *, persona: str 
         'server_management': ('server_management_identity', 'Server Management'),
         'archives': ('archives', 'Archives'),
         'games': ('games', 'Games'),
+        'music': ('music', 'Music'),
+        'memes_media': ('memes_media', 'Media'),
+        'levels_social': ('levels_social', 'Community'),
     }
     if persona_key not in persona_settings:
         raise ValueError(f'Unsupported NEXUS webhook persona: {persona_key}')

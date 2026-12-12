@@ -164,7 +164,12 @@ def install(client: discord.Client, management):
         if boss_name and boss is None:
             await interaction.response.send_message("That boss isn't in this server's Boss Library. Add it in the Boss Builder first.", ephemeral=True)
             return
-        settings = ((cfg.get("games") or {}).get("raid_config") or {}).get("raid_settings") or {}
+        raid_config = (cfg.get("games") or {}).get("raid_config") or {}
+        configured_channel = raid_config.get("raid_channel_id")
+        if configured_channel and str(interaction.channel_id) != str(configured_channel):
+            await interaction.response.send_message(f"Open raids in <#{configured_channel}>.", ephemeral=True)
+            return
+        settings = raid_config.get("raid_settings") or {}
         hp = safe_int((boss or {}).get("health", (boss or {}).get("max_health", 1000)), 1000, 100, 1000000)
         raid = {
             "status": "lobby", "boss_name": str((boss or {}).get("name", "Cursed Guardian"))[:80],
@@ -175,15 +180,25 @@ def install(client: discord.Client, management):
             "channel_id": interaction.channel_id, "created_at": time.time(),
         }
         await save_raid(guild, raid)
-        await interaction.response.send_message(embed=raid_embed(raid))
         try:
             await management.send_module_message(
-                interaction.channel, persona="games",
-                content="A raid lobby has opened! Use **/raid join** to enter and **/raid status** to view the party.",
+                interaction.channel, persona="games", embed=raid_embed(raid),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except (discord.Forbidden, discord.HTTPException, RuntimeError):
-            pass
+            await interaction.channel.send(embed=raid_embed(raid))
+        await interaction.response.send_message("Raid lobby opened. Players can use /raid join in this channel.", ephemeral=True)
+        announcement_id = raid_config.get("announcement_channel_id")
+        announcement_channel = guild.get_channel(int(announcement_id)) if str(announcement_id or "").isdigit() else None
+        if isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != interaction.channel_id:
+            try:
+                await management.send_module_message(
+                    announcement_channel, persona="games",
+                    content=f"A raid lobby for **{raid['boss_name']}** has opened in <#{interaction.channel_id}>. Use /raid join there to participate.",
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                pass
 
     @raid_group.command(name="join", description="Join the currently open server raid.")
     async def raid_join(interaction: discord.Interaction):
@@ -210,7 +225,15 @@ def install(client: discord.Client, management):
             return
         raid["players"][uid] = {"hp": 100, "max_hp": 100, "damage": 0, "acted_round": -1}
         await save_raid(guild, raid)
-        await interaction.response.send_message(f"{interaction.user.mention} joined **{raid['boss_name']}**.", allowed_mentions=discord.AllowedMentions(users=True))
+        try:
+            await management.send_module_message(
+                interaction.channel, persona="games",
+                content=f"{interaction.user.mention} joined **{raid['boss_name']}**.",
+                allowed_mentions=discord.AllowedMentions(users=True),
+            )
+        except (discord.Forbidden, discord.HTTPException, RuntimeError):
+            pass
+        await interaction.response.send_message("You joined the raid party.", ephemeral=True)
 
     @raid_group.command(name="start", description="Start the raid battle (Raid Manager only).")
     async def raid_start(interaction: discord.Interaction):
@@ -234,7 +257,11 @@ def install(client: discord.Client, management):
         raid["status"] = "active"
         raid["round"] = 1
         await save_raid(guild, raid)
-        await interaction.response.send_message(embed=raid_embed(raid))
+        try:
+            await management.send_module_message(interaction.channel, persona="games", embed=raid_embed(raid), allowed_mentions=discord.AllowedMentions.none())
+        except (discord.Forbidden, discord.HTTPException, RuntimeError):
+            pass
+        await interaction.response.send_message("The raid battle has started. Use /raid attack to take your turn.", ephemeral=True)
 
     @raid_group.command(name="attack", description="Attack the raid boss.")
     @app_commands.describe(technique="Optional technique name from the server's Technique Library")
@@ -291,7 +318,11 @@ def install(client: discord.Client, management):
                 description=f"{result}\n**{raid['boss_name']}** has been defeated!\nEach contributing player earned **{coins} coins** and **{xp} XP**.",
                 color=discord.Color.gold(),
             )
-            await interaction.response.send_message(embed=embed)
+            try:
+                await management.send_module_message(interaction.channel, persona="games", embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                pass
+            await interaction.response.send_message("Raid victory! Rewards have been recorded.", ephemeral=True)
             future = management.save_config(management.config)
             if future is not None:
                 import asyncio
@@ -306,12 +337,23 @@ def install(client: discord.Client, management):
             result += f"\nThe boss counterattacked for **{incoming}** damage."
         if not any(int(p.get("hp", 0)) > 0 for p in raid["players"].values()):
             await save_raid(guild, None)
-            await interaction.response.send_message(f"**Raid failed.** {raid['boss_name']} overwhelmed the party.")
+            try:
+                await management.send_module_message(interaction.channel, persona="games", content=f"**Raid failed.** {raid['boss_name']} overwhelmed the party.", allowed_mentions=discord.AllowedMentions.none())
+            except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                pass
+            await interaction.response.send_message("The raid has ended in defeat.", ephemeral=True)
             return
         if all(int(p.get("acted_round", -1)) == round_no or int(p.get("hp", 0)) <= 0 for p in raid["players"].values()):
             raid["round"] = round_no + 1
         await save_raid(guild, raid)
-        await interaction.response.send_message(result, allowed_mentions=discord.AllowedMentions(users=True))
+        try:
+            await management.send_module_message(
+                interaction.channel, persona="games", content=result,
+                allowed_mentions=discord.AllowedMentions(users=True),
+            )
+        except (discord.Forbidden, discord.HTTPException, RuntimeError):
+            pass
+        await interaction.response.send_message("Your attack has been recorded.", ephemeral=True)
 
     @raid_group.command(name="status", description="View the current raid party and boss health.")
     async def raid_status(interaction: discord.Interaction):

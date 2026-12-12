@@ -179,6 +179,7 @@ def install(client: discord.Client, management):
             "max_players": safe_int(settings.get("max_players", 5), 5, 1, 25),
             "channel_id": interaction.channel_id, "created_at": time.time(),
         }
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
         try:
             await management.send_module_message(
@@ -187,7 +188,7 @@ def install(client: discord.Client, management):
             )
         except (discord.Forbidden, discord.HTTPException, RuntimeError):
             await interaction.channel.send(embed=raid_embed(raid))
-        await interaction.response.send_message("Raid lobby opened. Players can use /raid join in this channel.", ephemeral=True)
+        await interaction.edit_original_response(content="Raid lobby opened. Players can use /raid join in this channel.")
         announcement_id = raid_config.get("announcement_channel_id")
         announcement_channel = guild.get_channel(int(announcement_id)) if str(announcement_id or "").isdigit() else None
         if isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != interaction.channel_id:
@@ -224,6 +225,7 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("This raid party is full.", ephemeral=True)
             return
         raid["players"][uid] = {"hp": 100, "max_hp": 100, "damage": 0, "acted_round": -1}
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
         try:
             await management.send_module_message(
@@ -233,7 +235,7 @@ def install(client: discord.Client, management):
             )
         except (discord.Forbidden, discord.HTTPException, RuntimeError):
             pass
-        await interaction.response.send_message("You joined the raid party.", ephemeral=True)
+        await interaction.edit_original_response(content="You joined the raid party.")
 
     @raid_group.command(name="start", description="Start the raid battle (Raid Manager only).")
     async def raid_start(interaction: discord.Interaction):
@@ -256,12 +258,13 @@ def install(client: discord.Client, management):
             return
         raid["status"] = "active"
         raid["round"] = 1
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
         try:
             await management.send_module_message(interaction.channel, persona="games", embed=raid_embed(raid), allowed_mentions=discord.AllowedMentions.none())
         except (discord.Forbidden, discord.HTTPException, RuntimeError):
             pass
-        await interaction.response.send_message("The raid battle has started. Use /raid attack to take your turn.", ephemeral=True)
+        await interaction.edit_original_response(content="The raid battle has started. Use /raid attack to take your turn.")
 
     @raid_group.command(name="attack", description="Attack the raid boss.")
     @app_commands.describe(technique="Optional technique name from the server's Technique Library")
@@ -292,6 +295,7 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("That technique isn't in this server's Technique Library.", ephemeral=True)
             return
         base_damage = safe_int((selected or {}).get("damage", (selected or {}).get("base_damage", 30)), 30, 5, 500)
+        await interaction.response.defer(ephemeral=True, thinking=True)
         damage = max(5, min(500, base_damage + random.randint(-5, 10)))
         raid["boss_hp"] = max(0, int(raid["boss_hp"]) - damage)
         player["damage"] = int(player.get("damage", 0)) + damage
@@ -322,7 +326,7 @@ def install(client: discord.Client, management):
                 await management.send_module_message(interaction.channel, persona="games", embed=embed, allowed_mentions=discord.AllowedMentions.none())
             except (discord.Forbidden, discord.HTTPException, RuntimeError):
                 pass
-            await interaction.response.send_message("Raid victory! Rewards have been recorded.", ephemeral=True)
+            await interaction.edit_original_response(content="Raid victory! Rewards have been recorded.")
             future = management.save_config(management.config)
             if future is not None:
                 import asyncio
@@ -341,7 +345,7 @@ def install(client: discord.Client, management):
                 await management.send_module_message(interaction.channel, persona="games", content=f"**Raid failed.** {raid['boss_name']} overwhelmed the party.", allowed_mentions=discord.AllowedMentions.none())
             except (discord.Forbidden, discord.HTTPException, RuntimeError):
                 pass
-            await interaction.response.send_message("The raid has ended in defeat.", ephemeral=True)
+            await interaction.edit_original_response(content="The raid has ended in defeat.")
             return
         if all(int(p.get("acted_round", -1)) == round_no or int(p.get("hp", 0)) <= 0 for p in raid["players"].values()):
             raid["round"] = round_no + 1
@@ -353,7 +357,7 @@ def install(client: discord.Client, management):
             )
         except (discord.Forbidden, discord.HTTPException, RuntimeError):
             pass
-        await interaction.response.send_message("Your attack has been recorded.", ephemeral=True)
+        await interaction.edit_original_response(content="Your attack has been recorded.")
 
     @raid_group.command(name="status", description="View the current raid party and boss health.")
     async def raid_status(interaction: discord.Interaction):
@@ -379,8 +383,9 @@ def install(client: discord.Client, management):
         if raid.get("players", {}).pop(str(interaction.user.id), None) is None:
             await interaction.response.send_message("You're not in this raid.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
-        await interaction.response.send_message("You left the raid lobby.", ephemeral=True)
+        await interaction.edit_original_response(content="You left the raid lobby.")
 
     @raid_group.command(name="close", description="Close the current raid (Raid Manager only).")
     async def raid_close(interaction: discord.Interaction):
@@ -394,8 +399,9 @@ def install(client: discord.Client, management):
         if not current_raid(guild):
             await interaction.response.send_message("There isn't a raid to close.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, None)
-        await interaction.response.send_message("The raid has been closed.", ephemeral=True)
+        await interaction.edit_original_response(content="The raid has been closed.")
 
     @raid_group.command(name="stats", description="View your raid coins, XP, and victories.")
     async def raid_stats(interaction: discord.Interaction):

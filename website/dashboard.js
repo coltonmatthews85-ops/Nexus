@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+function setValue(id,value){const el=$(id);if(el)el.value=value;}
 let selectedGuild = null;
 let currentConfig = null;
 let toastTimer;
@@ -217,9 +218,9 @@ function populate(data){
   const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{};
   const serverName=data.guild?.name||"Your server";
   const identity=data.server_management_identity||{};
-  if($("sm-display-name"))$("sm-display-name").value=(identity.display_name==="Server Management"&&!identity.avatar_url)?"":(identity.display_name||"");
-  if($("sm-avatar-file"))$("sm-avatar-file").value="";
-  if($("sm-avatar-url"))$("sm-avatar-url").value="";
+  if($("sm-display-name"))setValue("sm-display-name",(identity.display_name==="Server Management"&&!identity.avatar_url)?"":(identity.display_name||"");
+  if($("sm-avatar-file"))setValue("sm-avatar-file","";
+  if($("sm-avatar-url"))setValue("sm-avatar-url","";
   if($("sm-avatar-preview")){$("sm-avatar-preview").hidden=true;$("sm-avatar-preview").removeAttribute("src");}
   if($("sm-avatar-placeholder"))if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=(identity.avatar_url||"")?"A profile picture is saved. Choose a file to replace it.":"No profile picture saved.";
   if($("sidebar-server-name"))$("sidebar-server-name").textContent=serverName;
@@ -246,46 +247,46 @@ function populate(data){
   }
   for(const key of boolIds){const el=$(`am-${key}`);if(el)el.checked=!!am[key];}
   for(const key of numberIds){const el=$(`am-${key}`);if(el)el.value=am[key]??"";}
-  $("am-action").value=am.action||"delete_warn";
+  setValue("am-action",am.action||"delete_warn";
   const channels=channelOptions(data.channels||[]);
   const categories=channelOptions(data.channels||[],true).filter(c=>c.type==="category");
   const roles=data.roles||[];
   setMultiOptions("am-exempt_role_ids",roles,am.exempt_role_ids||[]);
   setMultiOptions("am-exempt_channel_ids",channels,am.exempt_channel_ids||[]);
-  $("am-blacklist_words").value=(data.blacklist_words||[]).join("\n");
+  setValue("am-blacklist_words",(data.blacklist_words||[]).join("\n");
   refreshResourceDropdowns(data);
-  $("am-log_channel_id").value=am.log_channel_id||"";
+  setValue("am-log_channel_id",am.log_channel_id||"";
   $("tk-enabled").checked=!!tk.enabled;
-  $("tk-panel_channel_id").value=tk.panel_channel_id||"";
-  $("tk-category_id").value=tk.category_id||"";
-  $("tk-staff_role_id").value=tk.staff_role_id||"";
-  $("tk-log_channel_id").value=tk.log_channel_id||"";
-  $("tk-max_open_per_user").value=tk.max_open_per_user??3;
-  $("tk-title").value=tk.title||"Support Tickets";
-  $("tk-description").value=tk.description||"";
-  $("tk-topics").value=(tk.topics||[]).join("\n");
+  setValue("tk-panel_channel_id",tk.panel_channel_id||"";
+  setValue("tk-category_id",tk.category_id||"";
+  setValue("tk-staff_role_id",tk.staff_role_id||"";
+  setValue("tk-log_channel_id",tk.log_channel_id||"";
+  setValue("tk-max_open_per_user",tk.max_open_per_user??3;
+  setValue("tk-title",tk.title||"Support Tickets";
+  setValue("tk-description",tk.description||"";
+  setValue("tk-topics",(tk.topics||[]).join("\n");
   $("wl-enabled").checked=!!wl.enabled;
-  $("wl-channel_id").value=wl.channel_id||"";
+  setValue("wl-channel_id",wl.channel_id||"";
   const welcomeTextChannels=channelOptions((data.channels||[]).filter(channel=>channel.type==="text"));
   setMultiOptions("wl-pinned_channel_ids",welcomeTextChannels,wl.pinned_channels||[]);
   registerResourceDropdown("wl-pinned_channel_ids","channel");
   renderMultiSelect("wl-pinned_channel_ids");
-  $("wl-message").value=wl.message||"Welcome {user} to {server}!";
+  setValue("wl-message",wl.message||"Welcome {user} to {server}!";
   $("wl-image_enabled").checked=wl.image_enabled!==false;
-  $("wl-banner_url").value=wl.banner_url||"";
+  setValue("wl-banner_url",wl.banner_url||"";
   $("lg-enabled").checked=data.logs?.enabled!==false;
-  $("lg-channel_id").value=data.logs?.channel_id||"";
-  $("cm-suggestion_channel_id").value=data.community?.suggestion_channel_id||"";
-  $("sc-alert_channel_id").value=data.security?.alert_channel_id||"";
-  $("sc-ban_message").value=data.security?.ban_message||"You have been banned from {server}.\\nReason: {reason}";
+  setValue("lg-channel_id",data.logs?.channel_id||"";
+  setValue("cm-suggestion_channel_id",data.community?.suggestion_channel_id||"";
+  setValue("sc-alert_channel_id",data.security?.alert_channel_id||"";
+  setValue("sc-ban_message",data.security?.ban_message||"You have been banned from {server}.\\nReason: {reason}";
   const vf=data.verification||{};
   $("vf-enabled").checked=!!vf.enabled;
-  $("vf-channel_id").value=vf.channel_id||"";
-  $("vf-verified_role_id").value=vf.verified_role_id||"";
-  $("vf-unverified_role_id").value=vf.unverified_role_id||"";
-  $("vf-max_attempts").value=String(vf.max_attempts||3);
+  setValue("vf-channel_id",vf.channel_id||"";
+  setValue("vf-verified_role_id",vf.verified_role_id||"";
+  setValue("vf-unverified_role_id",vf.unverified_role_id||"";
+  setValue("vf-max_attempts",String(vf.max_attempts||3);
   $("vf-nickname_enabled").checked=!!vf.nickname_enabled;
-  $("vf-nickname_prompt").value=vf.nickname_prompt||"What would you like your server nickname to be?";
+  setValue("vf-nickname_prompt",vf.nickname_prompt||"What would you like your server nickname to be?";
   renderVerificationQuestions(vf.questions||[]);
 
   setMultiOptions("rl-auto_role_ids",roles,data.roles_settings?.auto_role_ids||[]);
@@ -354,7 +355,7 @@ function renderBotPermissions(data){
     copy.append(name,detail);row.append(state,copy);host.append(row);
   }
 }
-function value(id){return $(id).value;}
+function value(id){return $(id)?.value ?? "";}
 function checked(id){return $(id).checked;}
 function validateSection(section, values){
   const fail=(id,message)=>{
@@ -569,9 +570,9 @@ $("sm-avatar-file").addEventListener("change",async()=>{
   const file=$("sm-avatar-file").files?.[0];
   selectedAvatarData=null;
   if(!file){$("sm-avatar-preview").hidden=true;if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent="No new image selected";return;}
-  $("sm-avatar-url").value="";
-  if(!file.type.startsWith("image/")){toast("Choose an image file.");$("sm-avatar-file").value="";return;}
-  if(file.size>10*1024*1024){toast("Choose an image smaller than 10 MB.");$("sm-avatar-file").value="";return;}
+  setValue("sm-avatar-url","";
+  if(!file.type.startsWith("image/")){toast("Choose an image file.");setValue("sm-avatar-file","";return;}
+  if(file.size>10*1024*1024){toast("Choose an image smaller than 10 MB.");setValue("sm-avatar-file","";return;}
   try{
     const source=await createImageBitmap(file);
     const scale=Math.min(1,384/Math.max(source.width,source.height));
@@ -588,7 +589,7 @@ $("sm-avatar-file").addEventListener("change",async()=>{
     $("sm-avatar-preview").hidden=false;
     if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=file.name;
     if($("sm-identity-status"))$("sm-identity-status").textContent="Image ready to save.";
-  }catch(error){selectedAvatarData=null;$("sm-avatar-file").value="";toast(error.message||"Could not read that image.");}
+  }catch(error){selectedAvatarData=null;setValue("sm-avatar-file","";toast(error.message||"Could not read that image.");}
 });
 $("sm-save-identity").addEventListener("click",async()=>{
   const button=$("sm-save-identity"),status=$("sm-identity-status");
@@ -604,8 +605,8 @@ $("sm-save-identity").addEventListener("click",async()=>{
     status.textContent=selectedAvatarData?"Profile picture uploaded and saved. New module messages will use it.":avatarUrl?"Image URL imported and saved. New module messages will use it.":"Identity saved.";
     currentConfig.server_management_identity=result.server_management_identity;
     selectedAvatarData=null;
-    $("sm-avatar-file").value="";
-    $("sm-avatar-url").value="";
+    setValue("sm-avatar-file","";
+    setValue("sm-avatar-url","";
     if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent="A profile picture is saved. Choose a file or paste a URL to replace it.";
     toast("SERVER MANAGEMENT identity saved.");
   }catch(error){status.textContent="Could not save";toast(error.message);}

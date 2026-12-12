@@ -5096,6 +5096,9 @@ async def api_guild_config(request: web.Request):
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
         'games': copy.deepcopy(cfg.get('games', {'identity': {'display_name': 'Games', 'avatar_url': None}, 'raid_config': {'announcement_channel_id': None, 'announce_raid_openings': True}})),
+        'music': copy.deepcopy(cfg.get('music', {'identity': {'display_name': 'Music', 'avatar_url': None}})),
+        'memes_media': copy.deepcopy(cfg.get('memes_media', {'identity': {'display_name': 'Media', 'avatar_url': None}})),
+        'levels_social': copy.deepcopy(cfg.get('levels_social', {'identity': {'display_name': 'Community', 'avatar_url': None}})),
         'raid_library': {'techniques': copy.deepcopy(cfg.get('custom_techniques', {})), 'crates': copy.deepcopy(cfg.get('custom_crates', {})), 'bosses': copy.deepcopy(cfg.get('custom_bosses', [])), 'accessories': copy.deepcopy(cfg.get('custom_accessories', {})), 'abilities': copy.deepcopy(cfg.get('custom_abilities', {})), 'synergies': copy.deepcopy(cfg.get('custom_synergies', {})), 'items': copy.deepcopy(cfg.get('custom_items', {})), 'enemies': copy.deepcopy(cfg.get('custom_enemies', {})), 'progression': copy.deepcopy(cfg.get('custom_progression', {}))},
         # Keep dashboard config responses small. Book-cover originals remain in
         # storage; the Archives page receives compact thumbnails for its catalog.

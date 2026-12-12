@@ -238,6 +238,96 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         embed = discord.Embed(title="Music Queue", description="\n".join(lines), color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
+    @music.command(name="playlist_save", description="Save your current queue as a server playlist.")
+    @app_commands.describe(name="Playlist name")
+    async def music_playlist_save(interaction: discord.Interaction, name: str):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        name = name.strip()[:40]
+        if not name:
+            await interaction.response.send_message("Enter a playlist name.", ephemeral=True)
+            return
+        guild_id = interaction.guild.id
+        tracks = []
+        current = MUSIC_NOW.get(guild_id)
+        if current and current.get("webpage_url"):
+            tracks.append(current["webpage_url"])
+        tracks.extend(track.get("webpage_url") for track in MUSIC_QUEUES[guild_id] if track.get("webpage_url"))
+        if not tracks:
+            await interaction.response.send_message("Play or queue tracks before saving a playlist.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        playlists = management.gcfg(guild_id).setdefault("music", {}).setdefault("playlists", {})
+        playlists[name.casefold()] = {"name": name, "tracks": tracks[:50], "created_by": str(interaction.user.id)}
+        await _persist(management)
+        await interaction.edit_original_response(content=f"Saved playlist **{name}** with {min(len(tracks), 50)} tracks.")
+
+    @music.command(name="playlist_list", description="List this server's saved playlists.")
+    async def music_playlist_list(interaction: discord.Interaction):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        playlists = management.gcfg(interaction.guild.id).get("music", {}).get("playlists", {})
+        if not isinstance(playlists, dict) or not playlists:
+            await interaction.response.send_message("No saved playlists yet. Use /music playlist_save after queueing tracks.", ephemeral=True)
+            return
+        lines = [f"**{discord.utils.escape_markdown(value.get('name', key))}** · {len(value.get('tracks', []))} tracks" for key, value in list(playlists.items())[:20] if isinstance(value, dict)]
+        embed = discord.Embed(title="Server Playlists", description="\n".join(lines) or "No valid playlists found.", color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @music.command(name="playlist_play", description="Add a saved playlist to the music queue.")
+    @app_commands.describe(name="Saved playlist name")
+    async def music_playlist_play(interaction: discord.Interaction, name: str):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        if not isinstance(interaction.user, discord.Member) or not interaction.user.voice or not interaction.user.voice.channel:
+            await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
+            return
+        playlists = management.gcfg(interaction.guild.id).get("music", {}).get("playlists", {})
+        playlist = playlists.get(name.casefold()) if isinstance(playlists, dict) else None
+        if not isinstance(playlist, dict) or not playlist.get("tracks"):
+            await interaction.response.send_message("I couldn't find that playlist. Use /music playlist_list to see saved playlists.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        guild = interaction.guild
+        try:
+            voice = guild.voice_client
+            target = interaction.user.voice.channel
+            if voice and voice.channel != target:
+                await voice.move_to(target)
+            elif not voice:
+                await target.connect()
+            added = 0
+            for source in playlist["tracks"][:20]:
+                try:
+                    track = await music_track(str(source))
+                    track["requester"] = interaction.user.id
+                    MUSIC_QUEUES[guild.id].append(track)
+                    added += 1
+                except Exception:
+                    log.warning("Skipping an unavailable track in playlist %s for guild %s", name, guild.id)
+            if added and not guild.voice_client.is_playing() and not guild.voice_client.is_paused():
+                await play_next(guild)
+            await interaction.edit_original_response(content=f"Queued {added} tracks from **{playlist.get('name', name)}**.")
+        except (discord.DiscordException, OSError, RuntimeError) as exc:
+            await interaction.edit_original_response(content=f"Couldn't start that playlist: {exc}")
+
+    @music.command(name="playlist_delete", description="Delete a saved server playlist.")
+    @app_commands.describe(name="Saved playlist name")
+    async def music_playlist_delete(interaction: discord.Interaction, name: str):
+        if not await require_module(interaction, "music", "Music"):
+            return
+        if not interaction.user.guild_permissions.manage_guild:
+            await interaction.response.send_message("You need Manage Server permission to delete playlists.", ephemeral=True)
+            return
+        playlists = management.gcfg(interaction.guild.id).setdefault("music", {}).setdefault("playlists", {})
+        removed = playlists.pop(name.casefold(), None)
+        if removed is None:
+            await interaction.response.send_message("I couldn't find that playlist.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await _persist(management)
+        await interaction.edit_original_response(content=f"Deleted playlist **{removed.get('name', name)}**.")
+
     @media.command(name="meme", description="Get a safe-for-work meme.")
     async def media_meme(interaction: discord.Interaction):
         if not await require_module(interaction, "memes_media", "Memes, Stickers & Emojis"):

@@ -76,9 +76,9 @@ jobs:
           names = {command.name for command in management.bot.tree.get_commands()}
           assert {"raid", "music", "media", "social"} <= names, f"Missing public module roots: {sorted({'raid', 'music', 'media', 'social'} - names)}"
           raid = management.bot.tree.get_command("raid")
-          assert {"open", "join", "start", "attack", "status", "leave", "close", "boss", "technique", "crate"} <= {command.name for command in raid.commands}
+          assert {"open", "join", "start", "attack", "status", "leave", "close", "stats", "leaderboard", "boss", "technique", "crate"} <= {command.name for command in raid.commands}
           assert {"play", "skip", "pause", "resume", "stop", "queue"} <= {command.name for command in management.bot.tree.get_command("music").commands}
-          assert {"meme", "post", "emojis", "stickers"} <= {command.name for command in management.bot.tree.get_command("media").commands}
+          assert {"meme", "post", "emojis", "stickers", "emoji_add", "emoji_remove", "sticker_add", "sticker_remove"} <= {command.name for command in management.bot.tree.get_command("media").commands}
           assert {"rank", "leaderboard", "profile", "rep"} <= {command.name for command in management.bot.tree.get_command("social").commands}
           assert len(games_commands) == 1 and len(community_commands) == 3
           assert {command.name for command in archive_module.group.commands} >= {"conversation", "list", "search", "view", "delete"}

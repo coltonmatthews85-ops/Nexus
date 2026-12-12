@@ -18,16 +18,17 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Verify bundled FFmpeg can encode Discord voice audio
+      - name: Verify system FFmpeg can encode Discord voice audio
         run: |
           python - <<'PY'
+          import shutil
           import subprocess
-          import imageio_ffmpeg
-          binary = imageio_ffmpeg.get_ffmpeg_exe()
-          result = subprocess.run([binary, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20)
-          encoders = result.stdout + result.stderr
-          assert "libopus" in encoders, "Bundled FFmpeg does not include the libopus encoder required for music playback."
-          print("Bundled FFmpeg includes libopus.")
+          binary = shutil.which("ffmpeg")
+          if not binary:
+              raise SystemExit("FFmpeg is not available on the CI runner.")
+          encoders = subprocess.check_output([binary, "-hide_banner", "-encoders"], text=True, stderr=subprocess.STDOUT)
+          assert "libopus" in encoders, "System FFmpeg does not include the libopus encoder required for music playback."
+          print("System FFmpeg includes libopus.")
           PY
       - name: Install static analysis
         run: pip install ruff

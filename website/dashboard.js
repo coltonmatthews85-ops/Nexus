@@ -206,7 +206,8 @@ async function selectGuild(id, guilds){
   }catch(error){if($("guild-status"))$("guild-status").textContent=error.message;toast(error.message);}
 }
 function setModuleUi(enabled){
-  document.querySelectorAll(".tab,.save").forEach(el=>{el.disabled=!enabled;});
+  document.querySelectorAll(".save").forEach(el=>{el.disabled=!enabled;});
+  document.querySelectorAll(".tab").forEach(el=>{el.disabled=false;});
   document.querySelectorAll(".tab-panel").forEach(el=>el.classList.toggle("module-disabled",!enabled));
   if($("module-status"))$("module-status").textContent=enabled
     ? "SERVER MANAGEMENT is active. Its slash commands are available in this server."

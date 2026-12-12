@@ -44,7 +44,7 @@
 .echo-button.secondary:hover,.games-button.secondary:hover,.echo-button.danger:hover{background:#24443f!important;border-color:#91d0c4!important;color:#e0f4ef!important}
 .echo-button:focus-visible,.games-button:focus-visible,.identity-echo-actions button:focus-visible{outline:3px solid #a8ded4!important;outline-offset:3px!important}
 @media(prefers-reduced-motion:reduce){.echo-button,.games-button,.identity-echo-actions button{transition:none!important}}
-</style>  <link rel="stylesheet" href="/module-consistency.css?v=9">
+</style>  <link rel="stylesheet" href="/module-consistency.css?v=10">
 </head>
 <body>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""> <span>NEXUS</span></a><div class="top-actions"><a href="/">Directory</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
@@ -56,8 +56,8 @@
 <div id="editor" class="hidden"><div id="games-dashboard">
 <aside class="games-sidebar" aria-label="Games dashboard navigation">
 <div class="sidebar-server"><span class="server-avatar" id="server-avatar">G</span><span><strong id="server-name">Your server</strong><small>Games dashboard</small></span></div>
-<div class="sidebar-label">GENERAL</div><nav class="tabs"><button class="tab active" data-games-tab="overview"><span class="nav-icon">⌂</span>Overview</button></nav>
-<div class="sidebar-label">GAMES</div><nav class="tabs"><button class="tab" data-games-tab="identity"><span class="nav-icon">◈</span>Appearance</button><button class="tab" data-games-tab="builders"><span class="nav-icon">▦</span>Raid Workshop</button></nav>
+<div class="sidebar-label">GENERAL</div><nav class="tabs"><button class="tab active" data-games-tab="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</button></nav>
+<div class="sidebar-label">MODULE SETTINGS</div><nav class="tabs"><button class="tab" data-games-tab="identity"><span class="nav-icon" aria-hidden="true">◈</span>Appearance</button></nav><div class="sidebar-label">GAMES</div><nav class="tabs"><button class="tab" data-games-tab="builders"><span class="nav-icon" aria-hidden="true">▦</span>Raid Workshop</button></nav>
 <div class="sidebar-footer">NEXUS <span>GAMES CONTROL</span></div></aside>
 <div class="games-main">
 <section class="games-panel"><div class="eyebrow">MODULE ACCESS</div><div class="games-row" style="justify-content:space-between"><div><h2>GAMES</h2><p class="games-muted">Enable Games to publish its Discord commands in this server. When disabled, only <code>/help</code> remains available.</p><div id="module-status" class="games-status">Loading module status…</div><div id="sync-status" class="games-status"></div></div><label class="games-check"><input id="module-enabled" type="checkbox"> Enabled</label></div></section>

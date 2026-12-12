@@ -307,6 +307,16 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
                     log.warning("Skipping an unavailable track in playlist %s for guild %s", name, guild.id)
             if added and not guild.voice_client.is_playing() and not guild.voice_client.is_paused():
                 await play_next(guild)
+            if added:
+                notice = discord.Embed(
+                    title="Music Playlist",
+                    description=f"Queued **{discord.utils.escape_markdown(playlist.get('name', name))}** · {added} tracks.",
+                    color=discord.Color.blurple(),
+                )
+                await management.send_module_message(
+                    interaction.channel, persona="music", embed=notice,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
             await interaction.edit_original_response(content=f"Queued {added} tracks from **{playlist.get('name', name)}**.")
         except (discord.DiscordException, OSError, RuntimeError) as exc:
             await interaction.edit_original_response(content=f"Couldn't start that playlist: {exc}")

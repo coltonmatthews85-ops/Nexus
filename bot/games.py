@@ -520,6 +520,86 @@ def install(client: discord.Client, management):
         embed.add_field(name="Unlocked Techniques", value=", ".join(unlocked)[:1024] or "None", inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
+    @raid_group.command(name="inventory", description="View your raid coins, crates, items, and unlocks.")
+    async def raid_inventory(interaction: discord.Interaction):
+        guild = interaction.guild
+        if not guild:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        stats = management.gcfg(guild.id).get("raid_player_stats", {})
+        record = stats.get(str(interaction.user.id), {}) if isinstance(stats, dict) else {}
+        crates = record.get("crates", {}) if isinstance(record.get("crates", {}), dict) else {}
+        items = record.get("items", {}) if isinstance(record.get("items", {}), dict) else {}
+        unlocked = record.get("unlocked_techniques", []) if isinstance(record.get("unlocked_techniques", []), list) else []
+        embed = discord.Embed(title=f"{interaction.user.display_name} · Raid Inventory", color=discord.Color.blurple())
+        embed.add_field(name="Coins", value=f"{int(record.get('coins', 0)):,}")
+        embed.add_field(name="Reroll Tokens", value=str(int(record.get("reroll_tokens", 0))))
+        embed.add_field(name="Crates", value=", ".join(f"{key} ×{count}" for key, count in crates.items())[:1024] or "None", inline=False)
+        embed.add_field(name="Items", value=", ".join(f"{key} ×{count}" for key, count in items.items())[:1024] or "None", inline=False)
+        embed.add_field(name="Unlocked Techniques", value=", ".join(unlocked)[:1024] or "None", inline=False)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @raid_group.command(name="open_crate", description="Open one of your earned raid crates.")
+    @app_commands.describe(crate_id="The crate ID shown in /raid inventory")
+    async def raid_open_crate(interaction: discord.Interaction, crate_id: str):
+        guild = interaction.guild
+        if not guild:
+            await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
+            return
+        cfg = management.gcfg(guild.id)
+        crate = cfg.get("custom_crates", {}).get(crate_id)
+        if not isinstance(crate, dict):
+            await interaction.response.send_message("That crate doesn't exist in this server's Crate Library.", ephemeral=True)
+            return
+        stats = cfg.setdefault("raid_player_stats", {})
+        record = stats.setdefault(str(interaction.user.id), {"coins": 0, "xp": 0, "raids_won": 0})
+        inventory = record.setdefault("crates", {})
+        if not isinstance(inventory, dict) or int(inventory.get(crate_id, 0)) <= 0:
+            await interaction.response.send_message("You don't have that crate. Earn crates by defeating raid bosses.", ephemeral=True)
+            return
+        drops = crate.get("drops", [])
+        valid_drops = []
+        weights = []
+        if isinstance(drops, list):
+            for drop in drops:
+                if not isinstance(drop, dict):
+                    continue
+                try:
+                    weight = float(drop.get("weight", drop.get("chance", 1)))
+                except (TypeError, ValueError):
+                    weight = 0
+                if weight > 0 and (drop.get("name") or drop.get("item") or drop.get("id")):
+                    valid_drops.append(drop)
+                    weights.append(weight)
+        if not valid_drops:
+            await interaction.response.send_message("This crate has no valid drops configured. Ask an administrator to update its drop table.", ephemeral=True)
+            return
+        selected = random.choices(valid_drops, weights=weights, k=1)[0]
+        item_name = str(selected.get("name") or selected.get("item") or selected.get("id"))[:80]
+        quantity = safe_int(selected.get("quantity", 1), 1, 1, 100)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        inventory[crate_id] = int(inventory.get(crate_id, 0)) - 1
+        if inventory[crate_id] <= 0:
+            inventory.pop(crate_id, None)
+        items = record.setdefault("items", {})
+        if not isinstance(items, dict):
+            items = {}
+            record["items"] = items
+        items[item_name] = min(100000, int(items.get(item_name, 0)) + quantity)
+        future = management.save_config(management.config)
+        if future is not None:
+            await asyncio.wrap_future(future)
+        embed = discord.Embed(
+            title=f"{crate.get('name', crate_id)} opened!",
+            description=f"You received **{quantity}× {discord.utils.escape_markdown(item_name)}**.",
+            color=discord.Color.gold(),
+        )
+        try:
+            await management.send_module_message(interaction.channel, persona="games", embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        except (discord.Forbidden, discord.HTTPException, RuntimeError):
+            pass
+        await interaction.edit_original_response(content=f"Crate opened. You received {quantity}× {item_name}.")
+
     @raid_group.command(name="leaderboard", description="Show the top raid contributors in this server.")
     async def raid_leaderboard(interaction: discord.Interaction):
         guild = interaction.guild

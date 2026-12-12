@@ -115,7 +115,7 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
             MUSIC_QUEUES[guild.id].appendleft(track)
             MUSIC_NOW.pop(guild.id, None)
             raise RuntimeError("FFmpeg is unavailable on the bot host. Install the bundled FFmpeg dependency.")
-        source = discord.FFmpegPCMAudio(
+        source = discord.FFmpegOpusAudio(
             track["url"], executable=ffmpeg,
             before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
             options="-vn",

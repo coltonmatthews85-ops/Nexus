@@ -44,18 +44,21 @@ from . import server_management as management
 from . import echo
 from . import archives as archives_code
 from . import games as games_code
+from . import community_modules as community_code
 
 client = management.bot
 tree = client.tree
 echo_module = echo.install(client, management)
 archives_module = archives_code.install(client, management)
 games_commands = games_code.install(client, management)
+community_commands = community_code.install(client, management)
 management.configure_module_commands(
     management._module_command_templates + [
         copy.deepcopy(archives_module.group),
         copy.deepcopy(archives_module.quote_command),
         copy.deepcopy(archives_module.quote_context),
         *[copy.deepcopy(command) for command in games_commands if command is not None],
+        *[copy.deepcopy(command) for command in community_commands if command is not None],
     ]
 )
 
@@ -67,9 +70,9 @@ def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
         ("Server Management", "Moderation, automation, welcome cards, tickets, logging, and server tools.", "server_management"),
         ("Echo", "Conversational help and configurable answers.", "echo"),
         ("Archives", "Books, notes, pages, and saved knowledge.", "archives"),
-        ("Music", "Music playback, queues, playlists, and voice controls.", "music"),
-        ("Memes, Stickers & Emojis", "Memes, custom stickers, emoji collections, and server media.", "memes_media"),
-        ("Levels & Social", "XP, ranks, profiles, badges, achievements, and leaderboards.", "levels_social"),
+        ("Music", "Voice playback, queues, skip, pause, resume, and playback controls.", "music"),
+        ("Memes, Stickers & Emojis", "Safe memes, image posts, and server emoji/sticker directories.", "memes_media"),
+        ("Levels & Social", "Chat XP, levels, leaderboards, member profiles, and reputation.", "levels_social"),
         ("Games", "The original Mahoraga raid system, brought into NEXUS.", "games"),
     ]
     lines = []
@@ -109,9 +112,9 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "server management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server utilities. Configure it on the NEXUS website; use its published slash commands for everyday actions."),
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
         "archives": ("Archives", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
-        "music": ("Music", "This module is still in development and is not available yet. Planned features include music playback, queues, playlists, and voice-channel controls."),
-        "memes, stickers & emojis": ("Memes, Stickers & Emojis", "This module is still in development and is not available yet. Planned features include meme tools, sticker collections, custom emoji management, and server media utilities."),
-        "levels & social": ("Levels & Social", "This module is still in development and is not available yet. Planned features include member XP, rank cards, leaderboards, profiles, badges, achievements, and social features."),
+        "music": ("Music", "Use /music play to search for a track or paste a supported URL. Use /music queue, /music skip, /music pause, /music resume, and /music stop to control playback. The bot needs voice permissions, FFmpeg, and voice dependencies on its host."),
+        "memes, stickers & emojis": ("Memes, Stickers & Emojis", "Use /media meme for a safe-for-work meme, /media post to publish an uploaded image with a caption, /media emojis to list server emojis, and /media stickers to list server stickers."),
+        "levels & social": ("Levels & Social", "Chat earns XP once per minute. Use /social rank, /social leaderboard, /social profile, and /social rep to view progress and interact with member profiles."),
         "games": ("Games", "The original Mahoraga boss-raid experience, including raid lobbies, team battles, boss abilities, rewards, and custom bosses. The raid system is being migrated into NEXUS."),
     }
     if module:

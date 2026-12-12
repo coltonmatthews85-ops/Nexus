@@ -569,15 +569,17 @@ def install(client: discord.Client, management):
                     weight = float(drop.get("weight", drop.get("chance", 1)))
                 except (TypeError, ValueError):
                     weight = 0
-                if math.isfinite(weight) and weight > 0 and (drop.get("name") or drop.get("item") or drop.get("id")):
+                if math.isfinite(weight) and weight > 0 and (drop.get("name") or drop.get("item") or drop.get("item_id") or drop.get("id")):
                     valid_drops.append(drop)
                     weights.append(weight)
         if not valid_drops:
             await interaction.response.send_message("This crate has no valid drops configured. Ask an administrator to update its drop table.", ephemeral=True)
             return
         selected = random.choices(valid_drops, weights=weights, k=1)[0]
-        item_name = str(selected.get("name") or selected.get("item") or selected.get("id"))[:80]
-        quantity = safe_int(selected.get("quantity", 1), 1, 1, 100)
+        item_name = str(selected.get("name") or selected.get("item") or selected.get("item_id") or selected.get("id"))[:80]
+        quantity_min = safe_int(selected.get("min_quantity", selected.get("min", selected.get("quantity", 1))), 1, 1, 100)
+        quantity_max = safe_int(selected.get("max_quantity", selected.get("max", selected.get("quantity", quantity_min))), quantity_min, quantity_min, 100)
+        quantity = random.randint(quantity_min, quantity_max)
         await interaction.response.defer(ephemeral=True, thinking=True)
         inventory[crate_id] = safe_int(inventory.get(crate_id, 0), 0, 0, 100000) - 1
         if inventory[crate_id] <= 0:

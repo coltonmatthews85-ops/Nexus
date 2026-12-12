@@ -24,6 +24,18 @@ jobs:
         run: ruff check bot --select F401,F821
       - name: Compile Python modules
         run: python -m compileall -q bot
+      - name: Validate complete NEXUS startup assembly
+        run: |
+          python - <<'PY'
+          from bot import main
+          assert main.app is not None
+          assert main.tree.get_command("help") is not None
+          assert main.tree.get_command("nexus") is not None
+          names = {command.name for command in main.management._module_command_templates}
+          expected = {"raid", "music", "media", "social", "archive", "quote"}
+          assert expected <= names, f"Startup omitted module commands: {sorted(expected - names)}"
+          print("NEXUS startup assembly validated.")
+          PY
       - name: Validate dashboard JavaScript
         run: |
           node --check website/dashboard.js

@@ -121,3 +121,13 @@
 @media(prefers-reduced-motion:reduce) {
   .hero-logo { animation:none; }
 }
+
+
+/* NEXUS landing page visual system — matching module dashboards. */
+:root{--bg:#070d1a;--panel:#0d1729;--panel2:#14233d;--text:#f7faff;--muted:#b4c2d8;--line:#263e60;--accent:#438df5;--cyan:#a78bfa}
+html,body,button,input,select,textarea{font-family:"Times New Roman",Times,serif!important}
+body{background:radial-gradient(ellipse at 14% 0%,#285ca52b,transparent 36%),radial-gradient(ellipse at 88% 8%,#7045bb18,transparent 30%),#070d1a!important;color:#f7faff!important}
+.panel,.card{background:#0d1729!important;border-color:#263e60!important}
+.primary-button{background:#286bd1!important;color:#fff!important;border:1px solid #438df5!important;font-family:"Times New Roman",Times,serif!important}
+.primary-button:hover{background:#397fe8!important}
+a{color:#9fc5ff}

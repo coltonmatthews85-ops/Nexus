@@ -6076,19 +6076,20 @@ async def _save_dashboard_config():
         except Exception as exc:
             raise web.HTTPBadGateway(text=f'Could not persist settings: {type(exc).__name__}')
 
-async def _finish_community_module_sync(guild: discord.Guild, module: str, enabled: bool, previous: bool) -> None:
+async def _finish_community_module_sync(guild: discord.Guild, changed: dict[str, bool], previous: dict[str, bool]) -> None:
     try:
         count = await sync_guild_module_commands(guild)
-        _module_sync_status[guild.id] = {'state': 'complete', 'enabled': enabled, 'commands_synced': count, 'error': None}
+        _module_sync_status[guild.id] = {'state': 'complete', 'enabled': True, 'commands_synced': count, 'error': None}
     except Exception as exc:
-        print(f'NEXUS {module} command sync failed: guild={guild.id} error={type(exc).__name__}: {exc}', flush=True)
-        gcfg(guild.id).setdefault('enabled_modules', {})[module] = previous
+        print(f'NEXUS community module command sync failed: guild={guild.id} error={type(exc).__name__}: {exc}', flush=True)
+        for module, enabled in previous.items():
+            gcfg(guild.id).setdefault('enabled_modules', {})[module] = enabled
         save_config(config)
-        _module_sync_status[guild.id] = {'state': 'failed', 'enabled': previous, 'commands_synced': None, 'error': f'{type(exc).__name__}: {exc}'}
+        _module_sync_status[guild.id] = {'state': 'failed', 'enabled': False, 'commands_synced': None, 'error': f'{type(exc).__name__}: {exc}'}
         try:
             await sync_guild_module_commands(guild)
         except Exception as restore_exc:
-            print(f'NEXUS {module} command restore failed: guild={guild.id} error={type(restore_exc).__name__}: {restore_exc}', flush=True)
+            print(f'NEXUS community module command restore failed: guild={guild.id} error={type(restore_exc).__name__}: {restore_exc}', flush=True)
 
 
 async def api_update_community_modules(request: web.Request):
@@ -6105,21 +6106,28 @@ async def api_update_community_modules(request: web.Request):
     allowed = {field for item in fields.values() for field in item[:3]}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Invalid community module settings.')
-    modules = cfg.setdefault('enabled_modules', {})
-    previous_modules = {key: bool(modules.get(key, False)) for key in fields}
+    current_modules = cfg.setdefault('enabled_modules', {})
+    previous_modules = {key: bool(current_modules.get(key, False)) for key in fields}
+    candidate_modules = copy.deepcopy(current_modules)
     previous_config = {key: copy.deepcopy(cfg.get(key, {})) for key in fields}
-    changed_module = None
-    changed_enabled = None
+    candidate_config = {key: copy.deepcopy(cfg.get(key, {})) for key in fields}
+    changed = {}
     for module, (enabled_field, name_field, avatar_field, default_name) in fields.items():
         if enabled_field in payload:
             enabled = payload[enabled_field]
             if not isinstance(enabled, bool):
                 raise web.HTTPBadRequest(text=f'{enabled_field} must be true or false.')
-            modules[module] = enabled
+            candidate_modules[module] = enabled
             if enabled != previous_modules[module]:
-                changed_module, changed_enabled = module, enabled
-        module_cfg = cfg.setdefault(module, {})
+                changed[module] = enabled
+        module_cfg = candidate_config[module]
+        if not isinstance(module_cfg, dict):
+            module_cfg = {}
+            candidate_config[module] = module_cfg
         identity = module_cfg.setdefault('identity', {'display_name': default_name, 'avatar_url': None})
+        if not isinstance(identity, dict):
+            identity = {'display_name': default_name, 'avatar_url': None}
+            module_cfg['identity'] = identity
         if name_field in payload:
             name = payload[name_field]
             if not isinstance(name, str) or len(name.strip()) > 80:
@@ -6150,35 +6158,32 @@ async def api_update_community_modules(request: web.Request):
                 identity['avatar_url'] = f'data:{mime};base64,' + base64.b64encode(imported).decode('ascii')
             else:
                 raise web.HTTPBadRequest(text=f'{default_name} avatar must be a public HTTPS image URL or an uploaded image.')
-    if changed_module and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
-        for key, previous in previous_modules.items():
-            modules[key] = previous
-        for key, previous in previous_config.items():
-            cfg[key] = previous
+    if changed and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
         raise web.HTTPConflict(text='A module command update is already in progress.')
+    cfg['enabled_modules'] = candidate_modules
+    for key, value in candidate_config.items():
+        cfg[key] = value
     cloud_save = save_config(config)
     if cloud_save is not None:
         try:
             await asyncio.wrap_future(cloud_save)
         except Exception as exc:
-            for key, previous in previous_modules.items():
-                modules[key] = previous
+            cfg['enabled_modules'] = previous_modules | {key: value for key, value in candidate_modules.items() if key not in fields}
             for key, previous in previous_config.items():
                 cfg[key] = previous
             raise web.HTTPBadGateway(text=f'Could not persist community settings: {type(exc).__name__}')
-    if changed_module:
-        _module_sync_status[guild.id] = {'state': 'pending', 'enabled': changed_enabled, 'commands_synced': None, 'error': None}
-        task = asyncio.create_task(_finish_community_module_sync(guild, changed_module, changed_enabled, previous_modules[changed_module]))
+    if changed:
+        _module_sync_status[guild.id] = {'state': 'pending', 'enabled': any(changed.values()), 'commands_synced': None, 'error': None}
+        task = asyncio.create_task(_finish_community_module_sync(guild, changed, previous_modules))
         _module_sync_tasks[guild.id] = task
     return web.json_response({
         'ok': True,
-        'modules': copy.deepcopy(modules),
+        'modules': copy.deepcopy(cfg.get('enabled_modules', {})),
         'music': copy.deepcopy(cfg.get('music', {})),
         'memes_media': copy.deepcopy(cfg.get('memes_media', {})),
         'levels_social': copy.deepcopy(cfg.get('levels_social', {})),
         'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle'})),
     })
-
 
 async def api_update_community(request: web.Request):
     guild, cfg = await _api_guild(request)

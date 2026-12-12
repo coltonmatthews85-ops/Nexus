@@ -297,11 +297,12 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         if image.content_type not in {"image/png", "image/jpeg", "image/gif", "image/webp"} or image.size > 256 * 1024:
             await interaction.response.send_message("Upload a PNG, JPG, GIF, or WEBP image under 256 KB.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             emoji = await interaction.guild.create_custom_emoji(name=name, image=await image.read(), reason=f"Requested by {interaction.user}")
-            await interaction.response.send_message(f"Created {emoji}.", ephemeral=True)
+            await interaction.edit_original_response(content=f"Created {emoji}.")
         except discord.HTTPException as exc:
-            await interaction.response.send_message(f"Discord couldn't create that emoji: {exc}", ephemeral=True)
+            await interaction.edit_original_response(content=f"Discord couldn't create that emoji: {exc}")
 
     @media.command(name="emoji_remove", description="Remove a custom server emoji.")
     async def media_emoji_remove(interaction: discord.Interaction, emoji_id: str):
@@ -315,8 +316,9 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
             await interaction.response.send_message("I couldn't find that emoji in this server. Use /media emojis to see the list.", ephemeral=True)
             return
         emoji_name = emoji.name
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await emoji.delete(reason=f"Requested by {interaction.user}")
-        await interaction.response.send_message(f"Removed :{emoji_name}:.", ephemeral=True)
+        await interaction.edit_original_response(content=f"Removed :{emoji_name}:.")
 
     @media.command(name="sticker_add", description="Upload a custom server sticker.")
     @app_commands.describe(name="Sticker name", description="Short sticker description", emoji="Related emoji", image="Square PNG image")
@@ -332,15 +334,16 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         if image.content_type != "image/png" or image.size > 512 * 1024:
             await interaction.response.send_message("Upload a PNG sticker image under 512 KB.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             sticker = await interaction.guild.create_sticker(
                 name=name.strip(), description=description.strip(), emoji=emoji,
                 file=discord.File(io.BytesIO(await image.read()), filename="nexus-sticker.png"),
                 reason=f"Requested by {interaction.user}",
             )
-            await interaction.response.send_message(f"Created sticker **{sticker.name}**.", ephemeral=True)
+            await interaction.edit_original_response(content=f"Created sticker **{sticker.name}**.")
         except discord.HTTPException as exc:
-            await interaction.response.send_message(f"Discord couldn't create that sticker: {exc}", ephemeral=True)
+            await interaction.edit_original_response(content=f"Discord couldn't create that sticker: {exc}")
 
     @media.command(name="sticker_remove", description="Remove a custom server sticker by ID.")
     async def media_sticker_remove(interaction: discord.Interaction, sticker_id: str):
@@ -353,8 +356,10 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
         if sticker is None:
             await interaction.response.send_message("I couldn't find that sticker in this server. Use /media stickers to see sticker IDs.", ephemeral=True)
             return
+        sticker_name = sticker.name
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await sticker.delete(reason=f"Requested by {interaction.user}")
-        await interaction.response.send_message(f"Removed sticker **{sticker.name}**.", ephemeral=True)
+        await interaction.edit_original_response(content=f"Removed sticker **{sticker_name}**.")
 
     @media.command(name="post", description="Post an image meme with a caption.")
     @app_commands.describe(image="Upload an image", caption="Caption to display")
@@ -366,8 +371,12 @@ def install(client: discord.Client, management) -> list[app_commands.Command | a
             return
         embed = discord.Embed(description=caption[:1800], color=discord.Color.blurple())
         embed.set_image(url=image.url)
-        await management.send_module_message(interaction.channel, persona="memes_media", embed=embed, allowed_mentions=discord.AllowedMentions.none())
-        await interaction.response.send_message("Your meme was posted.", ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            await management.send_module_message(interaction.channel, persona="memes_media", embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            await interaction.edit_original_response(content="Your meme was posted.")
+        except (discord.Forbidden, discord.HTTPException, RuntimeError) as exc:
+            await interaction.edit_original_response(content=f"I couldn't post that meme: {exc}")
 
     @social.command(name="rank", description="View your level and XP progress.")
     @app_commands.describe(member="Member to view")

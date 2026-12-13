@@ -173,7 +173,7 @@ def _cloud_load() -> dict | None:
 def default_guild_config() -> dict:
     return {
         # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
-        'enabled_modules': {'server_management': False, 'echo': False, 'archives': False, 'music': False, 'memes_media': False, 'levels_social': False, 'games': False},
+        'enabled_modules': {'server_management': False, 'echo': False, 'archives': False, 'games': False},
         'echo': {
             'enabled': False,
             'identity': {'display_name': 'Echo', 'avatar_url': None},
@@ -188,9 +188,6 @@ def default_guild_config() -> dict:
             'listen_channel_ids': [], 'cooldown_seconds': 5,
         },
         'server_management_identity': {'display_name': 'Server Management', 'avatar_url': None},
-        'music': {'identity': {'display_name': 'Music', 'avatar_url': None}},
-        'memes_media': {'identity': {'display_name': 'Media', 'avatar_url': None}},
-        'levels_social': {'identity': {'display_name': 'Community', 'avatar_url': None}},
         'verification': {'enabled': False, 'channel_id': None, 'verified_role_id': None, 'unverified_role_id': None, 'max_attempts': 3},
         'member_role_backups': {},
         'archives': {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0},
@@ -288,8 +285,15 @@ def load_config() -> dict:
         'last_raid_ts', 'raid_settings', 'custom_bosses', 'custom_techniques',
         'levelup_channel_id', 'coin_log_channel', 'coindrop_rates', 'shop_rotation'
     }
+    retired_community_keys = {'music', 'memes_media', 'levels_social'}
     for guild_data in data.get('guilds', {}).values():
         if isinstance(guild_data, dict):
+            for key in retired_community_keys:
+                guild_data.pop(key, None)
+            enabled = guild_data.get('enabled_modules')
+            if isinstance(enabled, dict):
+                for key in retired_community_keys:
+                    enabled.pop(key, None)
             for key in game_only_keys:
                 guild_data.pop(key, None)
             for obsolete_key in ('verify_channel_id', 'verify_role_ids', 'unverified_role_id'):
@@ -558,9 +562,6 @@ async def send_module_message(channel: discord.abc.Messageable, *, persona: str 
         'server_management': ('server_management_identity', 'Server Management'),
         'archives': ('archives', 'Archives'),
         'games': ('games', 'Games'),
-        'music': ('music', 'Music'),
-        'memes_media': ('memes_media', 'Media'),
-        'levels_social': ('levels_social', 'Community'),
     }
     if persona_key not in persona_settings:
         raise ValueError(f'Unsupported NEXUS webhook persona: {persona_key}')

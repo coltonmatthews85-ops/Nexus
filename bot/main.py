@@ -45,21 +45,18 @@ from . import server_management as management
 from . import echo
 from . import archives as archives_code
 from . import games as games_code
-from . import community_modules as community_code
 
 client = management.bot
 tree = client.tree
 echo_module = echo.install(client, management)
 archives_module = archives_code.install(client, management)
 games_commands = games_code.install(client, management)
-community_commands = community_code.install(client, management)
 management.configure_module_commands(
     management._module_command_templates + [
         copy.deepcopy(archives_module.group),
         copy.deepcopy(archives_module.quote_command),
         copy.deepcopy(archives_module.quote_context),
         *[copy.deepcopy(command) for command in games_commands if command is not None],
-        *[copy.deepcopy(command) for command in community_commands if command is not None],
     ]
 )
 
@@ -71,9 +68,6 @@ def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
         ("Server Management", "Moderation, automation, welcome cards, tickets, logging, and server tools.", "server_management"),
         ("Echo", "Conversational help and configurable answers.", "echo"),
         ("Archives", "Books, notes, pages, and saved knowledge.", "archives"),
-        ("Music", "Voice playback, queues, skip, pause, resume, and playback controls.", "music"),
-        ("Memes, Stickers & Emojis", "Safe memes, image posts, and server emoji/sticker directories.", "memes_media"),
-        ("Levels & Social", "Chat XP, levels, leaderboards, member profiles, badges, achievements, and reputation.", "levels_social"),
         ("Games", "Playable boss raids, scheduled lobbies, builders, crates, rewards, and progression.", "games"),
     ]
     lines = []
@@ -110,9 +104,6 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "server management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server utilities. Configure it on the NEXUS website; use its published slash commands for everyday actions."),
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
         "archives": ("Archives", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
-        "music": ("Music", "Use /music play to search for a track or paste a supported URL. Use /music queue, /music skip, /music pause, /music resume, and /music stop to control playback. Save, list, play, and delete server playlists with /music playlist_save, /music playlist_list, /music playlist_play, and /music playlist_delete. The bot needs voice permissions, FFmpeg, and voice dependencies on its host."),
-        "memes, stickers & emojis": ("Memes, Stickers & Emojis", "Use /media meme for a family-friendly meme and /media post to publish an uploaded image. Use /media emojis and /media stickers to browse server media. Members with Manage Emojis and Stickers can use /media emoji_add, /media emoji_remove, /media sticker_add, and /media sticker_remove."),
-        "levels & social": ("Levels & Social", "Chat earns XP once per minute. Enable Message Content Intent in the Discord Developer Portal. Use /social rank, /social leaderboard, /social profile, /social rep, and /social achievements for progress, badges, and milestones."),
         "games": ("Games", "Use /raid open to create a lobby, /raid join to enter, /raid start to begin, and /raid attack [technique] to fight. Use /raid status, /raid stats, /raid inventory, /raid open_crate, and /raid leaderboard for progress and rewards. Raid Managers and administrators control lobbies; configured Builder roles create new raid content."),
     }
     if module:
@@ -122,8 +113,6 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
             return
         title, description = guides[key]
         enabled_key = {
-            "memes, stickers & emojis": "memes_media",
-            "levels & social": "levels_social",
         }.get(key, key.replace(" ", "_"))
         status = "Enabled in this server" if enabled.get(enabled_key, False) else "Not enabled in this server"
         embed = discord.Embed(title=f"{title} | Quick guide", description=description, color=discord.Color.blurple())
@@ -133,8 +122,6 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         active = [
             guides[key][0] for key in guides
             if enabled.get({
-                "memes, stickers & emojis": "memes_media",
-                "levels & social": "levels_social",
             }.get(key, key.replace(" ", "_")), False)
         ]
         embed = discord.Embed(
@@ -612,26 +599,6 @@ async def games_page():
 @app.get("/raids", include_in_schema=False)
 async def raids_page():
     return FileResponse(WEBSITE / "raids.html")
-
-
-@app.get("/community", include_in_schema=False)
-async def community_page():
-    return FileResponse(WEBSITE / "community.html")
-
-
-@app.get("/music", include_in_schema=False)
-async def music_page():
-    return FileResponse(WEBSITE / "music.html")
-
-
-@app.get("/media", include_in_schema=False)
-async def media_page():
-    return FileResponse(WEBSITE / "media.html")
-
-
-@app.get("/levels-social", include_in_schema=False)
-async def levels_social_page():
-    return FileResponse(WEBSITE / "levels-social.html")
 
 
 @app.api_route("/health", methods=["GET", "HEAD"])

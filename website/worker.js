@@ -19,39 +19,42 @@ function isBackendRoute(pathname) {
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
+    const isPageRoute = PAGE_ASSETS.has(incomingUrl.pathname);
 
-    // Never send backend endpoints through the static asset handler.
-    // Cloudflare's asset fallback can return index.html for unknown paths,
-    // masking /auth and /api routes and breaking the OAuth/session flow.
+    // Keep the public homepage on Cloudflare Assets. Serve dashboard pages
+    // from FastAPI so page routing and OAuth always use the same host and
+    // the same forwarded-host/session-cookie context.
     if (!isBackendRoute(incomingUrl.pathname) &&
+        !isPageRoute &&
         (request.method === "GET" || request.method === "HEAD") &&
         env.ASSETS) {
-      const assetUrl = new URL(request.url);
-      assetUrl.pathname = PAGE_ASSETS.get(incomingUrl.pathname) || incomingUrl.pathname;
-      const assetRequest = new Request(assetUrl.toString(), request);
-      const assetResponse = await env.ASSETS.fetch(assetRequest);
+      const assetResponse = await env.ASSETS.fetch(request);
       if (assetResponse.status !== 404) return assetResponse;
     }
 
-    const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, BACKEND_ORIGIN);
-    const headers = new Headers(request.headers);
-    headers.set("x-forwarded-proto", incomingUrl.protocol.slice(0, -1));
-    headers.set("x-forwarded-host", incomingUrl.host);
+    if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS" || request.method === "POST" || request.method === "PUT" || request.method === "PATCH" || request.method === "DELETE") {
+      const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, BACKEND_ORIGIN);
+      const headers = new Headers(request.headers);
+      headers.set("x-forwarded-proto", incomingUrl.protocol.slice(0, -1));
+      headers.set("x-forwarded-host", incomingUrl.host);
 
-    const upstreamRequest = new Request(upstreamUrl, {
-      method: request.method,
-      headers,
-      body: request.body,
-      redirect: "manual",
-    });
-
-    try {
-      return await fetch(upstreamRequest, { redirect: "manual" });
-    } catch (error) {
-      return new Response("NEXUS backend is temporarily unreachable.", {
-        status: 502,
-        headers: { "content-type": "text/plain; charset=utf-8" },
+      const upstreamRequest = new Request(upstreamUrl, {
+        method: request.method,
+        headers,
+        body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
+        redirect: "manual",
       });
+
+      try {
+        return await fetch(upstreamRequest, { redirect: "manual" });
+      } catch (error) {
+        return new Response("NEXUS backend is temporarily unreachable.", {
+          status: 502,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
     }
+
+    return new Response("Method not allowed.", { status: 405 });
   },
 };

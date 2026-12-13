@@ -7,17 +7,10 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
+    "html_handling": "none",
     "run_worker_first": [
-      "/",
-      "/server-management",
-      "/echo",
-      "/archives",
-      "/games",
-      "/raids",
-      "/community",
-      "/api/*",
-      "/auth/*",
-      "/health"
+      "/", "/server-management", "/echo", "/archives", "/games", "/community", "/raids",
+      "/api/*", "/auth/*", "/health"
     ]
   }
 }

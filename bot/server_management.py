@@ -285,19 +285,39 @@ def load_config() -> dict:
         'last_raid_ts', 'raid_settings', 'custom_bosses', 'custom_techniques',
         'levelup_channel_id', 'coin_log_channel', 'coindrop_rates', 'shop_rotation'
     }
-    retired_community_keys = {'music', 'memes_media', 'levels_social'}
+    # Permanently purge retired Music / Memes / Stickers / Emojis / Levels / Social
+    # settings from every stored server/template object, then persist the cleanup.
+    retired_community_keys = {
+        'music', 'music_config', 'memes_media', 'memes_media_config',
+        'media', 'media_config', 'memes', 'stickers', 'emojis',
+        'levels_social', 'levels_social_config', 'social', 'social_config',
+        'levels_config', 'level_config',
+    }
+    retired_data_removed = False
+
+    def purge_retired_community_data(value):
+        nonlocal retired_data_removed
+        if isinstance(value, dict):
+            for key in list(value):
+                if str(key).lower() in retired_community_keys:
+                    del value[key]
+                    retired_data_removed = True
+                else:
+                    purge_retired_community_data(value[key])
+        elif isinstance(value, list):
+            for item in value:
+                purge_retired_community_data(item)
+
+    purge_retired_community_data(data)
     for guild_data in data.get('guilds', {}).values():
         if isinstance(guild_data, dict):
-            for key in retired_community_keys:
-                guild_data.pop(key, None)
-            enabled = guild_data.get('enabled_modules')
-            if isinstance(enabled, dict):
-                for key in retired_community_keys:
-                    enabled.pop(key, None)
             for key in game_only_keys:
                 guild_data.pop(key, None)
             for obsolete_key in ('verify_channel_id', 'verify_role_ids', 'unverified_role_id'):
                 guild_data.pop(obsolete_key, None)
+    if retired_data_removed:
+        save_config(data)
+        print('Retired community module data removed and queued for permanent cloud deletion.', flush=True)
     legacy_keys = [k for k in default_guild_config() if k in data]
     if legacy_keys:
         legacy_bucket = {k: data.pop(k) for k in legacy_keys}

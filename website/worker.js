@@ -35,9 +35,18 @@ export default {
     }
     const isPageRoute = PAGE_ASSETS.has(incomingUrl.pathname);
 
-    // Keep the public homepage on Cloudflare Assets. Serve dashboard pages
-    // from FastAPI so page routing and OAuth always use the same host and
-    // the same forwarded-host/session-cookie context.
+    // The homepage must come from the current Cloudflare Assets bundle.
+    // Do not proxy "/" to the backend: its older local index.html can bring
+    // retired module cards back even after the Cloudflare assets are updated.
+    if (incomingUrl.pathname === "/" &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        env.ASSETS) {
+      const assetResponse = await env.ASSETS.fetch(request);
+      if (assetResponse.status !== 404) return assetResponse;
+    }
+
+    // Serve dashboard pages from FastAPI so page routing and OAuth use the
+    // same host and forwarded-host/session-cookie context.
     if (!isBackendRoute(incomingUrl.pathname) &&
         !isPageRoute &&
         (request.method === "GET" || request.method === "HEAD") &&

@@ -619,6 +619,21 @@ async def community_page():
     return FileResponse(WEBSITE / "community.html")
 
 
+@app.get("/music", include_in_schema=False)
+async def music_page():
+    return FileResponse(WEBSITE / "music.html")
+
+
+@app.get("/media", include_in_schema=False)
+async def media_page():
+    return FileResponse(WEBSITE / "media.html")
+
+
+@app.get("/levels-social", include_in_schema=False)
+async def levels_social_page():
+    return FileResponse(WEBSITE / "levels-social.html")
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok", "service": "nexus"}

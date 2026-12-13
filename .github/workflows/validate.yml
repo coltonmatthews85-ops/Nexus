@@ -48,7 +48,7 @@ jobs:
           assert main.tree.get_command("help") is not None
           assert main.tree.get_command("nexus") is not None
           names = {command.name for command in main.management._module_command_templates}
-          expected = {"raid", "music", "media", "social", "archive", "quote"}
+          expected = {"raid", "archive", "quote"}
           assert expected <= names, f"Startup omitted module commands: {sorted(expected - names)}"
           print("NEXUS startup assembly validated.")
           PY

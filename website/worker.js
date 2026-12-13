@@ -54,10 +54,26 @@ export default {
       return await env.ASSETS.fetch(indexRequest);
     }
 
-    // Serve dashboard pages from FastAPI so page routing and OAuth use the
-    // same host and forwarded-host/session-cookie context.
+    // Serve every NEXUS page from the current Cloudflare Assets bundle.
+    // Only authentication, API, and health requests belong on FastAPI.
+    // Previously, dashboard page routes were deliberately proxied to Wispbyte,
+    // which meant its stale HTML could keep showing retired module controls
+    // even when the current website files in this repository were clean.
+    if (isPageRoute && (request.method === "GET" || request.method === "HEAD")) {
+      if (!env.ASSETS) {
+        return new Response("NEXUS page assets are not configured.", {
+          status: 503,
+          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+      const assetPath = PAGE_ASSETS.get(incomingUrl.pathname);
+      const assetUrl = new URL(assetPath, incomingUrl);
+      const assetRequest = new Request(assetUrl, request);
+      return await env.ASSETS.fetch(assetRequest);
+    }
+
+    // Other static assets (CSS, JavaScript, images) come from Cloudflare.
     if (!isBackendRoute(incomingUrl.pathname) &&
-        !isPageRoute &&
         (request.method === "GET" || request.method === "HEAD") &&
         env.ASSETS) {
       const assetResponse = await env.ASSETS.fetch(request);

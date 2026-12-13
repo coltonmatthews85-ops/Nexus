@@ -1,5 +1,6 @@
 const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
 
+// Dedicated Music, Media, and Levels/Social pages have been retired.
 const PAGE_ASSETS = new Map([
   ["/", "/"],
   ["/server-management", "/server-management.html"],

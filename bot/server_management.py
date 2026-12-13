@@ -4942,26 +4942,6 @@ async def _archives_command_check(interaction: discord.Interaction) -> bool:
     return True
 
 
-async def _community_command_check(interaction: discord.Interaction, module: str, label: str) -> bool:
-    if interaction.guild_id is None:
-        return False
-    if not gcfg(interaction.guild_id).get('enabled_modules', {}).get(module, False):
-        raise app_commands.CheckFailure(f'{label} is disabled for this server. Enable it from the NEXUS website.')
-    return True
-
-
-async def _music_command_check(interaction: discord.Interaction) -> bool:
-    return await _community_command_check(interaction, 'music', 'MUSIC')
-
-
-async def _media_command_check(interaction: discord.Interaction) -> bool:
-    return await _community_command_check(interaction, 'memes_media', 'MEDIA')
-
-
-async def _social_command_check(interaction: discord.Interaction) -> bool:
-    return await _community_command_check(interaction, 'levels_social', 'LEVELS & SOCIAL')
-
-
 async def sync_guild_module_commands(guild: discord.Guild) -> int:
     # Publish each module's commands only when that module is enabled.
     started = time.monotonic()
@@ -4973,12 +4953,6 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
             module_key, check = 'archives', _archives_command_check
         elif command_name in {'raid', 'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'}:
             module_key, check = 'games', _games_command_check
-        elif command_name == 'music':
-            module_key, check = 'music', _music_command_check
-        elif command_name == 'media':
-            module_key, check = 'memes_media', _media_command_check
-        elif command_name == 'social':
-            module_key, check = 'levels_social', _social_command_check
         else:
             module_key, check = 'server_management', _server_management_command_check
         if not modules.get(module_key, False):
@@ -5112,9 +5086,6 @@ async def api_guild_config(request: web.Request):
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
         'games': copy.deepcopy(cfg.get('games', {'identity': {'display_name': 'Games', 'avatar_url': None}, 'raid_config': {'announcement_channel_id': None, 'announce_raid_openings': True}})),
-        'music': copy.deepcopy(cfg.get('music', {'identity': {'display_name': 'Music', 'avatar_url': None}})),
-        'memes_media': copy.deepcopy(cfg.get('memes_media', {'identity': {'display_name': 'Media', 'avatar_url': None}})),
-        'levels_social': copy.deepcopy(cfg.get('levels_social', {'identity': {'display_name': 'Community', 'avatar_url': None}})),
         'raid_library': {'techniques': copy.deepcopy(cfg.get('custom_techniques', {})), 'crates': copy.deepcopy(cfg.get('custom_crates', {})), 'bosses': copy.deepcopy(cfg.get('custom_bosses', [])), 'accessories': copy.deepcopy(cfg.get('custom_accessories', {})), 'abilities': copy.deepcopy(cfg.get('custom_abilities', {})), 'synergies': copy.deepcopy(cfg.get('custom_synergies', {})), 'items': copy.deepcopy(cfg.get('custom_items', {})), 'enemies': copy.deepcopy(cfg.get('custom_enemies', {})), 'progression': copy.deepcopy(cfg.get('custom_progression', {}))},
         # Keep dashboard config responses small. Book-cover originals remain in
         # storage; the Archives page receives compact thumbnails for its catalog.
@@ -6092,115 +6063,6 @@ async def _save_dashboard_config():
         except Exception as exc:
             raise web.HTTPBadGateway(text=f'Could not persist settings: {type(exc).__name__}')
 
-async def _finish_community_module_sync(guild: discord.Guild, changed: dict[str, bool], previous: dict[str, bool]) -> None:
-    try:
-        count = await sync_guild_module_commands(guild)
-        _module_sync_status[guild.id] = {'state': 'complete', 'enabled': True, 'commands_synced': count, 'error': None}
-    except Exception as exc:
-        print(f'NEXUS community module command sync failed: guild={guild.id} error={type(exc).__name__}: {exc}', flush=True)
-        for module, enabled in previous.items():
-            gcfg(guild.id).setdefault('enabled_modules', {})[module] = enabled
-        save_config(config)
-        _module_sync_status[guild.id] = {'state': 'failed', 'enabled': False, 'commands_synced': None, 'error': f'{type(exc).__name__}: {exc}'}
-        try:
-            await sync_guild_module_commands(guild)
-        except Exception as restore_exc:
-            print(f'NEXUS community module command restore failed: guild={guild.id} error={type(restore_exc).__name__}: {restore_exc}', flush=True)
-
-
-async def api_update_community_modules(request: web.Request):
-    guild, cfg = await _api_guild(request)
-    try:
-        payload = await request.json()
-    except Exception:
-        raise web.HTTPBadRequest(text='Expected JSON')
-    fields = {
-        'music': ('music_enabled', 'music_display_name', 'music_avatar_url', 'Music'),
-        'memes_media': ('media_enabled', 'media_display_name', 'media_avatar_url', 'Media'),
-        'levels_social': ('social_enabled', 'social_display_name', 'social_avatar_url', 'Community'),
-    }
-    allowed = {field for item in fields.values() for field in item[:3]}
-    if not isinstance(payload, dict) or set(payload) - allowed:
-        raise web.HTTPBadRequest(text='Invalid community module settings.')
-    current_modules = cfg.setdefault('enabled_modules', {})
-    previous_modules = {key: bool(current_modules.get(key, False)) for key in fields}
-    candidate_modules = copy.deepcopy(current_modules)
-    previous_config = {key: copy.deepcopy(cfg.get(key, {})) for key in fields}
-    candidate_config = {key: copy.deepcopy(cfg.get(key, {})) for key in fields}
-    changed = {}
-    for module, (enabled_field, name_field, avatar_field, default_name) in fields.items():
-        if enabled_field in payload:
-            enabled = payload[enabled_field]
-            if not isinstance(enabled, bool):
-                raise web.HTTPBadRequest(text=f'{enabled_field} must be true or false.')
-            candidate_modules[module] = enabled
-            if enabled != previous_modules[module]:
-                changed[module] = enabled
-        module_cfg = candidate_config[module]
-        if not isinstance(module_cfg, dict):
-            module_cfg = {}
-            candidate_config[module] = module_cfg
-        identity = module_cfg.setdefault('identity', {'display_name': default_name, 'avatar_url': None})
-        if not isinstance(identity, dict):
-            identity = {'display_name': default_name, 'avatar_url': None}
-            module_cfg['identity'] = identity
-        if name_field in payload:
-            name = payload[name_field]
-            if not isinstance(name, str) or len(name.strip()) > 80:
-                raise web.HTTPBadRequest(text=f'{name_field} must be 0–80 characters.')
-            identity['display_name'] = name.strip()
-        if avatar_field in payload:
-            avatar = payload[avatar_field]
-            if avatar in ('', None):
-                identity['avatar_url'] = None
-            elif isinstance(avatar, str) and avatar.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,', 'data:image/webp;base64,')):
-                try:
-                    raw = base64.b64decode(avatar.split(',', 1)[1], validate=True)
-                    if not raw or len(raw) > 5 * 1024 * 1024:
-                        raise ValueError('image size')
-                    normalized = _normalize_webhook_avatar(raw)
-                    mime = 'image/gif' if normalized.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
-                    identity['avatar_url'] = f'data:{mime};base64,' + base64.b64encode(normalized).decode('ascii')
-                except Exception:
-                    raise web.HTTPBadRequest(text=f'{default_name} profile picture is invalid.')
-            elif isinstance(avatar, str) and len(avatar) <= 2000 and urllib.parse.urlparse(avatar).scheme == 'https' and urllib.parse.urlparse(avatar).netloc:
-                try:
-                    imported = await _download_webhook_avatar(avatar)
-                except RuntimeError as exc:
-                    raise web.HTTPBadRequest(text=str(exc))
-                if not imported:
-                    raise web.HTTPBadRequest(text=f'NEXUS could not import the {default_name} profile picture.')
-                mime = 'image/gif' if imported.startswith((b'GIF87a', b'GIF89a')) else 'image/png'
-                identity['avatar_url'] = f'data:{mime};base64,' + base64.b64encode(imported).decode('ascii')
-            else:
-                raise web.HTTPBadRequest(text=f'{default_name} avatar must be a public HTTPS image URL or an uploaded image.')
-    if changed and guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
-        raise web.HTTPConflict(text='A module command update is already in progress.')
-    cfg['enabled_modules'] = candidate_modules
-    for key, value in candidate_config.items():
-        cfg[key] = value
-    cloud_save = save_config(config)
-    if cloud_save is not None:
-        try:
-            await asyncio.wrap_future(cloud_save)
-        except Exception as exc:
-            cfg['enabled_modules'] = previous_modules | {key: value for key, value in candidate_modules.items() if key not in fields}
-            for key, previous in previous_config.items():
-                cfg[key] = previous
-            raise web.HTTPBadGateway(text=f'Could not persist community settings: {type(exc).__name__}')
-    if changed:
-        _module_sync_status[guild.id] = {'state': 'pending', 'enabled': any(changed.values()), 'commands_synced': None, 'error': None}
-        task = asyncio.create_task(_finish_community_module_sync(guild, changed, previous_modules))
-        _module_sync_tasks[guild.id] = task
-    return web.json_response({
-        'ok': True,
-        'modules': copy.deepcopy(cfg.get('enabled_modules', {})),
-        'music': copy.deepcopy(cfg.get('music', {})),
-        'memes_media': copy.deepcopy(cfg.get('memes_media', {})),
-        'levels_social': copy.deepcopy(cfg.get('levels_social', {})),
-        'module_sync': copy.deepcopy(_module_sync_status.get(guild.id, {'state': 'idle'})),
-    })
-
 async def api_update_community(request: web.Request):
     guild, cfg = await _api_guild(request)
     payload = await request.json()
@@ -6458,7 +6320,6 @@ async def start_internal_api():
     app.router.add_put('/api/guilds/{guild_id}/welcome', api_update_welcome)
     app.router.add_put('/api/guilds/{guild_id}/logs', api_update_logs)
     app.router.add_put('/api/guilds/{guild_id}/community', api_update_community)
-    app.router.add_put('/api/guilds/{guild_id}/community_modules', api_update_community_modules)
     app.router.add_put('/api/guilds/{guild_id}/voice', api_update_voice)
     app.router.add_put('/api/guilds/{guild_id}/security', api_update_security)
     app.router.add_put('/api/guilds/{guild_id}/verification', api_update_verification)

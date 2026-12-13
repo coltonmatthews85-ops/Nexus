@@ -7,10 +7,6 @@ const PAGE_ASSETS = new Map([
   ["/archives", "/archives.html"],
   ["/games", "/games.html"],
   ["/raids", "/raids.html"],
-  ["/community", "/community.html"],
-  ["/music", "/music.html"],
-  ["/media", "/media.html"],
-  ["/levels-social", "/levels-social.html"],
 ]);
 
 function isBackendRoute(pathname) {

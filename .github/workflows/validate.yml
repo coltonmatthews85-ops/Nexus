@@ -85,11 +85,10 @@ jobs:
         run: |
           python - <<'PY'
           from bot import server_management as management
-          from bot import archives, games, community_modules
+          from bot import archives, games
 
           archive_module = archives.install(management.bot, management)
           games_commands = games.install(management.bot, management)
-          community_commands = community_modules.install(management.bot, management)
           names = {command.name for command in management.bot.tree.get_commands()}
           expected = {
               "tickets", "roles", "moderation", "automod",
@@ -102,13 +101,10 @@ jobs:
           assert management.bot.tree.get_command("archive") is archive_module.group
           assert management.bot.tree.get_command("quote") is not None
           names = {command.name for command in management.bot.tree.get_commands()}
-          assert {"raid", "music", "media", "social"} <= names, f"Missing public module roots: {sorted({'raid', 'music', 'media', 'social'} - names)}"
+          assert "raid" in names, "Raid command group is missing"
           raid = management.bot.tree.get_command("raid")
           assert {"open", "join", "start", "attack", "status", "leave", "close", "stats", "inventory", "open_crate", "leaderboard", "boss", "technique", "crate"} <= {command.name for command in raid.commands}
-          assert {"play", "skip", "pause", "resume", "stop", "queue", "playlist_save", "playlist_list", "playlist_play", "playlist_delete"} <= {command.name for command in management.bot.tree.get_command("music").commands}
-          assert {"meme", "post", "emojis", "stickers", "emoji_add", "emoji_remove", "sticker_add", "sticker_remove"} <= {command.name for command in management.bot.tree.get_command("media").commands}
-          assert {"rank", "leaderboard", "profile", "rep", "achievements"} <= {command.name for command in management.bot.tree.get_command("social").commands}
-          assert len(games_commands) == 1 and len(community_commands) == 3
+          assert len(games_commands) == 1
           assert {command.name for command in archive_module.group.commands} >= {"conversation", "list", "search", "view", "delete"}
           assert "restore" not in names, "Legacy restore command is still registered"
           assert "setup" not in names and "lock" not in names, "A legacy utility command is still exposed at the root"

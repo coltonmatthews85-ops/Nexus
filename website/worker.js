@@ -39,10 +39,19 @@ export default {
     // Do not proxy "/" to the backend: its older local index.html can bring
     // retired module cards back even after the Cloudflare assets are updated.
     if (incomingUrl.pathname === "/" &&
-        (request.method === "GET" || request.method === "HEAD") &&
-        env.ASSETS) {
-      const assetResponse = await env.ASSETS.fetch(request);
-      if (assetResponse.status !== 404) return assetResponse;
+        (request.method === "GET" || request.method === "HEAD")) {
+      if (!env.ASSETS) {
+        return new Response("NEXUS homepage assets are not configured.", {
+          status: 503,
+          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+      // Cloudflare Assets may not resolve "/" when html_handling is "none".
+      // Request the exact deployed homepage file instead. Never fall through
+      // to the backend's older index.html if the asset is missing.
+      const indexUrl = new URL("/index.html", incomingUrl);
+      const indexRequest = new Request(indexUrl, request);
+      return await env.ASSETS.fetch(indexRequest);
     }
 
     // Serve dashboard pages from FastAPI so page routing and OAuth use the

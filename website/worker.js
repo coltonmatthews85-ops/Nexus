@@ -1,5 +1,13 @@
 const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
 
+const RETIRED_MODULE_PATHS = new Set([
+  "/community", "/community.html", "/music", "/music.html",
+  "/media", "/media.html", "/levels-social", "/levels-social.html",
+  "/levels", "/levels.html", "/social", "/social.html",
+  "/memes", "/memes.html", "/stickers", "/stickers.html",
+  "/emojis", "/emojis.html", "/memes-stickers-emojis",
+]);
+
 // Dedicated Music, Media, and Levels/Social pages have been retired.
 const PAGE_ASSETS = new Map([
   ["/", "/"],
@@ -19,6 +27,12 @@ function isBackendRoute(pathname) {
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
+    if (RETIRED_MODULE_PATHS.has(incomingUrl.pathname)) {
+      return new Response("This NEXUS module has been permanently retired.", {
+        status: 410,
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     const isPageRoute = PAGE_ASSETS.has(incomingUrl.pathname);
 
     // Keep the public homepage on Cloudflare Assets. Serve dashboard pages

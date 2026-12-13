@@ -627,26 +627,22 @@ async def health():
 @app.get("/auth/discord/login", include_in_schema=False)
 async def discord_login(request: Request):
     if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET or _session_cipher() is None:
-        return JSONResponse({"detail": "Discord sign-in is not fully configured. Check the OAuth credentials and NEXUS_SESSION_ENCRYPTION_KEY in the NEXUS service environment."}, status_code=503)
-    now = time.time()
-    for expired_state, expiry in list(oauth_states.items()):
-        if expiry < now:
-            oauth_states.pop(expired_state, None)
-            oauth_return_paths.pop(expired_state, None)
-            oauth_redirect_uris.pop(expired_state, None)
+        return JSONResponse({"detail": "Discord sign-in is not fully configured. Check DISCORD_OAUTH_CLIENT_ID, DISCORD_OAUTH_CLIENT_SECRET, and NEXUS_SESSION_ENCRYPTION_KEY in the Wispbyte service environment."}, status_code=503)
     state = secrets.token_urlsafe(32)
-    oauth_states[state] = now + 600
     return_path = request.query_params.get("next", "/server-management")
     if not return_path.startswith("/") or return_path.startswith("//") or "\\" in return_path:
         return_path = "/server-management"
-    oauth_return_paths[state] = return_path
     forwarded_host = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip()
     forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
     if forwarded_host and forwarded_proto in {"http", "https"}:
         redirect_uri = f"{forwarded_proto}://{forwarded_host}/auth/discord/callback"
     else:
         redirect_uri = OAUTH_REDIRECT_URI
-    oauth_redirect_uris[state] = redirect_uri
+    state_payload = _session_cipher().encrypt(json.dumps({
+        "state": state,
+        "return_path": return_path,
+        "redirect_uri": redirect_uri,
+    }, separators=(",", ":")).encode("utf-8")).decode("ascii")
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
         "redirect_uri": redirect_uri,
@@ -656,7 +652,7 @@ async def discord_login(request: Request):
         "prompt": "consent",
     })
     response = RedirectResponse(url, status_code=302)
-    response.set_cookie("nexus_oauth_state", state, httponly=True, secure=_cookie_secure(request), samesite="lax", max_age=600, path="/")
+    response.set_cookie("nexus_oauth_state", state_payload, httponly=True, secure=_cookie_secure(request), samesite="lax", max_age=600, path="/")
     return response
 
 
@@ -664,12 +660,20 @@ async def discord_login(request: Request):
 async def discord_callback(request: Request):
     code = request.query_params.get("code")
     state = request.query_params.get("state")
-    saved_state = request.cookies.get("nexus_oauth_state")
-    expiry = oauth_states.pop(state or "", 0)
-    return_path = oauth_return_paths.pop(state or "", "/server-management")
-    redirect_uri = oauth_redirect_uris.pop(state or "", OAUTH_REDIRECT_URI)
-    if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state) or expiry < time.time():
-        return JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please try again."}, status_code=400)
+    state_cookie = request.cookies.get("nexus_oauth_state", "")
+    try:
+        state_data = json.loads(_session_cipher().decrypt(state_cookie.encode("ascii"), ttl=600).decode("utf-8"))
+    except (InvalidToken, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+        state_data = {}
+    saved_state = str(state_data.get("state", ""))
+    return_path = str(state_data.get("return_path", "/server-management"))
+    redirect_uri = str(state_data.get("redirect_uri", OAUTH_REDIRECT_URI))
+    if not return_path.startswith("/") or return_path.startswith("//") or "\\" in return_path:
+        return_path = "/server-management"
+    if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state):
+        response = JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please start sign-in again."}, status_code=400)
+        response.delete_cookie("nexus_oauth_state", path="/", secure=_cookie_secure(request), httponly=True, samesite="lax")
+        return response
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
@@ -690,11 +694,11 @@ async def discord_callback(request: Request):
                 oauth_description = str(token_data.get("error_description", ""))[:240]
                 log.error("Discord OAuth token exchange rejected: status=%s error=%s description=%s", response.status, oauth_error, oauth_description)
                 if oauth_error in {"invalid_client", "unauthorized_client"}:
-                    detail = "Discord rejected the NEXUS OAuth client credentials. Check the Client ID and Client Secret in Render."
+                    detail = "Discord rejected the NEXUS OAuth client credentials. Check DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET in Wispbyte."
                 elif oauth_error in {"invalid_grant", "invalid_request"}:
                     detail = "Discord rejected the sign-in code. Check that the redirect URI exactly matches the Discord Developer Portal and start a fresh sign-in."
                 else:
-                    detail = "Discord rejected the OAuth token exchange. Check the NEXUS Render logs for the safe OAuth error code."
+                    detail = "Discord rejected the OAuth token exchange. Check the NEXUS Wispbyte logs for the safe OAuth error code."
                 return JSONResponse({"detail": detail}, status_code=502)
             access_token = token_data["access_token"]
             async with session.get(

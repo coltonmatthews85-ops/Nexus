@@ -10,13 +10,22 @@ const PAGE_ASSETS = new Map([
   ["/community", "/community.html"],
 ]);
 
+function isBackendRoute(pathname) {
+  return pathname === "/health" ||
+    pathname.startsWith("/auth/") ||
+    pathname.startsWith("/api/");
+}
+
 export default {
   async fetch(request, env) {
     const incomingUrl = new URL(request.url);
 
-    // Serve the website pages and static files from this Worker deployment.
-    // API, authentication, and health requests continue to the live bot backend.
-    if ((request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
+    // Never send backend endpoints through the static asset handler.
+    // Cloudflare's asset fallback can return index.html for unknown paths,
+    // masking /auth and /api routes and breaking the OAuth/session flow.
+    if (!isBackendRoute(incomingUrl.pathname) &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        env.ASSETS) {
       const assetUrl = new URL(request.url);
       assetUrl.pathname = PAGE_ASSETS.get(incomingUrl.pathname) || incomingUrl.pathname;
       const assetRequest = new Request(assetUrl.toString(), request);

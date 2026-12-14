@@ -462,6 +462,8 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
             "id": str(guild["id"]),
             "name": guild.get("name", "Unknown server"),
             "icon": guild.get("icon"),
+            "is_owner": bool(guild.get("owner")),
+            "is_administrator": bool(int(guild.get("permissions", "0") or 0) & 8),
         }
         for guild in manageable
     ]
@@ -470,6 +472,15 @@ async def _managed_guilds(session_data: dict) -> list[dict]:
 async def _verify_guild_access(session_data: dict, guild_id: str) -> bool:
     guilds = await _managed_guilds(session_data)
     return any(g["id"] == str(guild_id) for g in guilds)
+
+
+async def _verify_guild_admin_access(session_data: dict, guild_id: str) -> bool:
+    """Verify Games setup access from Discord OAuth permissions, without a bot member lookup."""
+    guilds = await _managed_guilds(session_data)
+    return any(
+        g["id"] == str(guild_id) and (g.get("is_owner") or g.get("is_administrator"))
+        for g in guilds
+    )
 
 
 _management_api_metrics = {
@@ -772,9 +783,10 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
             if auth_status != 200 or not auth_data.get("allowed"):
                 return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "You do not have permission to open this builder in this server.")}, status_code=503 if auth_status >= 500 else 403)
         elif request.query_params.get("admin") == "games":
-            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": "manage"})
-            if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "Only this server's owner or an Administrator can access Games setup.")}, status_code=503 if auth_status >= 500 else 403)
+            # Use Discord OAuth owner/Administrator permissions directly. Avoid a
+            # second bot-side member lookup that can incorrectly return HTTP 403.
+            if not await _verify_guild_admin_access(session_data, guild_id):
+                return JSONResponse({"detail": "Only this server's owner or an Administrator can access Games setup."}, status_code=403)
         elif not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         status, payload = await _management_request(

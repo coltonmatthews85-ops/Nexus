@@ -221,7 +221,7 @@ function populate(data){
   if($("sm-display-name"))setValue("sm-display-name",(identity.display_name==="Server Management"&&!identity.avatar_url)?"":(identity.display_name||""));
   if($("sm-avatar-file"))setValue("sm-avatar-file","");
   if($("sm-avatar-url"))setValue("sm-avatar-url","");
-  if($("sm-avatar-preview")){$("sm-avatar-preview").hidden=true;$("sm-avatar-preview").removeAttribute("src");}
+  if($("sm-avatar-preview")){const savedAvatar=identity.avatar_url||"";if(savedAvatar){$("sm-avatar-preview").src=savedAvatar;$("sm-avatar-preview").hidden=false;}else{$("sm-avatar-preview").hidden=true;$("sm-avatar-preview").removeAttribute("src");}}
   if($("sm-avatar-placeholder"))if($("sm-avatar-placeholder"))$("sm-avatar-placeholder").textContent=(identity.avatar_url||"")?"A profile picture is saved. Choose a file to replace it.":"No profile picture saved.";
   if($("sidebar-server-name"))$("sidebar-server-name").textContent=serverName;
   if($("server-avatar"))$("server-avatar").textContent=serverName.slice(0,1).toUpperCase();

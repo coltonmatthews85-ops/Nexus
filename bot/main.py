@@ -779,9 +779,13 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
         if builder:
             if builder not in {"techniques", "crates", "bosses", "accessories", "abilities", "synergies", "items", "enemies", "progression", "rewards", "manage"}:
                 return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
-            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
-            if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "You do not have permission to open this builder in this server.")}, status_code=503 if auth_status >= 500 else 403)
+            # Owners/Administrators are allowed into every builder. Check their
+            # OAuth guild permission first; only role-based builders need the bot API.
+            is_admin = await _verify_guild_admin_access(session_data, guild_id)
+            if not is_admin:
+                auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
+                if auth_status != 200 or not auth_data.get("allowed"):
+                    return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "You do not have permission to open this builder in this server.")}, status_code=503 if auth_status >= 500 else 403)
         elif request.query_params.get("admin") == "games":
             # Use Discord OAuth owner/Administrator permissions directly. Avoid a
             # second bot-side member lookup that can incorrectly return HTTP 403.

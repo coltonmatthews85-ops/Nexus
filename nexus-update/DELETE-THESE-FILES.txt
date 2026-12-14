@@ -1,0 +1,5 @@
+After uploading this package, delete these files from your repo (they belong to the removed modules / old site):
+  bot/community_modules.py
+  website/community.html
+  website/script.js
+  website/style.css

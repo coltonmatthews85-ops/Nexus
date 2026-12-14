@@ -1,108 +1,44 @@
+// NEXUS edge worker.
+// Pages are served straight from the static files in this folder (no automatic redirects).
+// Only the dashboard API, Discord sign-in and health check go to the bot backend.
 const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
 
-const RETIRED_MODULE_PATHS = new Set([
-  "/community", "/community.html", "/music", "/music.html",
-  "/media", "/media.html", "/levels-social", "/levels-social.html",
-  "/levels", "/levels.html", "/social", "/social.html",
-  "/memes", "/memes.html", "/stickers", "/stickers.html",
-  "/emojis", "/emojis.html", "/memes-stickers-emojis",
-]);
-
-// Dedicated Music, Media, and Levels/Social pages have been retired.
-const PAGE_ASSETS = new Map([
-  ["/", "/"],
-  ["/server-management", "/server-management.html"],
-  ["/echo", "/echo.html"],
-  ["/archives", "/archives.html"],
-  ["/games", "/games.html"],
-  ["/raids", "/raids.html"],
-]);
-
-function isBackendRoute(pathname) {
-  return pathname === "/health" ||
-    pathname.startsWith("/auth/") ||
-    pathname.startsWith("/api/");
-}
+const PAGES = {
+  "/": "/index.html",
+  "/server-management": "/server-management.html",
+  "/echo": "/echo.html",
+  "/archives": "/archives.html",
+  "/games": "/games.html",
+  "/raids": "/raids.html",
+};
 
 export default {
   async fetch(request, env) {
-    const incomingUrl = new URL(request.url);
-    if (RETIRED_MODULE_PATHS.has(incomingUrl.pathname)) {
-      return new Response("This NEXUS module has been permanently retired.", {
-        status: 410,
-        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-      });
-    }
-    const isPageRoute = PAGE_ASSETS.has(incomingUrl.pathname);
+    const url = new URL(request.url);
+    const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
 
-    // The homepage must come from the current Cloudflare Assets bundle.
-    // Do not proxy "/" to the backend: its older local index.html can bring
-    // retired module cards back even after the Cloudflare assets are updated.
-    if (incomingUrl.pathname === "/" &&
-        (request.method === "GET" || request.method === "HEAD")) {
-      if (!env.ASSETS) {
-        return new Response("NEXUS homepage assets are not configured.", {
-          status: 503,
-          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-        });
-      }
-      // Cloudflare Assets may not resolve "/" when html_handling is "none".
-      // Request the exact deployed homepage file instead. Never fall through
-      // to the backend's older index.html if the asset is missing.
-      const indexUrl = new URL("/index.html", incomingUrl);
-      const indexRequest = new Request(indexUrl, request);
-      return await env.ASSETS.fetch(indexRequest);
+    // Retired page: send old bookmarks home.
+    if (path === "/community") return Response.redirect(url.origin + "/", 302);
+
+    // 1) Pretty page URLs -> the matching .html file, returned directly (status 200).
+    if ((request.method === "GET" || request.method === "HEAD") && PAGES[path]) {
+      return env.ASSETS.fetch(new Request(new URL(PAGES[path], url.origin), request));
     }
 
-    // Serve every NEXUS page from the current Cloudflare Assets bundle.
-    // Only authentication, API, and health requests belong on FastAPI.
-    // Previously, dashboard page routes were deliberately proxied to Wispbyte,
-    // which meant its stale HTML could keep showing retired module controls
-    // even when the current website files in this repository were clean.
-    if (isPageRoute && (request.method === "GET" || request.method === "HEAD")) {
-      if (!env.ASSETS) {
-        return new Response("NEXUS page assets are not configured.", {
-          status: 503,
-          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-        });
-      }
-      const assetPath = PAGE_ASSETS.get(incomingUrl.pathname);
-      const assetUrl = new URL(assetPath, incomingUrl);
-      const assetRequest = new Request(assetUrl, request);
-      return await env.ASSETS.fetch(assetRequest);
-    }
-
-    // Other static assets (CSS, JavaScript, images) come from Cloudflare.
-    if (!isBackendRoute(incomingUrl.pathname) &&
-        (request.method === "GET" || request.method === "HEAD") &&
-        env.ASSETS) {
-      const assetResponse = await env.ASSETS.fetch(request);
-      if (assetResponse.status !== 404) return assetResponse;
-    }
-
-    if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS" || request.method === "POST" || request.method === "PUT" || request.method === "PATCH" || request.method === "DELETE") {
-      const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, BACKEND_ORIGIN);
+    // 2) Backend routes: API, auth, health.
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/") || url.pathname === "/health") {
+      const upstreamUrl = new URL(url.pathname + url.search, BACKEND_ORIGIN);
       const headers = new Headers(request.headers);
-      headers.set("x-forwarded-proto", incomingUrl.protocol.slice(0, -1));
-      headers.set("x-forwarded-host", incomingUrl.host);
-
-      const upstreamRequest = new Request(upstreamUrl, {
-        method: request.method,
-        headers,
-        body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
-        redirect: "manual",
-      });
-
+      headers.set("x-forwarded-proto", url.protocol.slice(0, -1));
+      headers.set("x-forwarded-host", url.host);
       try {
-        return await fetch(upstreamRequest, { redirect: "manual" });
+        return await fetch(new Request(upstreamUrl, { method: request.method, headers, body: request.body, redirect: "manual" }), { redirect: "manual" });
       } catch (error) {
-        return new Response("NEXUS backend is temporarily unreachable.", {
-          status: 502,
-          headers: { "content-type": "text/plain; charset=utf-8" },
-        });
+        return new Response("NEXUS backend is temporarily unreachable.", { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
       }
     }
 
-    return new Response("Method not allowed.", { status: 405 });
+    // 3) Everything else (css, js, svg...) is a plain static file.
+    return env.ASSETS.fetch(request);
   },
 };

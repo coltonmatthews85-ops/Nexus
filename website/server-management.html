@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#090b12">
-  <title>SERVER MANAGEMENT — NEXUS</title>
+  <title>Server Management · NEXUS</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/dashboard.css?v=9">
   <script defer src="/motion.js"></script>
@@ -18,13 +18,14 @@
 .identity-echo-actions button{min-height:44px!important;padding:11px 17px!important;border:1px solid #efa27f!important;border-radius:7px!important;background:#efa27f!important;color:#38251f!important;font-weight:800!important;box-shadow:none!important;text-shadow:none!important;transition:background-color .16s ease,border-color .16s ease,color .16s ease!important}
 .identity-echo-status{color:#67d7df!important;font-size:12px!important}
 </style>  <link rel="stylesheet" href="/module-consistency.css?v=11">
-  <link rel="stylesheet" href="/nexus-theme.css?v=1">
-  <script defer src="/nexus-fx.js?v=1"></script>
+  <link rel="stylesheet" href="/nexus-theme.css?v=3">
+  <script defer src="/nexus-fx.js?v=2"></script>
+  <script defer src="/nexus-nav.js?v=1"></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/"><img src="/logo.svg" alt=""> <span>NEXUS</span></a>
-    <div class="top-actions"><a href="/">Directory</a><button id="logout" class="quiet hidden">Sign out</button></div>
+    <div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div>
   </header>
   <main class="shell">
     <section id="welcome" class="welcome">
@@ -37,7 +38,7 @@
 
     <section id="app" class="hidden">
       <div class="page-heading">
-        <div><div class="eyebrow">NEXUS / SERVER MANAGEMENT MODULE</div><h1>Dashboard</h1><p class="muted">Choose a server you manage to configure its systems. Detailed setup lives here; Discord commands handle day-to-day actions.</p></div>
+        <div><div class="eyebrow">NEXUS / MANAGE</div><h1>Server Management</h1><p class="muted">Choose a server you manage to configure its systems. Detailed setup lives here; Discord commands handle day-to-day actions.</p></div>
         <div class="profile"><img id="avatar" alt=""><span id="username"></span></div>
       </div>
       <div class="server-picker panel">
@@ -49,30 +50,33 @@
         <aside class="dashboard-sidebar" aria-label="Server dashboard navigation">
           <div class="sidebar-server"><span class="server-avatar" id="server-avatar">N</span><span><strong id="sidebar-server-name">Your server</strong><small>Server dashboard</small></span></div>
           <div class="sidebar-label">GENERAL</div>
-          <nav class="tabs" aria-label="Dashboard sections">
+          <nav class="tabs" aria-label="General">
             <button class="tab active" data-tab="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</button>
-          </nav>
-          <div class="sidebar-label">MODULE SETTINGS</div>
-          <nav class="tabs" aria-label="Module settings">
             <button class="tab" data-tab="identity"><span class="nav-icon" aria-hidden="true">◈</span>Appearance</button>
           </nav>
-          <div class="sidebar-label">SERVER MANAGEMENT</div>
-          <nav class="tabs" aria-label="Server management">
+          <div class="sidebar-label">PROTECTION</div>
+          <nav class="tabs" aria-label="Protection">
             <button class="tab" data-tab="automod"><span class="nav-icon" aria-hidden="true">⬡</span>AutoMod</button>
-            <button class="tab" data-tab="tickets"><span class="nav-icon" aria-hidden="true">▤</span>Tickets</button>
-            <button class="tab" data-tab="welcome"><span class="nav-icon" aria-hidden="true">✳</span>Welcome</button>
-            <button class="tab" data-tab="verification"><span class="nav-icon" aria-hidden="true">✓</span>Verification</button>
-            <button class="tab" data-tab="logs"><span class="nav-icon" aria-hidden="true">≡</span>Logging</button>
-            <button class="tab" data-tab="community"><span class="nav-icon" aria-hidden="true">✦</span>Community</button>
-            <button class="tab" data-tab="roles"><span class="nav-icon" aria-hidden="true">♙</span>Roles</button>
-            <button class="tab" data-tab="voice"><span class="nav-icon" aria-hidden="true">♫</span>Voice</button>
             <button class="tab" data-tab="security"><span class="nav-icon" aria-hidden="true">⬡</span>Security</button>
-            <button class="tab" data-tab="general"><span class="nav-icon" aria-hidden="true">⚙</span>Access</button>
-            <button class="tab" data-tab="activity"><span class="nav-icon" aria-hidden="true">⌁</span>API Activity</button>
+            <button class="tab" data-tab="verification"><span class="nav-icon" aria-hidden="true">✓</span>Verification</button>
           </nav>
-          <div class="sidebar-label">MORE TOOLS</div>
-          <nav class="tabs" aria-label="More tools">
-            <button class="tab" data-tab="commands"><span class="nav-icon" aria-hidden="true">⌘</span>Command library</button>
+          <div class="sidebar-label">MEMBERS</div>
+          <nav class="tabs" aria-label="Members">
+            <button class="tab" data-tab="welcome"><span class="nav-icon" aria-hidden="true">✳</span>Welcome</button>
+            <button class="tab" data-tab="roles"><span class="nav-icon" aria-hidden="true">♙</span>Roles</button>
+            <button class="tab" data-tab="community"><span class="nav-icon" aria-hidden="true">✦</span>Suggestions</button>
+          </nav>
+          <div class="sidebar-label">SUPPORT &amp; SPACES</div>
+          <nav class="tabs" aria-label="Support &amp; Spaces">
+            <button class="tab" data-tab="tickets"><span class="nav-icon" aria-hidden="true">▤</span>Tickets</button>
+            <button class="tab" data-tab="voice"><span class="nav-icon" aria-hidden="true">♫</span>Voice rooms</button>
+          </nav>
+          <div class="sidebar-label">OPERATIONS</div>
+          <nav class="tabs" aria-label="Operations">
+            <button class="tab" data-tab="logs"><span class="nav-icon" aria-hidden="true">≡</span>Logging</button>
+            <button class="tab" data-tab="general"><span class="nav-icon" aria-hidden="true">⚙</span>Command access</button>
+            <button class="tab" data-tab="activity"><span class="nav-icon" aria-hidden="true">⌁</span>API activity</button>
+            <button class="tab" data-tab="commands"><span class="nav-icon" aria-hidden="true">⌘</span>Commands</button>
           </nav>
           <div class="sidebar-footer">NEXUS <span>SERVER CONTROL</span></div>
         </aside>
@@ -214,7 +218,7 @@
           <div class="actions"><button class="primary-button save" data-save="logs">Save log channel</button><span class="save-status" id="logs-status"></span></div>
         </section>
         <section class="tab-panel hidden" id="tab-community">
-          <div class="section-title"><div><div class="eyebrow">PARTICIPATION</div><h2>Community</h2><p>Choose the channel where member suggestions are posted. Members can vote on each suggestion, and staff can review them in that same channel. Polls and announcements are separate Discord actions.</p></div></div>
+          <div class="section-title"><div><div class="eyebrow">PARTICIPATION</div><h2>Suggestions</h2><p>Choose the channel where member suggestions are posted. Members can vote on each suggestion, and staff can review them in that same channel. Polls and announcements are separate Discord actions.</p></div></div>
           <div class="settings-grid controls"><label>Suggestion channel<select id="cm-suggestion_channel_id"></select></label></div>
           <div class="actions"><button class="primary-button save" data-save="community">Save Community settings</button><span class="save-status" id="community-status"></span></div>
         </section>

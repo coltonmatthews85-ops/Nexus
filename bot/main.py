@@ -39,7 +39,6 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("nexus")
 oauth_states: dict[str, float] = {}
 oauth_return_paths: dict[str, str] = {}
-oauth_redirect_uris: dict[str, str] = {}
 
 from . import server_management as management
 from . import echo
@@ -67,8 +66,8 @@ def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
     rows = [
         ("Server Management", "Moderation, automation, welcome cards, tickets, logging, and server tools.", "server_management"),
         ("Echo", "Conversational help and configurable answers.", "echo"),
-        ("Archives", "Books, notes, pages, and saved knowledge.", "archives"),
         ("Games", "Playable boss raids, scheduled lobbies, builders, crates, rewards, and progression.", "games"),
+        ("Archive", "Books, notes, pages, and saved knowledge.", "archives"),
     ]
     lines = []
     for title, description, key in rows:
@@ -103,7 +102,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
     guides = {
         "server management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server utilities. Configure it on the NEXUS website; use its published slash commands for everyday actions."),
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
-        "archives": ("Archives", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
+        "archives": ("Archive", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
         "games": ("Games", "Use /raid open to create a lobby, /raid join to enter, /raid start to begin, and /raid attack [technique] to fight. Use /raid status, /raid stats, /raid inventory, /raid open_crate, and /raid leaderboard for progress and rewards. Raid Managers and administrators control lobbies; configured Builder roles create new raid content."),
     }
     if module:
@@ -112,8 +111,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
             await interaction.response.send_message("I don't recognize that module. Run /nexus to see the module directory.", ephemeral=True)
             return
         title, description = guides[key]
-        enabled_key = {
-        }.get(key, key.replace(" ", "_"))
+        enabled_key = key.replace(" ", "_")
         status = "Enabled in this server" if enabled.get(enabled_key, False) else "Not enabled in this server"
         embed = discord.Embed(title=f"{title} | Quick guide", description=description, color=discord.Color.blurple())
         embed.add_field(name="Module status", value=status, inline=False)
@@ -121,8 +119,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
     else:
         active = [
             guides[key][0] for key in guides
-            if enabled.get({
-            }.get(key, key.replace(" ", "_")), False)
+            if enabled.get(key.replace(" ", "_"), False)
         ]
         embed = discord.Embed(
             title="NEXUS | Quick help",
@@ -609,32 +606,27 @@ async def health():
 @app.get("/auth/discord/login", include_in_schema=False)
 async def discord_login(request: Request):
     if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET or _session_cipher() is None:
-        return JSONResponse({"detail": "Discord sign-in is not fully configured. Check DISCORD_OAUTH_CLIENT_ID, DISCORD_OAUTH_CLIENT_SECRET, and NEXUS_SESSION_ENCRYPTION_KEY in the Wispbyte service environment."}, status_code=503)
+        return JSONResponse({"detail": "Discord sign-in is not fully configured. Check the OAuth credentials and NEXUS_SESSION_ENCRYPTION_KEY in the NEXUS service environment."}, status_code=503)
+    now = time.time()
+    for expired_state, expiry in list(oauth_states.items()):
+        if expiry < now:
+            oauth_states.pop(expired_state, None)
     state = secrets.token_urlsafe(32)
+    oauth_states[state] = now + 600
     return_path = request.query_params.get("next", "/server-management")
     if not return_path.startswith("/") or return_path.startswith("//") or "\\" in return_path:
         return_path = "/server-management"
-    forwarded_host = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip()
-    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
-    if forwarded_host and forwarded_proto in {"http", "https"}:
-        redirect_uri = f"{forwarded_proto}://{forwarded_host}/auth/discord/callback"
-    else:
-        redirect_uri = OAUTH_REDIRECT_URI
-    state_payload = _session_cipher().encrypt(json.dumps({
-        "state": state,
-        "return_path": return_path,
-        "redirect_uri": redirect_uri,
-    }, separators=(",", ":")).encode("utf-8")).decode("ascii")
+    oauth_return_paths[state] = return_path
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
-        "redirect_uri": redirect_uri,
+        "redirect_uri": OAUTH_REDIRECT_URI,
         "response_type": "code",
         "scope": "identify guilds",
         "state": state,
         "prompt": "consent",
     })
     response = RedirectResponse(url, status_code=302)
-    response.set_cookie("nexus_oauth_state", state_payload, httponly=True, secure=_cookie_secure(request), samesite="lax", max_age=600, path="/")
+    response.set_cookie("nexus_oauth_state", state, httponly=True, secure=_cookie_secure(request), samesite="lax", max_age=600, path="/")
     return response
 
 
@@ -642,20 +634,11 @@ async def discord_login(request: Request):
 async def discord_callback(request: Request):
     code = request.query_params.get("code")
     state = request.query_params.get("state")
-    state_cookie = request.cookies.get("nexus_oauth_state", "")
-    try:
-        state_data = json.loads(_session_cipher().decrypt(state_cookie.encode("ascii"), ttl=600).decode("utf-8"))
-    except (InvalidToken, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
-        state_data = {}
-    saved_state = str(state_data.get("state", ""))
-    return_path = str(state_data.get("return_path", "/server-management"))
-    redirect_uri = str(state_data.get("redirect_uri", OAUTH_REDIRECT_URI))
-    if not return_path.startswith("/") or return_path.startswith("//") or "\\" in return_path:
-        return_path = "/server-management"
-    if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state):
-        response = JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please start sign-in again."}, status_code=400)
-        response.delete_cookie("nexus_oauth_state", path="/", secure=_cookie_secure(request), httponly=True, samesite="lax")
-        return response
+    saved_state = request.cookies.get("nexus_oauth_state")
+    expiry = oauth_states.pop(state or "", 0)
+    return_path = oauth_return_paths.pop(state or "", "/server-management")
+    if not code or not state or not saved_state or not secrets.compare_digest(state, saved_state) or expiry < time.time():
+        return JSONResponse({"detail": "Discord sign-in expired or could not be verified. Please try again."}, status_code=400)
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
@@ -665,7 +648,7 @@ async def discord_callback(request: Request):
                     "client_secret": OAUTH_CLIENT_SECRET,
                     "grant_type": "authorization_code",
                     "code": code,
-                    "redirect_uri": redirect_uri,
+                    "redirect_uri": OAUTH_REDIRECT_URI,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
                 timeout=aiohttp.ClientTimeout(total=15),
@@ -676,11 +659,11 @@ async def discord_callback(request: Request):
                 oauth_description = str(token_data.get("error_description", ""))[:240]
                 log.error("Discord OAuth token exchange rejected: status=%s error=%s description=%s", response.status, oauth_error, oauth_description)
                 if oauth_error in {"invalid_client", "unauthorized_client"}:
-                    detail = "Discord rejected the NEXUS OAuth client credentials. Check DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET in Wispbyte."
+                    detail = "Discord rejected the NEXUS OAuth client credentials. Check the Client ID and Client Secret in Render."
                 elif oauth_error in {"invalid_grant", "invalid_request"}:
                     detail = "Discord rejected the sign-in code. Check that the redirect URI exactly matches the Discord Developer Portal and start a fresh sign-in."
                 else:
-                    detail = "Discord rejected the OAuth token exchange. Check the NEXUS Wispbyte logs for the safe OAuth error code."
+                    detail = "Discord rejected the OAuth token exchange. Check the NEXUS Render logs for the safe OAuth error code."
                 return JSONResponse({"detail": detail}, status_code=502)
             access_token = token_data["access_token"]
             async with session.get(
@@ -765,6 +748,16 @@ async def dashboard_guilds(request: Request, response: Response):
         return JSONResponse({"detail": str(exc)}, status_code=502)
 
 
+
+def _games_access_error(auth_status: int, auth_data, default: str) -> str:
+    """Explain why Games access was refused instead of always blaming permissions."""
+    if auth_status >= 500:
+        return "NEXUS could not verify your server permissions right now. Please try again in a moment."
+    detail = auth_data.get("detail") if isinstance(auth_data, dict) else None
+    if isinstance(detail, str) and detail.strip():
+        return detail.strip()
+    return default
+
 @app.get("/api/dashboard/guilds/{guild_id}/config", include_in_schema=False)
 async def dashboard_guild_config(request: Request, guild_id: str, response: Response):
     session_data = await _session(request, response)
@@ -777,11 +770,11 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
                 return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
             if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": "You do not have permission to open this builder in this server."}, status_code=403)
+                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "You do not have permission to open this builder in this server.")}, status_code=503 if auth_status >= 500 else 403)
         elif request.query_params.get("admin") == "games":
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": "manage"})
             if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": "Only this server's owner or an Administrator can access Games setup."}, status_code=403)
+                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "Only this server's owner or an Administrator can access Games setup.")}, status_code=503 if auth_status >= 500 else 403)
         elif not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         status, payload = await _management_request(
@@ -855,11 +848,11 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                 return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
             if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": "You do not have permission to edit this builder in this server."}, status_code=403)
+                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "You do not have permission to edit this builder in this server.")}, status_code=503 if auth_status >= 500 else 403)
         elif body.get("section") == "games":
             auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": "manage"})
             if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": "Only this server's owner or an Administrator can change Games setup."}, status_code=403)
+                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "Only this server's owner or an Administrator can change Games setup.")}, status_code=503 if auth_status >= 500 else 403)
         elif not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         values = body.get("values")

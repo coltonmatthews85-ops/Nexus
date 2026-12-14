@@ -285,39 +285,12 @@ def load_config() -> dict:
         'last_raid_ts', 'raid_settings', 'custom_bosses', 'custom_techniques',
         'levelup_channel_id', 'coin_log_channel', 'coindrop_rates', 'shop_rotation'
     }
-    # Permanently purge retired Music / Memes / Stickers / Emojis / Levels / Social
-    # settings from every stored server/template object, then persist the cleanup.
-    retired_community_keys = {
-        'music', 'music_config', 'memes_media', 'memes_media_config',
-        'media', 'media_config', 'memes', 'stickers', 'emojis',
-        'levels_social', 'levels_social_config', 'social', 'social_config',
-        'levels_config', 'level_config',
-    }
-    retired_data_removed = False
-
-    def purge_retired_community_data(value):
-        nonlocal retired_data_removed
-        if isinstance(value, dict):
-            for key in list(value):
-                if str(key).lower() in retired_community_keys:
-                    del value[key]
-                    retired_data_removed = True
-                else:
-                    purge_retired_community_data(value[key])
-        elif isinstance(value, list):
-            for item in value:
-                purge_retired_community_data(item)
-
-    purge_retired_community_data(data)
     for guild_data in data.get('guilds', {}).values():
         if isinstance(guild_data, dict):
             for key in game_only_keys:
                 guild_data.pop(key, None)
             for obsolete_key in ('verify_channel_id', 'verify_role_ids', 'unverified_role_id'):
                 guild_data.pop(obsolete_key, None)
-    if retired_data_removed:
-        save_config(data)
-        print('Retired community module data removed and queued for permanent cloud deletion.', flush=True)
     legacy_keys = [k for k in default_guild_config() if k in data]
     if legacy_keys:
         legacy_bucket = {k: data.pop(k) for k in legacy_keys}
@@ -5058,14 +5031,17 @@ async def api_builder_access(request: web.Request):
         raise web.HTTPBadRequest(text='Invalid builder authorization request.')
     if key not in {'techniques', 'crates', 'bosses', 'accessories', 'abilities', 'synergies', 'items', 'enemies', 'progression', 'rewards', 'manage'} or not user_id:
         raise web.HTTPBadRequest(text='Invalid builder authorization request.')
-    if not cfg.get('enabled_modules', {}).get('games', False):
-        raise web.HTTPForbidden(text='Games is disabled in this server.')
     try:
         member = guild.get_member(user_id) or await guild.fetch_member(user_id)
     except (discord.NotFound, discord.Forbidden, discord.HTTPException):
         raise web.HTTPForbidden(text='You are not a member of this server.')
+    games_enabled = bool(cfg.get('enabled_modules', {}).get('games', False))
+    # Owners and Administrators must always be able to open Games setup, even while the module is
+    # still off: this is the screen that turns it on.
     if member.guild_permissions.administrator or member.id == guild.owner_id:
-        return web.json_response({'allowed': True, 'reason': 'administrator'})
+        return web.json_response({'allowed': True, 'reason': 'administrator', 'games_enabled': games_enabled})
+    if not games_enabled:
+        raise web.HTTPForbidden(text='Games is not enabled in this server yet. Ask the server owner or an Administrator to enable it.')
     # Editing existing content and configuring raid settings is administrator-only.
     if key in {'rewards', 'manage'}:
         return web.json_response({'allowed': False, 'reason': 'administrator_only'})
@@ -6082,6 +6058,23 @@ async def _save_dashboard_config():
             await asyncio.wrap_future(cloud_save)
         except Exception as exc:
             raise web.HTTPBadGateway(text=f'Could not persist settings: {type(exc).__name__}')
+
+async def _finish_community_module_sync(guild: discord.Guild, changed: dict[str, bool], previous: dict[str, bool]) -> None:
+    try:
+        count = await sync_guild_module_commands(guild)
+        _module_sync_status[guild.id] = {'state': 'complete', 'enabled': True, 'commands_synced': count, 'error': None}
+    except Exception as exc:
+        print(f'NEXUS community module command sync failed: guild={guild.id} error={type(exc).__name__}: {exc}', flush=True)
+        for module, enabled in previous.items():
+            gcfg(guild.id).setdefault('enabled_modules', {})[module] = enabled
+        save_config(config)
+        _module_sync_status[guild.id] = {'state': 'failed', 'enabled': False, 'commands_synced': None, 'error': f'{type(exc).__name__}: {exc}'}
+        try:
+            await sync_guild_module_commands(guild)
+        except Exception as restore_exc:
+            print(f'NEXUS community module command restore failed: guild={guild.id} error={type(restore_exc).__name__}: {restore_exc}', flush=True)
+
+
 
 async def api_update_community(request: web.Request):
     guild, cfg = await _api_guild(request)

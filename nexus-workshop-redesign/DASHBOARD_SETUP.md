@@ -1,11 +1,29 @@
 # NEXUS dashboard setup
 
-The SERVER MANAGEMENT dashboard is served by the NEXUS application at `/server-management`.
+## Current production arrangement
 
-Configure Discord OAuth2 with the redirect URI:
+- Public website: `https://nexus.nexus-bot.workers.dev`
+- Bot and FastAPI backend: `https://nexusbothub.wispbyte.app`
+- Cloudflare serves the static dashboard pages and forwards `/api/*`, `/auth/*`, and `/health` requests to Wispbyte.
 
-`https://YOUR-SERVICE.onrender.com/auth/discord/callback`
+This redesign folder is nested inside the repository and is not automatically deployed. Keep the current production root and deployment settings unchanged while integrating and testing it.
 
-Set `DISCORD_OAUTH_CLIENT_ID`, `DISCORD_OAUTH_CLIENT_SECRET`, `DISCORD_OAUTH_REDIRECT_URI`, and `NEXUS_SESSION_ENCRYPTION_KEY` on the same Render service as `NEXUS_TOKEN`.
+## Discord OAuth
 
-Set `FIREBASE_URL` if you want server settings to persist outside Render's temporary filesystem. The dashboard and SERVER MANAGEMENT API are part of the same process; no second bot service or public module API secret is needed.
+Set these on the existing Wispbyte bot service:
+
+- `DISCORD_OAUTH_CLIENT_ID`
+- `DISCORD_OAUTH_CLIENT_SECRET`
+- `DISCORD_OAUTH_REDIRECT_URI`
+- `NEXUS_SESSION_ENCRYPTION_KEY`
+- `SITE_URL=https://nexus.nexus-bot.workers.dev`
+
+Register this exact callback URI in the Discord Developer Portal:
+
+`https://nexus.nexus-bot.workers.dev/auth/discord/callback`
+
+Keep the bot token and all OAuth/session/Firebase credentials private. Do not paste secrets into GitHub.
+
+## Important
+
+Do not create a second Render service for this package. Wispbyte remains the bot/backend host and Cloudflare remains the website host. Do not replace existing environment variables or configuration data as part of a dashboard-only integration.

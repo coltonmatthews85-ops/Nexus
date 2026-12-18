@@ -769,56 +769,201 @@ def _games_access_error(auth_status: int, auth_data, default: str) -> str:
         return detail.strip()
     return default
 
+# Raid Workshop permission model.
+# NEXUS Bot Owner controls stay with the operator (BOT_OWNER_IDS elsewhere).
+# For each Discord server: the server owner/Administrator has full access,
+# Raid Managers manage raid content, and Raid Builder roles create and edit
+# content in their assigned workspaces. Only Administrators can delete content,
+# edit boss rewards, or change server-wide Raid Setup.
+RAID_WORKSPACES = {
+    "combat": ("custom_techniques", "custom_abilities", "custom_synergies"),
+    "loot": ("custom_crates", "custom_items", "custom_accessories"),
+    "encounters": ("custom_bosses", "custom_enemies"),
+    "progression": ("custom_progression",),
+}
+RAID_BUILDER_WORKSPACE = {
+    "techniques": "combat", "abilities": "combat", "synergies": "combat",
+    "crates": "loot", "items": "loot", "accessories": "loot",
+    "bosses": "encounters", "enemies": "encounters",
+    "progression": "progression",
+}
+RAID_ADMIN_BUILDERS = {"rewards", "manage", "setup"}
+RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS
+RAID_BUILDER_FIELDS = {
+    "techniques": {"custom_techniques"},
+    "crates": {"custom_crates"},
+    "bosses": {"custom_bosses"},
+    "accessories": {"custom_accessories"},
+    "abilities": {"custom_abilities"},
+    "synergies": {"custom_synergies"},
+    "items": {"custom_items"},
+    "enemies": {"custom_enemies"},
+    "progression": {"custom_progression"},
+    "rewards": {"custom_bosses"},
+    "manage": {
+        "enabled", "display_name", "avatar_url", "announcement_channel_id", "announce_raid_openings",
+        "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings",
+        "custom_techniques", "custom_crates", "custom_bosses", "custom_accessories",
+        "custom_abilities", "custom_synergies", "custom_items", "custom_enemies", "custom_progression",
+    },
+}
+for _workspace, _fields in RAID_WORKSPACES.items():
+    RAID_BUILDER_FIELDS.setdefault(_workspace, set(_fields))
+BOSS_REWARD_FIELDS = {
+    "coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique",
+    "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max",
+}
+BOSS_REWARD_DEFAULTS = {
+    "coin_reward": 500, "xp_reward": 350, "reroll_chance_pct": 35, "unlock_technique": "",
+    "crate_drop": "", "crate_drop_chance_pct": 0, "crate_min": 1, "crate_max": 2,
+}
+
+
+def _games_access_error(auth_status: int, auth_data, default: str) -> str:
+    """Explain why Games access was refused instead of always blaming permissions."""
+    if auth_status >= 500:
+        return "NEXUS could not verify your server permissions right now. Please try again in a moment."
+    detail = auth_data.get("detail") if isinstance(auth_data, dict) else None
+    if isinstance(detail, str) and detail.strip():
+        return detail.strip()
+    return default
+
+
+async def _raid_permission(session_data: dict, guild_id: str, builder: str, default_message: str):
+    """Resolve a user's Raid Workshop role for one server.
+
+    Returns (allowed, role, workspaces, message, status_code).
+    """
+    if await _verify_guild_admin_access(session_data, guild_id):
+        return True, "admin", list(RAID_WORKSPACES), None, 200
+    key = "manage" if builder == "setup" else builder
+    auth_status, auth_data = await _management_request(
+        "POST", f"/api/guilds/{guild_id}/builder-access",
+        payload={"user_id": session_data["user"]["id"], "builder": key},
+    )
+    if auth_status != 200:
+        return False, None, [], _games_access_error(auth_status, auth_data, default_message), 503 if auth_status >= 500 else 403
+    if not isinstance(auth_data, dict) or not auth_data.get("allowed"):
+        return False, None, [], _games_access_error(auth_status, auth_data, default_message), 403
+    role = auth_data.get("role") if auth_data.get("role") in {"admin", "manager", "builder"} else "builder"
+    workspaces = auth_data.get("workspaces") if isinstance(auth_data.get("workspaces"), list) else []
+    return True, role, workspaces, None, 200
+
+
+def _raid_permissions_payload(role: str, workspaces) -> dict:
+    is_admin = role == "admin"
+    ordered = [ws for ws in ("combat", "loot", "encounters", "progression") if ws in (workspaces or [])]
+    if is_admin:
+        ordered = list(RAID_WORKSPACES)
+    return {
+        "role": role,
+        "workspaces": ordered,
+        "can_delete": is_admin,
+        "can_setup": is_admin,
+        "can_edit_rewards": is_admin,
+        "can_create_resources": is_admin,
+    }
+
+
+def _protect_builder_write(field: str, old_value, new_value):
+    """Validate a non-administrator content write. Returns (error_message, cleaned_value).
+
+    Raid Builders and Raid Managers can add and edit content, but cannot delete
+    or rename existing entries, and cannot change boss rewards.
+    """
+    if field == "custom_bosses":
+        if not isinstance(old_value, list) or not isinstance(new_value, list):
+            return "Boss data must be a list.", None
+        if any(not isinstance(boss, dict) for boss in new_value):
+            return "Every boss entry must be an object.", None
+        old_by_name = {}
+        for old_boss in old_value:
+            if isinstance(old_boss, dict):
+                old_by_name.setdefault(str(old_boss.get("name", "")), old_boss)
+        new_names = {str(boss.get("name", "")) for boss in new_value}
+        for old_name in old_by_name:
+            if old_name not in new_names:
+                return "Only a server administrator can rename or delete an existing boss. You can edit its settings or add new bosses.", None
+        cleaned_list = []
+        matched_old = set()
+        for boss in new_value:
+            name = str(boss.get("name", ""))
+            old_boss = old_by_name.get(name)
+            if old_boss is not None and name not in matched_old:
+                matched_old.add(name)
+                if any(old_boss.get(key) != boss.get(key) for key in BOSS_REWARD_FIELDS):
+                    return "Only a server administrator can change boss rewards. Ask an administrator to update them in Progression & Rewards.", None
+                cleaned = dict(boss)
+                for key in BOSS_REWARD_FIELDS:
+                    if key in old_boss:
+                        cleaned[key] = copy.deepcopy(old_boss[key])
+                cleaned_list.append(cleaned)
+            else:
+                cleaned = dict(boss)
+                # New bosses created by builders start with the standard reward defaults.
+                for key, value in BOSS_REWARD_DEFAULTS.items():
+                    cleaned[key] = value
+                cleaned_list.append(cleaned)
+        return None, cleaned_list
+    if not isinstance(old_value, dict) or not isinstance(new_value, dict):
+        return "That library must be an object keyed by an ID.", None
+    if any(key not in new_value for key in old_value):
+        return "Only a server administrator can delete or rename existing content. You can edit its details instead.", None
+    return None, new_value
+
+
 @app.get("/api/dashboard/guilds/{guild_id}/config", include_in_schema=False)
 async def dashboard_guild_config(request: Request, guild_id: str, response: Response):
     session_data = await _session(request, response)
     if not session_data:
         return JSONResponse({"detail": "Sign in required."}, status_code=401)
     try:
-        builder = request.query_params.get("builder", "")
+        builder = (request.query_params.get("workspace") or request.query_params.get("builder") or "").strip()
+        admin_games = request.query_params.get("admin") == "games"
+        role = None
+        permissions = None
         if builder:
-            if builder not in {"techniques", "crates", "bosses", "accessories", "abilities", "synergies", "items", "enemies", "progression", "rewards", "manage"}:
+            if builder not in RAID_BUILDER_KEYS:
                 return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
-            # Owners/Administrators are allowed into every builder. Check their
-            # OAuth guild permission first; only role-based builders need the bot API.
-            is_admin = await _verify_guild_admin_access(session_data, guild_id)
-            if not is_admin:
-                auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
-                if auth_status != 200 or not auth_data.get("allowed"):
-                    return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "You do not have permission to open this builder in this server.")}, status_code=503 if auth_status >= 500 else 403)
-        elif request.query_params.get("admin") == "games":
-            # Use Discord OAuth owner/Administrator permissions directly. Avoid a
-            # second bot-side member lookup that can incorrectly return HTTP 403.
+            allowed, role, workspaces, message, error_status = await _raid_permission(
+                session_data, guild_id, builder,
+                "You do not have permission to open this builder in this server.",
+            )
+            if not allowed:
+                return JSONResponse({"detail": message}, status_code=error_status)
+            permissions = _raid_permissions_payload(role, workspaces)
+        elif admin_games:
             if not await _verify_guild_admin_access(session_data, guild_id):
                 return JSONResponse({"detail": "Only this server's owner or an Administrator can access Games setup."}, status_code=403)
+            role = "admin"
+            permissions = _raid_permissions_payload("admin", list(RAID_WORKSPACES))
         elif not await _verify_guild_access(session_data, guild_id):
             return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         status, payload = await _management_request(
             "GET", f"/api/guilds/{guild_id}/config", params={"user_id": session_data["user"]["id"]},
         )
-        if status == 200 and builder and isinstance(payload, dict):
-            library = payload.get("raid_library", {})
-            payload["games"] = {"identity": {"display_name": "Games", "avatar_url": None}, "raid_config": {}}
-            builder_fields = {
-                "techniques": "techniques", "crates": "crates", "accessories": "accessories",
-                "abilities": "abilities", "synergies": "synergies", "items": "items",
-                "enemies": "enemies", "progression": "progression",
-            }
-            if builder in builder_fields:
-                field = builder_fields[builder]
-                payload["raid_library"] = {field: library.get(field, {})}
-            elif builder == "bosses":
-                reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
-                safe_bosses = [{k: v for k, v in boss.items() if k not in reward_fields} for boss in library.get("bosses", []) if isinstance(boss, dict)]
-                payload["raid_library"] = {"techniques": library.get("techniques", {}), "bosses": safe_bosses}
-            elif builder == "rewards":
-                payload["raid_library"] = {"bosses": library.get("bosses", [])}
-            else:
-                payload["raid_library"] = library
-        elif status == 200 and request.query_params.get("admin") != "games" and isinstance(payload, dict):
-            # Other module dashboards must not expose Games setup or raid content.
-            payload["games"] = {"identity": {"display_name": "Games", "avatar_url": None}, "raid_config": {}}
-            payload["raid_library"] = {}
+        if status == 200 and isinstance(payload, dict):
+            if builder and role != "admin":
+                # Builders and Raid Managers only receive what the Raid Workshop
+                # needs: raid content, this server's channels/roles, and their
+                # permission summary. Other module settings and archives stay private.
+                identity = ((payload.get("games") or {}).get("identity")) or {"display_name": "Games", "avatar_url": None}
+                payload = {
+                    "guild": payload.get("guild"),
+                    "bot_permissions": payload.get("bot_permissions"),
+                    "modules": {"games": bool((payload.get("modules") or {}).get("games", False))},
+                    "channels": payload.get("channels", []),
+                    "roles": payload.get("roles", []),
+                    "raid_library": payload.get("raid_library", {}),
+                    "games": {"identity": identity, "raid_config": {}},
+                    "permissions": permissions,
+                }
+            elif builder or admin_games:
+                payload["permissions"] = permissions
+            elif request.query_params.get("admin") != "games":
+                # Other module dashboards must not expose Games setup or raid content.
+                payload["games"] = {"identity": {"display_name": "Games", "avatar_url": None}, "raid_config": {}}
+                payload["raid_library"] = {}
         return JSONResponse(payload, status_code=status)
     except Exception:
         log.exception("Dashboard config read failed")
@@ -858,68 +1003,49 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         body = await request.json()
         if not isinstance(body, dict) or body.get("section") not in {"modules", "automod", "tickets", "welcome", "logs", "identity", "community", "voice", "security", "verification", "roles_settings", "general", "echo", "archives", "games"}:
             return JSONResponse({"detail": "Unknown dashboard section."}, status_code=400)
-        builder = body.get("builder", "")
-        if body.get("section") == "games" and builder:
-            if builder not in {"techniques", "crates", "bosses", "accessories", "abilities", "synergies", "items", "enemies", "progression", "rewards", "manage"}:
-                return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
-            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": builder})
-            if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "You do not have permission to edit this builder in this server.")}, status_code=503 if auth_status >= 500 else 403)
-        elif body.get("section") == "games":
-            auth_status, auth_data = await _management_request("POST", f"/api/guilds/{guild_id}/builder-access", payload={"user_id": session_data["user"]["id"], "builder": "manage"})
-            if auth_status != 200 or not auth_data.get("allowed"):
-                return JSONResponse({"detail": _games_access_error(auth_status, auth_data, "Only this server's owner or an Administrator can change Games setup.")}, status_code=503 if auth_status >= 500 else 403)
-        elif not await _verify_guild_access(session_data, guild_id):
-            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
+        section = body["section"]
         values = body.get("values")
         if not isinstance(values, dict):
             return JSONResponse({"detail": "Settings payload must be an object."}, status_code=400)
-        if body.get("section") == "games" and builder:
-            allowed_fields = {
-                "techniques": {"custom_techniques"},
-                "crates": {"custom_crates"},
-                "bosses": {"custom_bosses"},
-                "accessories": {"custom_accessories"},
-                "abilities": {"custom_abilities"},
-                "synergies": {"custom_synergies"},
-                "items": {"custom_items"},
-                "enemies": {"custom_enemies"},
-                "progression": {"custom_progression"},
-                "rewards": {"custom_bosses"},
-                "manage": {"display_name", "avatar_url", "announcement_channel_id", "announce_raid_openings", "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings", "custom_techniques", "custom_crates", "custom_bosses", "custom_accessories", "custom_abilities", "custom_synergies", "custom_items", "custom_enemies", "custom_progression"},
-            }[builder]
-            if set(values) - allowed_fields:
+        builder = str(body.get("builder") or "")
+        if section == "games":
+            if builder:
+                if builder not in RAID_BUILDER_KEYS:
+                    return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
+                allowed, role, _workspaces, message, error_status = await _raid_permission(
+                    session_data, guild_id, builder,
+                    "You do not have permission to edit this builder in this server.",
+                )
+                if not allowed:
+                    return JSONResponse({"detail": message}, status_code=error_status)
+            else:
+                allowed, role, _workspaces, message, error_status = await _raid_permission(
+                    session_data, guild_id, "manage",
+                    "Only this server's owner or an Administrator can change Games setup.",
+                )
+                if not allowed:
+                    return JSONResponse({"detail": message}, status_code=error_status)
+            key = "manage" if builder in {"setup", ""} else builder
+            if set(values) - RAID_BUILDER_FIELDS[key]:
                 return JSONResponse({"detail": "This builder cannot modify those settings. Only Games administrators can edit existing content or configure raids."}, status_code=403)
-            generic_builder_fields = {"accessories": "custom_accessories", "abilities": "custom_abilities", "synergies": "custom_synergies", "items": "custom_items", "enemies": "custom_enemies", "progression": "custom_progression"}
-            if builder in {"techniques", "crates", "bosses"} or builder in generic_builder_fields:
+            if builder and role != "admin":
+                # Builders and Raid Managers may add and edit content, but deletion,
+                # renaming, rewards, and setup remain administrator-only.
                 current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
                 if current_status != 200:
                     return JSONResponse({"detail": "Could not verify the existing builder data before saving."}, status_code=503)
-                old_library = current_config.get("raid_library", {})
-                if builder in generic_builder_fields:
-                    field = generic_builder_fields[builder]
-                    old_items, new_items = old_library.get(field.removeprefix("custom_"), {}), values.get(field)
-                    if not isinstance(old_items, dict) or not isinstance(new_items, dict) or any(k not in new_items or new_items[k] != v for k, v in old_items.items()):
-                        return JSONResponse({"detail": "Builder role can only add new entries. Existing content cannot be edited or removed."}, status_code=403)
-                elif builder == "techniques":
-                    old_items, new_items = old_library.get("techniques", {}), values.get("custom_techniques")
-                    if not isinstance(old_items, dict) or not isinstance(new_items, dict) or any(k not in new_items or new_items[k] != v for k, v in old_items.items()):
-                        return JSONResponse({"detail": "Builder role can only add new techniques. Existing techniques cannot be edited or removed."}, status_code=403)
-                elif builder == "crates":
-                    old_items, new_items = old_library.get("crates", {}), values.get("custom_crates")
-                    if not isinstance(old_items, dict) or not isinstance(new_items, dict) or any(k not in new_items or new_items[k] != v for k, v in old_items.items()):
-                        return JSONResponse({"detail": "Builder role can only add new crates. Existing crates cannot be edited or removed."}, status_code=403)
-                else:
-                    old_items, new_items = old_library.get("bosses", []), values.get("custom_bosses")
-                    if not isinstance(old_items, list) or not isinstance(new_items, list):
-                        return JSONResponse({"detail": "Boss data must be a list."}, status_code=400)
-                    reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
-                    safe_existing = [{k: v for k, v in boss.items() if k not in reward_fields} for boss in old_items if isinstance(boss, dict)]
-                    if len(safe_existing) != len(old_items) or len(new_items) < len(old_items) or new_items[:len(old_items)] != safe_existing:
-                        return JSONResponse({"detail": "Builder role can only add new bosses. Existing bosses cannot be edited or removed."}, status_code=403)
-                    # Restore the protected reward values from the server's copy of existing bosses.
-                    values["custom_bosses"] = old_items + new_items[len(old_items):]
-            if builder in {"bosses", "rewards"} and "custom_bosses" in values:
+                old_library = current_config.get("raid_library", {}) if isinstance(current_config, dict) else {}
+                values = dict(values)
+                for field in list(values):
+                    if not field.startswith("custom_"):
+                        continue
+                    library_key = field.removeprefix("custom_")
+                    old_value = old_library.get(library_key, [] if field == "custom_bosses" else {})
+                    error, cleaned_value = _protect_builder_write(field, old_value, values[field])
+                    if error:
+                        return JSONResponse({"detail": error}, status_code=403)
+                    values[field] = cleaned_value
+            elif builder == "rewards" and "custom_bosses" in values:
                 current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
                 if current_status != 200:
                     return JSONResponse({"detail": "Could not verify the existing boss data before saving."}, status_code=503)
@@ -927,22 +1053,15 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                 new_bosses = values["custom_bosses"]
                 if not isinstance(old_bosses, list) or not isinstance(new_bosses, list):
                     return JSONResponse({"detail": "Boss data must be a list."}, status_code=400)
-                reward_fields = {"coin_reward", "xp_reward", "reroll_chance_pct", "unlock_technique", "crate_drop", "crate_drop_chance_pct", "crate_min", "crate_max"}
-                if builder == "rewards":
-                    if len(old_bosses) != len(new_bosses):
-                        return JSONResponse({"detail": "The Rewards Builder cannot add or remove bosses."}, status_code=403)
-                    for old_boss, new_boss in zip(old_bosses, new_bosses):
-                        if not isinstance(old_boss, dict) or not isinstance(new_boss, dict):
-                            return JSONResponse({"detail": "Invalid boss entry."}, status_code=400)
-                        if any(old_boss.get(k) != new_boss.get(k) for k in old_boss.keys() | new_boss.keys() if k not in reward_fields):
-                            return JSONResponse({"detail": "The Rewards Builder can only change boss reward fields."}, status_code=403)
-                else:
-                    for old_boss, new_boss in zip(old_bosses, new_bosses):
-                        if not isinstance(old_boss, dict) or not isinstance(new_boss, dict):
-                            return JSONResponse({"detail": "Invalid boss entry."}, status_code=400)
-                        if any(old_boss.get(k) != new_boss.get(k) for k in reward_fields):
-                            return JSONResponse({"detail": "The Boss Builder cannot change reward fields; use Boss Rewards."}, status_code=403)
-        section = body["section"]
+                if len(old_bosses) != len(new_bosses):
+                    return JSONResponse({"detail": "The Rewards panel cannot add or remove bosses."}, status_code=403)
+                for old_boss, new_boss in zip(old_bosses, new_bosses):
+                    if not isinstance(old_boss, dict) or not isinstance(new_boss, dict):
+                        return JSONResponse({"detail": "Invalid boss entry."}, status_code=400)
+                    if any(old_boss.get(k) != new_boss.get(k) for k in old_boss.keys() | new_boss.keys() if k not in BOSS_REWARD_FIELDS):
+                        return JSONResponse({"detail": "The Rewards panel can only change boss reward fields."}, status_code=403)
+        elif not await _verify_guild_access(session_data, guild_id):
+            return JSONResponse({"detail": "You do not have Manage Server permission in this server."}, status_code=403)
         status, payload = await _management_request(
             "PUT", f"/api/guilds/{guild_id}/{section}", payload=values
         )

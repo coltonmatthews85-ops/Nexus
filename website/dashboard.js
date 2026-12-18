@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-function setValue(id,value){const el=$(id);if(el)el.value=value;}
+function setValue(id,value){const el=$(id);if(!el)return;el.value=value;if(el.dataset.nxMounted==='1'&&window.NexusResourceSelect)window.NexusResourceSelect.refresh(el);}
 let selectedGuild = null;
 let currentConfig = null;
 let toastTimer;

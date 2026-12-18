@@ -1,14 +1,431 @@
-(()=>{
-  const style=document.createElement('style');style.textContent=`.nx-resource-picker{display:block;position:relative;margin-top:7px}.nx-resource-picker>summary{list-style:none;cursor:pointer;border:1px solid #303950;border-radius:7px;background:#0c111b;color:#e7ebf7;padding:10px 12px;font:12px Manrope;display:flex;justify-content:space-between;gap:12px}.nx-resource-picker>summary::-webkit-details-marker{display:none}.nx-resource-picker>summary:after{content:'⌄';color:#aab6d2}.nx-resource-picker[open]>summary:after{content:'⌃'}.nx-resource-picker-pop{position:absolute;z-index:30;top:calc(100% + 5px);left:0;right:0;padding:9px;border:1px solid #303950;border-radius:8px;background:#101725;box-shadow:0 12px 35px #0009;max-height:280px;display:flex;flex-direction:column;gap:8px}.nx-resource-picker-search{display:block!important;width:100%!important;box-sizing:border-box!important;flex:0 0 auto!important;background:#0b101a;color:#eef1fa;border:1px solid #303950;border-radius:6px;padding:9px;font:12px Manrope;outline:none}.nx-resource-picker-list{box-sizing:border-box!important;width:100%!important;overflow:auto!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:2px!important}.nx-resource-picker-option{box-sizing:border-box!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;min-height:36px!important;padding:8px 10px!important;margin:0!important;border:0!important;border-radius:5px!important;color:#dce4f7!important;font:12px Manrope!important;text-align:left!important;cursor:pointer!important}.nx-resource-picker-option:hover{background:#202c42!important}.nx-resource-picker-option input{display:inline-block!important;position:static!important;flex:0 0 16px!important;width:16px!important;height:16px!important;margin:0!important;padding:0!important;accent-color:#aab6ff!important}.nx-resource-picker-option span{display:block!important;flex:1 1 auto!important;width:auto!important;margin:0!important;padding:0!important;text-align:left!important;white-space:normal!important}.nx-resource-picker-empty{padding:10px;color:#8793ad;font-size:11px}`;document.head.append(style);
-  function mount(select){if(!select||select.dataset.nxMounted==='1')return;select.dataset.nxMounted='1';const multi=select.multiple;select.hidden=true;select.setAttribute('data-nx-mounted','1');const details=document.createElement('details');details.className='nx-resource-picker';const summary=document.createElement('summary');const pop=document.createElement('div');pop.className='nx-resource-picker-pop';const search=document.createElement('input');search.className='nx-resource-picker-search';search.type='search';search.placeholder='Search '+(select.dataset.resourceKind||'options')+'…';search.setAttribute('aria-label','Search options');const list=document.createElement('div');list.className='nx-resource-picker-list';pop.append(search,list);details.append(summary,pop);select.insertAdjacentElement('afterend',details);
-    const kind=(select.dataset.resourceKind||'').toLowerCase();const createType=kind.includes('role')?'role':(kind.includes('channel')?'channel':'');const create=document.createElement('button');create.type='button';create.className='nx-resource-picker-option';create.style.cssText='border-top:1px solid #303950;background:transparent;color:#a9ddd3;font-weight:700;flex:none';create.textContent=createType==='role'?'＋ Create a new role':'＋ Create a new channel';create.hidden=!createType;pop.insertBefore(create,list);
-    function guildId(){const query=new URLSearchParams(location.search);return query.get('guild_id')||document.getElementById('guild-select')?.value||document.getElementById('guild')?.value||'';}
-    create.addEventListener('click',async()=>{const guild=guildId();if(!guild){alert('Choose a server first.');return;}const entered=prompt('Name the new '+createType+':');if(entered===null)return;const name=entered.trim().replace(/\\s+/g,'-').toLowerCase();if(!name)return;create.disabled=true;const oldText=create.textContent;create.textContent='Creating…';try{const response=await fetch('/api/dashboard/guilds/'+encodeURIComponent(guild)+'/resources',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:createType,field:select.id||select.dataset.roles||'resource-picker',name})});const data=await response.json();if(!response.ok)throw Error(data.detail||'Could not create resource.');let option=[...select.options].find(item=>item.value===String(data.resource.id));if(!option){option=document.createElement('option');option.value=String(data.resource.id);option.textContent=data.resource.name;select.append(option);}if(multi)option.selected=true;else select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));render();}catch(error){alert(error.message);}finally{create.disabled=false;create.textContent=oldText;}});
-    function labelFor(){const chosen=[...select.options].filter(o=>o.selected&&o.value);if(!chosen.length)return select.dataset.placeholder||'Choose…';if(!multi)return chosen[0].textContent;return chosen.length+' selected · '+chosen.slice(0,2).map(o=>o.textContent).join(', ')+(chosen.length>2?'…':'');}
-    function render(){summary.textContent=labelFor();list.replaceChildren();let count=0;for(const option of select.options){if(!option.value)continue;const item=document.createElement('label');item.className='nx-resource-picker-option';item.dataset.search=(option.textContent+' '+option.value).toLowerCase();const control=document.createElement('input');control.type=multi?'checkbox':'radio';control.name='nx-'+(select.id||Math.random().toString(36).slice(2));control.checked=option.selected;control.addEventListener('change',()=>{if(multi)option.selected=control.checked;else{select.value=option.value;details.open=false;}select.dispatchEvent(new Event('change',{bubbles:true}));render();});const text=document.createElement('span');text.textContent=option.textContent;item.append(control,text);list.append(item);count++;}if(!count){const empty=document.createElement('div');empty.className='nx-resource-picker-empty';empty.textContent='No options available.';list.append(empty);}}
-    search.addEventListener('input',()=>{const q=search.value.trim().toLowerCase();for(const item of list.children){if(item.classList.contains('nx-resource-picker-option'))item.hidden=!item.dataset.search.includes(q);}});details.addEventListener('toggle',()=>{if(details.open){search.value='';for(const item of list.children){if(item.dataset.search)item.hidden=false;}search.focus();}});select.addEventListener('change',render);render();select._nxRefresh=render;
+/* NEXUS shared searchable picker.
+   One component for every single/multi select in the dashboards. It replaces a
+   <select> with a trigger button and renders its menu in a fixed-position panel
+   attached to <body>, so menus are never clipped by cards, scroll panels, or
+   iframes, flip upward near the bottom of the screen, stay inside the viewport,
+   and keep full option lists searchable. */
+(() => {
+  const STATE = { open: null, uid: 0 };
+
+  const style = document.createElement('style');
+  style.textContent = `
+  select[data-nx-mounted="1"]{display:none!important}
+  .nxp-trigger{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:10px 12px;border:1px solid #303b52;border-radius:8px;background:#0b111c;color:#edf1fb;font:14px "Inter",Inter,"Segoe UI",Roboto,Arial,sans-serif;text-align:left;cursor:pointer}
+  .nxp-trigger:hover{border-color:#4a5a80}
+  .nxp-trigger:focus-visible{outline:none;border-color:#8796e8;box-shadow:0 0 0 3px #aab6ff18}
+  .nxp-trigger:disabled{opacity:.55;cursor:not-allowed}
+  .nxp-trigger .nxp-trigger-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nxp-trigger .nxp-trigger-text.nxp-placeholder{color:#8793ad}
+  .nxp-trigger .nxp-chevron{flex:0 0 auto;width:8px;height:8px;margin:-4px 2px 0 0;border-right:2px solid #aab6ff;border-bottom:2px solid #aab6ff;transform:rotate(45deg);transition:transform .16s ease,margin .16s ease}
+  .nxp-trigger[aria-expanded="true"] .nxp-chevron{transform:rotate(225deg);margin-top:4px}
+  .nxp-panel{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid #3a4a70;border-radius:10px;background:#101725;color:#edf1fb;box-shadow:0 18px 48px rgba(0,0,0,.6);font:14px "Inter",Inter,"Segoe UI",Roboto,Arial,sans-serif}
+  .nxp-panel[hidden]{display:none!important}
+  .nxp-search-row{display:flex;gap:6px;align-items:center;flex:0 0 auto}
+  .nxp-search{box-sizing:border-box;flex:1 1 auto;min-width:0;width:100%;padding:9px 10px;border:1px solid #303b52;border-radius:7px;background:#0b111c;color:#edf1fb;font:14px "Inter",Inter,"Segoe UI",Roboto,Arial,sans-serif}
+  .nxp-search:focus{outline:none;border-color:#8796e8;box-shadow:0 0 0 3px #aab6ff18}
+  .nxp-clear-search{flex:0 0 auto;min-width:34px;min-height:36px;padding:0 9px;border:1px solid #303b52;border-radius:7px;background:#141d2e;color:#c8d2e8;font:16px/1 "Inter",Inter,sans-serif;cursor:pointer}
+  .nxp-clear-search:hover{background:#1e2a42;color:#fff}
+  .nxp-list{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;max-height:300px}
+  .nxp-option{box-sizing:border-box;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:38px;padding:8px 10px;margin:0;border:0;border-radius:6px;background:transparent;color:#dce4f7;font:14px "Inter",Inter,"Segoe UI",Roboto,Arial,sans-serif;text-align:left;cursor:pointer}
+  .nxp-option:hover{background:#1b2740}
+  .nxp-option.nxp-selected{background:#202b47;color:#fff}
+  .nxp-option input{flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;accent-color:#aab6ff;cursor:pointer}
+  .nxp-option span{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .nxp-option[hidden]{display:none!important}
+  .nxp-note{padding:10px;color:#93a0b9;font-size:13px;line-height:1.5}
+  .nxp-note[hidden]{display:none!important}
+  .nxp-error{padding:9px 10px;border:1px solid #7d3a3a;border-radius:7px;background:#2a1618;color:#ffb4b4;font-size:12px;line-height:1.5}
+  .nxp-error[hidden]{display:none!important}
+  .nxp-create{flex:0 0 auto;min-height:38px;padding:8px 10px;border:1px solid #303b52;border-top:1px solid #303b52;border-radius:7px;background:#0b111c;color:#a9ddd3;font:600 13px "Inter",Inter,sans-serif;text-align:left;cursor:pointer}
+  .nxp-create:hover{background:#152238}
+  .nxp-create[hidden]{display:none!important}
+  .nxp-create-row{display:flex;gap:6px;flex:0 0 auto}
+  .nxp-create-row[hidden]{display:none!important}
+  .nxp-create-row input{flex:1 1 auto;min-width:0;padding:9px 10px;border:1px solid #303b52;border-radius:7px;background:#0b111c;color:#edf1fb;font:14px "Inter",Inter,sans-serif}
+  .nxp-create-row button{flex:0 0 auto;padding:8px 12px;border:1px solid #79bdb1;border-radius:7px;background:transparent;color:#a9ddd3;font:600 13px "Inter",Inter,sans-serif;cursor:pointer}
+  .nxp-create-row button:disabled{opacity:.55;cursor:not-allowed}
+  @media(prefers-reduced-motion:reduce){.nxp-trigger .nxp-chevron{transition:none}}
+  `;
+  document.head.append(style);
+
+  function guildId(select) {
+    const query = new URLSearchParams(location.search);
+    return select.dataset.guildId || query.get('guild_id') || document.getElementById('guild-select')?.value || document.getElementById('guild')?.value || '';
   }
-  style.textContent+='\nselect[data-nx-mounted="1"]{display:none!important}';window.NexusResourceSelect={mount,refresh(select){select?._nxRefresh?.();},mountAll(root=document){root.querySelectorAll('select[data-nexus-resource-select],select[multiple]:not([hidden])').forEach(mount);}};
-  const boot=()=>{window.NexusResourceSelect.mountAll();if(document.body&&window.MutationObserver){const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1){if(node.matches?.('select[data-nexus-resource-select],select[multiple]:not([hidden])'))mount(node);window.NexusResourceSelect.mountAll(node);}});observer.observe(document.body,{childList:true,subtree:true});}};
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+
+  function mount(select) {
+    if (!select || select.dataset.nxMounted === '1') return;
+    select.dataset.nxMounted = '1';
+    const uid = 'nxp' + (++STATE.uid);
+    const multi = !!select.multiple;
+    select.hidden = true;
+    select.setAttribute('aria-hidden', 'true');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'nxp-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    const triggerText = document.createElement('span');
+    triggerText.className = 'nxp-trigger-text';
+    const chevron = document.createElement('span');
+    chevron.className = 'nxp-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    trigger.append(triggerText, chevron);
+    select.insertAdjacentElement('afterend', trigger);
+
+    const panel = document.createElement('div');
+    panel.className = 'nxp-panel';
+    panel.hidden = true;
+    panel.setAttribute('role', 'dialog');
+    const searchRow = document.createElement('div');
+    searchRow.className = 'nxp-search-row';
+    const search = document.createElement('input');
+    search.className = 'nxp-search';
+    search.type = 'search';
+    search.autocomplete = 'off';
+    search.spellcheck = false;
+    const clearSearch = document.createElement('button');
+    clearSearch.type = 'button';
+    clearSearch.className = 'nxp-clear-search';
+    clearSearch.textContent = '×';
+    clearSearch.title = 'Clear search';
+    clearSearch.setAttribute('aria-label', 'Clear search');
+    clearSearch.hidden = true;
+    searchRow.append(search, clearSearch);
+    const list = document.createElement('div');
+    list.className = 'nxp-list';
+    list.setAttribute('role', 'listbox');
+    if (multi) list.setAttribute('aria-multiselectable', 'true');
+    const note = document.createElement('div');
+    note.className = 'nxp-note';
+    note.hidden = true;
+    const error = document.createElement('div');
+    error.className = 'nxp-error';
+    error.hidden = true;
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 'nxp-create';
+    create.hidden = true;
+    const createRow = document.createElement('div');
+    createRow.className = 'nxp-create-row';
+    createRow.hidden = true;
+    const createInput = document.createElement('input');
+    createInput.type = 'text';
+    createInput.maxLength = 100;
+    createInput.placeholder = 'New name';
+    const createConfirm = document.createElement('button');
+    createConfirm.type = 'button';
+    createConfirm.textContent = 'Create';
+    createRow.append(createInput, createConfirm);
+    panel.append(searchRow, note, list, error, create, createRow);
+    document.body.append(panel);
+
+    const createType = (() => {
+      const kind = (select.dataset.resourceKind || select.dataset.createResource || '').toLowerCase();
+      if (kind.includes('role')) return 'role';
+      if (kind.includes('channel')) return 'channel';
+      return '';
+    })();
+
+    function labelFor() {
+      const chosen = [...select.options].filter(option => option.selected);
+      const real = chosen.filter(option => option.value !== '');
+      if (!chosen.length) return { text: select.dataset.placeholder || 'Choose…', placeholder: true };
+      if (multi) {
+        if (!real.length) return { text: select.dataset.placeholder || 'Choose…', placeholder: true };
+        const names = real.slice(0, 2).map(option => option.textContent.trim()).join(', ');
+        return { text: real.length + ' selected · ' + names + (real.length > 2 ? '…' : ''), placeholder: false };
+      }
+      const option = chosen[0];
+      if (!option.value) {
+        const emptyText = (option.textContent || '').trim();
+        return { text: emptyText || select.dataset.placeholder || 'Choose…', placeholder: true };
+      }
+      return { text: (option.textContent || option.value).trim(), placeholder: false };
+    }
+
+    function updateTrigger() {
+      const label = labelFor();
+      triggerText.textContent = label.text;
+      triggerText.classList.toggle('nxp-placeholder', label.placeholder);
+      trigger.disabled = !!select.disabled;
+      trigger.title = label.text;
+    }
+
+    function applyFilter() {
+      const q = search.value.trim().toLowerCase();
+      let visible = 0;
+      let total = 0;
+      for (const row of list.children) {
+        if (!row.classList.contains('nxp-option')) continue;
+        total++;
+        const match = !q || (row.dataset.search || '').includes(q);
+        row.hidden = !match;
+        if (match) visible++;
+      }
+      clearSearch.hidden = !q;
+      if (total === 0) {
+        note.hidden = false;
+        note.textContent = select.dataset.nxLoading === '1'
+          ? 'Loading options…'
+          : (select.dataset.emptyText || 'No options available yet.');
+      } else if (visible === 0) {
+        note.hidden = false;
+        const kind = (select.dataset.resourceKind || 'options').replace(/s$/, '');
+        note.textContent = q ? `No ${kind} match "${q}". Try another name.` : 'No options available yet.';
+      } else {
+        note.hidden = true;
+        note.textContent = '';
+      }
+      return visible;
+    }
+
+    function renderList() {
+      list.replaceChildren();
+      const options = [...select.options];
+      if (!options.length && select.dataset.nxLoading === '1') {
+        note.hidden = false;
+        note.textContent = 'Loading options…';
+      }
+      const age = (select.dataset.nxLoading === '1');
+      if (age) return;
+      for (const option of options) {
+        const value = option.value;
+        const label = (option.textContent || value || 'None').trim();
+        const row = document.createElement('label');
+        row.className = 'nxp-option' + (option.selected ? ' nxp-selected' : '');
+        row.dataset.search = (label + ' ' + value).toLowerCase();
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', option.selected ? 'true' : 'false');
+        const control = document.createElement('input');
+        control.type = multi ? 'checkbox' : 'radio';
+        control.name = uid;
+        control.value = value;
+        control.checked = option.selected;
+        if (select.disabled) control.disabled = true;
+        control.addEventListener('change', () => {
+          if (multi) {
+            option.selected = control.checked;
+          } else {
+            select.value = value;
+            closePanel();
+          }
+          select.dispatchEvent(new Event('input', { bubbles: true }));
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          renderList();
+          updateTrigger();
+          if (multi) applyFilter();
+        });
+        const text = document.createElement('span');
+        text.textContent = label;
+        row.append(control, text);
+        list.append(row);
+      }
+      applyFilter();
+    }
+
+    function position() {
+      if (panel.hidden) return;
+      const r = trigger.getBoundingClientRect();
+      const vw = window.innerWidth || document.documentElement.clientWidth;
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      const margin = 10;
+      const gap = 6;
+      const width = Math.min(Math.max(r.width, 260), Math.max(240, vw - margin * 2), 480);
+      panel.style.width = width + 'px';
+      panel.style.left = Math.max(margin, Math.min(r.left, vw - width - margin)) + 'px';
+      panel.style.maxHeight = 'none';
+      const natural = Math.min(panel.scrollHeight || 300, 420);
+      const below = vh - r.bottom - gap - margin;
+      const above = r.top - gap - margin;
+      const openAbove = below < natural && above > below;
+      const available = Math.max(150, Math.min(natural, openAbove ? above : below));
+      const height = Math.min(natural, available);
+      panel.style.maxHeight = height + 'px';
+      let top = openAbove ? r.top - gap - height : r.bottom + gap;
+      top = Math.max(margin, Math.min(top, vh - margin - height));
+      panel.style.top = top + 'px';
+      panel.dataset.above = openAbove ? '1' : '0';
+    }
+
+    let frame = 0;
+    function schedulePosition() {
+      if (panel.hidden || frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; position(); });
+    }
+
+    function closePanel() {
+      if (panel.hidden) return;
+      panel.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      if (STATE.open === api) STATE.open = null;
+      document.removeEventListener('pointerdown', onOutsidePointer, true);
+      window.removeEventListener('resize', schedulePosition);
+      window.removeEventListener('scroll', schedulePosition, true);
+    }
+
+    function onOutsidePointer(event) {
+      if (panel.hidden) return;
+      if (panel.contains(event.target) || trigger.contains(event.target)) return;
+      closePanel();
+    }
+
+    function openPanel() {
+      if (select.disabled) return;
+      if (STATE.open && STATE.open !== api) STATE.open.close();
+      STATE.open = api;
+      panel.hidden = false;
+      error.hidden = true;
+      trigger.setAttribute('aria-expanded', 'true');
+      search.value = '';
+      renderList();
+      position();
+      document.addEventListener('pointerdown', onOutsidePointer, true);
+      window.addEventListener('resize', schedulePosition);
+      window.addEventListener('scroll', schedulePosition, true);
+      search.focus({ preventScroll: true });
+      schedulePosition();
+    }
+
+    trigger.addEventListener('click', () => { panel.hidden ? openPanel() : closePanel(); });
+    trigger.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' && panel.hidden) { event.preventDefault(); openPanel(); }
+    });
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.stopPropagation(); closePanel(); trigger.focus(); }
+    });
+    search.addEventListener('input', applyFilter);
+    clearSearch.addEventListener('click', () => { search.value = ''; applyFilter(); search.focus(); });
+
+    if (createType && !select.hasAttribute('data-nx-no-create')) {
+      create.hidden = false;
+      create.textContent = createType === 'role' ? '＋ Create a new role' : '＋ Create a new channel';
+      create.addEventListener('click', () => {
+        create.hidden = true;
+        createRow.hidden = false;
+        createInput.value = '';
+        error.hidden = true;
+        createInput.focus();
+      });
+      createInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); confirmCreate(); }
+        if (event.key === 'Escape') { createRow.hidden = true; create.hidden = false; }
+      });
+      createConfirm.addEventListener('click', confirmCreate);
+    }
+
+    async function confirmCreate() {
+      const guild = guildId(select);
+      error.hidden = true;
+      if (!guild) {
+        error.hidden = false; error.textContent = 'Choose a Discord server first.';
+        return;
+      }
+      const raw = createInput.value.trim();
+      const name = raw.replace(/\s+/g, '-').toLowerCase();
+      if (name.length < 2) {
+        error.hidden = false; error.textContent = 'Enter a name with at least 2 characters.';
+        createInput.focus();
+        return;
+      }
+      createConfirm.disabled = true;
+      createInput.disabled = true;
+      const previous = createConfirm.textContent;
+      createConfirm.textContent = 'Creating…';
+      try {
+        const response = await fetch('/api/dashboard/guilds/' + encodeURIComponent(guild) + '/resources', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: createType, field: select.id || select.dataset.roles || 'resource-picker', name }),
+        });
+        let data = {};
+        try { data = await response.json(); } catch {}
+        if (!response.ok) throw new Error(data.detail || 'Could not create that ' + createType + '.');
+        let option = [...select.options].find(item => item.value === String(data.resource.id));
+        if (!option) {
+          option = document.createElement('option');
+          option.value = String(data.resource.id);
+          option.textContent = data.resource.name;
+          select.append(option);
+        }
+        if (multi) option.selected = true;
+        else select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        createRow.hidden = true;
+        create.hidden = false;
+        renderList();
+        updateTrigger();
+        position();
+        if (!multi) closePanel();
+      } catch (err) {
+        error.hidden = false;
+        error.textContent = err && err.message ? err.message : 'Could not create that ' + createType + '.';
+      } finally {
+        createConfirm.disabled = false;
+        createInput.disabled = false;
+        createConfirm.textContent = previous;
+      }
+    }
+
+    const api = {
+      select, trigger, panel, close: closePanel, open: openPanel,
+      refresh() {
+        select.dataset.nxMounted = '1';
+        updateTrigger();
+        if (!panel.hidden) { renderList(); position(); }
+      },
+    };
+    select._nxRefresh = api.refresh;
+    panel._nxPicker = api;
+
+    const observer = new MutationObserver(() => {
+      if (!panel.hidden) { renderList(); position(); }
+      updateTrigger();
+    });
+    observer.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'] });
+
+    const searchPlaceholder = select.dataset.searchPlaceholder || ('Search ' + (select.dataset.resourceKind || (multi ? 'options' : 'options')) + '…');
+    search.placeholder = searchPlaceholder;
+    updateTrigger();
+    if (!panel.hidden) renderList();
+  }
+
+  function refresh(select) {
+    if (!select) return;
+    if (select.dataset.nxMounted === '1') {
+      if (typeof select._nxRefresh === 'function') select._nxRefresh();
+    } else {
+      mount(select);
+    }
+  }
+
+  function mountAll(root = document) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('select[data-nexus-resource-select],select[multiple]:not([hidden])').forEach(select => mount(select));
+  }
+
+  function closeAll() {
+    if (STATE.open) STATE.open.close();
+  }
+
+  window.NexusResourceSelect = { mount, refresh, mountAll, closeAll };
+
+  const boot = () => {
+    mountAll();
+    if (document.body && window.MutationObserver) {
+      const observer = new MutationObserver(records => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches && node.matches('select[data-nexus-resource-select],select[multiple]:not([hidden])')) mount(node);
+            if (node.querySelectorAll) node.querySelectorAll('select[data-nexus-resource-select],select[multiple]:not([hidden])').forEach(select => mount(select));
+          }
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
 })();

@@ -5021,6 +5021,37 @@ def _archive_cover_thumbnail(value: Any) -> str | None:
 
 
 
+RAID_WORKSPACES = {
+    'combat': ('techniques', 'abilities', 'synergies'),
+    'loot': ('crates', 'items', 'accessories'),
+    'encounters': ('bosses', 'enemies'),
+    'progression': ('progression',),
+}
+RAID_BUILDER_WORKSPACE = {
+    builder: workspace
+    for workspace, builders in RAID_WORKSPACES.items()
+    for builder in builders
+}
+RAID_ADMIN_BUILDERS = {'rewards', 'manage', 'setup'}
+RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS
+
+
+def _raid_access_roles(access, workspace):
+    """Collect the role IDs that may build in a workspace, including legacy rules."""
+    ids = set()
+    rule = access.get(workspace)
+    if isinstance(rule, dict) and rule.get('mode') == 'roles':
+        ids.update(str(x) for x in rule.get('role_ids', []) if str(x).isdigit())
+        return ids
+    if rule is not None:
+        return ids
+    for legacy in RAID_WORKSPACES.get(workspace, ()):
+        legacy_rule = access.get(legacy)
+        if isinstance(legacy_rule, dict) and legacy_rule.get('mode') == 'roles':
+            ids.update(str(x) for x in legacy_rule.get('role_ids', []) if str(x).isdigit())
+    return ids
+
+
 async def api_builder_access(request: web.Request):
     guild, cfg = await _api_guild(request)
     try:
@@ -5029,7 +5060,7 @@ async def api_builder_access(request: web.Request):
         key = str(payload.get('builder', ''))
     except Exception:
         raise web.HTTPBadRequest(text='Invalid builder authorization request.')
-    if key not in {'techniques', 'crates', 'bosses', 'accessories', 'abilities', 'synergies', 'items', 'enemies', 'progression', 'rewards', 'manage'} or not user_id:
+    if key not in RAID_BUILDER_KEYS or not user_id:
         raise web.HTTPBadRequest(text='Invalid builder authorization request.')
     try:
         member = guild.get_member(user_id) or await guild.fetch_member(user_id)
@@ -5039,22 +5070,35 @@ async def api_builder_access(request: web.Request):
     # Owners and Administrators must always be able to open Games setup, even while the module is
     # still off: this is the screen that turns it on.
     if member.guild_permissions.administrator or member.id == guild.owner_id:
-        return web.json_response({'allowed': True, 'reason': 'administrator', 'games_enabled': games_enabled})
+        return web.json_response({
+            'allowed': True, 'reason': 'administrator', 'role': 'admin', 'can_delete': True,
+            'games_enabled': games_enabled, 'workspaces': list(RAID_WORKSPACES),
+        })
     if not games_enabled:
         raise web.HTTPForbidden(text='Games is not enabled in this server yet. Ask the server owner or an Administrator to enable it.')
-    # Editing existing content and configuring raid settings is administrator-only.
-    if key in {'rewards', 'manage'}:
-        return web.json_response({'allowed': False, 'reason': 'administrator_only'})
+    # Editing rewards and configuring raid settings is administrator-only.
+    if key in RAID_ADMIN_BUILDERS:
+        return web.json_response({'allowed': False, 'reason': 'administrator_only', 'role': None, 'can_delete': False, 'workspaces': []})
     raid = (cfg.get('games') or {}).get('raid_config') or {}
+    workspace = RAID_BUILDER_WORKSPACE.get(key, key if key in RAID_WORKSPACES else '')
+    if not workspace:
+        return web.json_response({'allowed': False, 'reason': 'invalid_rule', 'role': None, 'can_delete': False, 'workspaces': []})
+    # Raid Managers look after raid operations and its content, but never get
+    # owner-level powers, server setup, rewards editing, or deletion.
+    manager_ids = {str(x) for x in raid.get('raid_manager_role_ids', []) if str(x).isdigit()}
+    if any(str(role.id) in manager_ids for role in member.roles):
+        return web.json_response({
+            'allowed': True, 'reason': 'raid_manager', 'role': 'manager', 'can_delete': False,
+            'workspaces': list(RAID_WORKSPACES),
+        })
     access = raid.get('builder_access') if isinstance(raid.get('builder_access'), dict) else {}
-    rule = access.get(key, {'mode': 'roles', 'role_ids': []})
-    if not isinstance(rule, dict):
-        return web.json_response({'allowed': False, 'reason': 'invalid_rule'})
-    if rule.get('mode') != 'roles':
-        return web.json_response({'allowed': False, 'reason': 'role_required'})
-    role_ids = {str(x) for x in rule.get('role_ids', []) if str(x).isdigit()}
+    role_ids = _raid_access_roles(access, workspace)
     allowed = any(str(role.id) in role_ids for role in member.roles)
-    return web.json_response({'allowed': allowed, 'reason': 'role' if allowed else 'missing_role'})
+    return web.json_response({
+        'allowed': allowed, 'reason': 'role' if allowed else 'missing_role',
+        'role': 'builder' if allowed else None, 'can_delete': False,
+        'workspaces': [workspace] if allowed else [],
+    })
 
 
 async def api_guild_config(request: web.Request):

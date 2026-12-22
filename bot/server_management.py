@@ -192,6 +192,7 @@ def default_guild_config() -> dict:
         'member_role_backups': {},
         'archives': {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0},
         'archive_library': {'conversations': [], 'quotes': []},
+        'raid_battle_reports': [],
         'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
         'jailed_users': {}, 'staff_access_roles': {'jail': [], 'punish': []},
         'allowed_bot_roles': [], 'command_locks': {}, 'channel_locks': {},

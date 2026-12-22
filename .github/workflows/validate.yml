@@ -56,6 +56,7 @@ jobs:
         run: |
           node --check website/dashboard.js
           node --check website/archives.js
+          node --check website/raid-report.js
           python - <<'PY'
           from pathlib import Path
           for name in ("raids", "games"):
@@ -65,6 +66,22 @@ jobs:
           PY
           node --check /tmp/raids-dashboard.js
           node --check /tmp/games-dashboard.js
+      - name: Verify raid report endpoint and storage wiring
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          main = Path("bot/main.py").read_text(encoding="utf-8")
+          games = Path("bot/games.py").read_text(encoding="utf-8")
+          defaults = Path("bot/server_management.py").read_text(encoding="utf-8")
+          worker = Path("website/worker.js").read_text(encoding="utf-8")
+          page = Path("website/raid-report.html").read_text(encoding="utf-8")
+          assert "/api/public/raid-reports/{guild_id}/{report_id}" in main
+          assert "raid_battle_reports" in defaults and "raid_battle_reports" in games
+          assert "report_id = secrets.token_urlsafe" in games
+          assert '"/raid-report": "/raid-report.html"' in worker
+          assert 'id="report-players"' in page
+          print("Raid battle report route, storage, page and victory integration are present.")
+          PY
       - name: Validate Echo intent matching and dashboard script
         run: |
           python - <<'PY'

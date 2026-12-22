@@ -1524,12 +1524,13 @@
       return;
     }
     if (!state.section || !meta.sections.includes(state.section)) state.section = meta.sections[0];
+    const SECTION_ICONS = { techniques: '✦', abilities: '❖', synergies: '∞', crates: '▦', items: '◆', accessories: '◈', bosses: '♜', enemies: '⚔', progression: '↗', rewards: '★' };
     const tabs = el('div', { class: 'rw-subtabs', role: 'tablist' });
     for (const section of meta.sections) {
       const button = el('button', {
         type: 'button', role: 'tab', class: state.section === section ? 'active' : '',
         'aria-selected': state.section === section ? 'true' : 'false',
-      }, el('span', {}, SECTION_META[section].title), el('span', { class: 'rw-count' }, String(sectionCount(section))));
+      }, el('span', { class: 'rw-subtab-icon', 'aria-hidden': 'true' }, SECTION_ICONS[section] || '✦'), el('span', {}, SECTION_META[section].title), el('span', { class: 'rw-count' }, String(sectionCount(section))));
       button.addEventListener('click', () => switchSection(section));
       tabs.append(button);
     }

@@ -17,25 +17,48 @@ def install(client: discord.Client, management):
     base_url = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").rstrip("/")
     raid_group = app_commands.Group(name="raid", description="Open a NEXUS raid content builder.")
 
+    workspace_for = getattr(management, "RAID_BUILDER_WORKSPACE", {
+        "techniques": "combat", "abilities": "combat", "synergies": "combat",
+        "crates": "loot", "items": "loot", "accessories": "loot",
+        "bosses": "encounters", "enemies": "encounters", "progression": "progression",
+    })
+    workspaces = getattr(management, "RAID_WORKSPACES", {
+        "combat": ("techniques", "abilities", "synergies"),
+        "loot": ("crates", "items", "accessories"),
+        "encounters": ("bosses", "enemies"),
+        "progression": ("progression",),
+    })
+
     def allowed(interaction: discord.Interaction, key: str) -> bool:
         if not interaction.guild or not isinstance(interaction.user, discord.Member):
             return False
         if interaction.user.guild_permissions.administrator or interaction.user.id == interaction.guild.owner_id:
             return True
-        if key in {"rewards", "manage"}:
+        if key in {"rewards", "manage", "setup"}:
             return False
         cfg = management.gcfg(interaction.guild.id)
         raid_cfg = (cfg.get("games") or {}).get("raid_config", {})
-        fallback = raid_cfg.get("raid_manager_role_ids", []) if key == "manage" else []
-        rule = raid_cfg.get("builder_access", {}).get(key, {"mode": "roles", "role_ids": fallback})
-        if not isinstance(rule, dict):
+        manager_ids = {str(x) for x in raid_cfg.get("raid_manager_role_ids", []) if str(x).isdigit()}
+        if any(str(role.id) in manager_ids for role in interaction.user.roles):
+            return True
+        workspace = workspace_for.get(key, key if key in workspaces else "")
+        if not workspace:
             return False
-        if rule.get("mode") != "roles":
+        access = raid_cfg.get("builder_access", {})
+        if not isinstance(access, dict):
             return False
-        ids = {str(x) for x in rule.get("role_ids", []) if str(x).isdigit()}
+        ids = set()
+        rule = access.get(workspace)
+        if isinstance(rule, dict) and rule.get("mode") == "roles":
+            ids.update(str(x) for x in rule.get("role_ids", []) if str(x).isdigit())
+        elif rule is None:
+            for legacy in workspaces.get(workspace, ()):
+                legacy_rule = access.get(legacy)
+                if isinstance(legacy_rule, dict) and legacy_rule.get("mode") == "roles":
+                    ids.update(str(x) for x in legacy_rule.get("role_ids", []) if str(x).isdigit())
         return any(str(role.id) in ids for role in interaction.user.roles)
 
-    async def open_builder(interaction: discord.Interaction, section: str, key: str):
+    async def open_builder(interaction: discord.Interaction, key: str, workspace: str, section: str):
         guild = interaction.guild
         if not guild:
             await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
@@ -46,48 +69,48 @@ def install(client: discord.Client, management):
         if not allowed(interaction, key):
             await interaction.response.send_message("You don't have permission to use this builder in this server. Ask an administrator to update its access setting in /games.", ephemeral=True)
             return
-        url = f"{base_url}/games?guild_id={guild.id}&builder={key}&section={section}"
-        await interaction.response.send_message(f"Open the **NEXUS Games dashboard**: {url}\nThis builder is locked to the server where you ran the command.", ephemeral=True)
+        url = f"{base_url}/raids?guild_id={guild.id}&workspace={workspace}&section={section}"
+        await interaction.response.send_message(f"Open the **NEXUS Raid Workshop**: {url}\nThis builder is locked to the server where you ran the command.", ephemeral=True)
 
-    @raid_group.command(name="boss", description="Open the Boss Builder.")
+    @raid_group.command(name="boss", description="Open the Encounter Builder.")
     async def boss(interaction: discord.Interaction):
-        await open_builder(interaction, "bosses", "bosses")
+        await open_builder(interaction, "bosses", "encounters", "bosses")
 
-    @raid_group.command(name="technique", description="Open the Technique Builder.")
+    @raid_group.command(name="technique", description="Open the Combat Builder.")
     async def technique(interaction: discord.Interaction):
-        await open_builder(interaction, "techniques", "techniques")
+        await open_builder(interaction, "techniques", "combat", "techniques")
 
-    @raid_group.command(name="crate", description="Open the Crate Builder.")
+    @raid_group.command(name="crate", description="Open the Loot Builder.")
     async def crate(interaction: discord.Interaction):
-        await open_builder(interaction, "crates", "crates")
+        await open_builder(interaction, "crates", "loot", "crates")
 
-    @raid_group.command(name="accessory", description="Open the Accessory Builder.")
+    @raid_group.command(name="accessory", description="Open the Loot Builder.")
     async def accessory(interaction: discord.Interaction):
-        await open_builder(interaction, "accessories", "accessories")
+        await open_builder(interaction, "accessories", "loot", "accessories")
 
-    @raid_group.command(name="ability", description="Open the Ability Builder.")
+    @raid_group.command(name="ability", description="Open the Combat Builder.")
     async def ability(interaction: discord.Interaction):
-        await open_builder(interaction, "abilities", "abilities")
+        await open_builder(interaction, "abilities", "combat", "abilities")
 
-    @raid_group.command(name="synergy", description="Open the Synergy Builder.")
+    @raid_group.command(name="synergy", description="Open the Combat Builder.")
     async def synergy(interaction: discord.Interaction):
-        await open_builder(interaction, "synergies", "synergies")
+        await open_builder(interaction, "synergies", "combat", "synergies")
 
-    @raid_group.command(name="item", description="Open the Item Builder.")
+    @raid_group.command(name="item", description="Open the Loot Builder.")
     async def item(interaction: discord.Interaction):
-        await open_builder(interaction, "items", "items")
+        await open_builder(interaction, "items", "loot", "items")
 
-    @raid_group.command(name="enemy", description="Open the Enemy Builder.")
+    @raid_group.command(name="enemy", description="Open the Encounter Builder.")
     async def enemy(interaction: discord.Interaction):
-        await open_builder(interaction, "enemies", "enemies")
+        await open_builder(interaction, "enemies", "encounters", "enemies")
 
-    @raid_group.command(name="progression", description="Open the Progression Builder.")
+    @raid_group.command(name="progression", description="Open Progression & Rewards.")
     async def progression(interaction: discord.Interaction):
-        await open_builder(interaction, "progression", "progression")
+        await open_builder(interaction, "progression", "progression", "progression")
 
-    @raid_group.command(name="rewards", description="Open the Boss Rewards Builder.")
+    @raid_group.command(name="rewards", description="Open Boss Rewards.")
     async def rewards(interaction: discord.Interaction):
-        await open_builder(interaction, "rewards", "rewards")
+        await open_builder(interaction, "rewards", "progression", "rewards")
 
     def manager_allowed(member: discord.Member, guild: discord.Guild) -> bool:
         if member.guild_permissions.administrator or member.id == guild.owner_id:
@@ -118,6 +141,17 @@ def install(client: discord.Client, management):
             return None
         return raid
 
+    def activity_view(guild_id=None):
+        """Persistent Join / Attack / Start buttons attached to raid posts."""
+        hub = getattr(management.bot, "_nexus_hub", None)
+        if hub is None:
+            return None
+        try:
+            return hub.new_raid_activity_view(guild_id)
+        except Exception:
+            log.exception("Could not build raid activity view")
+            return None
+
     async def save_raid(guild: discord.Guild, raid: dict | None) -> None:
         cfg = management.gcfg(guild.id)
         if raid is None:
@@ -129,23 +163,31 @@ def install(client: discord.Client, management):
             import asyncio
             await asyncio.wrap_future(future)
 
+    def _hp_bar(value: int, maximum: int, width: int = 16) -> str:
+        maximum = max(1, int(maximum))
+        filled = max(0, min(width, round(width * max(0, int(value)) / maximum)))
+        return "\u2588" * filled + "\u2591" * (width - filled)
+
     def raid_embed(raid: dict) -> discord.Embed:
         players = raid.get("players", {})
         lines = [
-            f"<@{uid}> · {max(0, int(p.get('hp', 0)))}/{int(p.get('max_hp', 100))} HP · {int(p.get('damage', 0))} damage"
+            f"<@{uid}> · `{_hp_bar(int(p.get('hp', 0)), int(p.get('max_hp', 100)), 10)}` {max(0, int(p.get('hp', 0)))}/{int(p.get('max_hp', 100))} HP · {int(p.get('damage', 0))} dmg"
             for uid, p in players.items()
         ]
-        embed = discord.Embed(
-            title=f"Raid · {raid.get('boss_name', 'Unknown Boss')}",
-            description=(
-                f"**Boss HP:** {max(0, int(raid.get('boss_hp', 0)))}/{int(raid.get('boss_max_hp', 1))}\n"
-                f"**Status:** {str(raid.get('status', 'lobby')).title()}\n"
-                f"**Players:** {len(players)}/{int(raid.get('max_players', 5))}\n\n"
-                + ("\n".join(lines) if lines else "No players have joined yet.")
-            ),
-            color=discord.Color.blurple(),
+        status = str(raid.get("status", "lobby"))
+        hp, max_hp = max(0, int(raid.get("boss_hp", 0))), max(1, int(raid.get("boss_max_hp", 1)))
+        status_label = "\U0001f7e1 Lobby — waiting to start" if status == "lobby" else "\U0001f534 Battle in progress"
+        description = (
+            f"**Boss HP** `{_hp_bar(hp, max_hp)}` **{hp:,}/{max_hp:,}**\n"
+            f"**Status:** {status_label} · **Round** {int(raid.get('round', 0)) or '—'} · **Party** {len(players)}/{int(raid.get('max_players', 5))}\n\n"
+            + ("\n".join(lines) if lines else "No players have joined yet — press **Join** below.")
         )
-        embed.set_footer(text=f"NEXUS Raids · Round {int(raid.get('round', 0))}")
+        embed = discord.Embed(
+            title=f"⚔ Raid · {raid.get('boss_name', 'Unknown Boss')}",
+            description=description,
+            color=discord.Color.gold() if status == "lobby" else discord.Color.blurple(),
+        )
+        embed.set_footer(text=f"NEXUS Raids · Round {int(raid.get('round', 0))} · use the buttons below to play")
         return embed
 
     @raid_group.command(name="open", description="Open a raid lobby for your server.")
@@ -189,14 +231,18 @@ def install(client: discord.Client, management):
         }
         await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
+        raid_view = activity_view(guild.id)
         try:
-            await management.send_module_message(
-                interaction.channel, persona="games", embed=raid_embed(raid),
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
+            send_kwargs = {"embed": raid_embed(raid), "allowed_mentions": discord.AllowedMentions.none()}
+            if raid_view is not None:
+                send_kwargs["view"] = raid_view
+            await management.send_module_message(interaction.channel, persona="games", **send_kwargs)
         except (discord.Forbidden, discord.HTTPException, RuntimeError):
-            await interaction.channel.send(embed=raid_embed(raid))
-        await interaction.edit_original_response(content="Raid lobby opened. Players can use /raid join in this channel.")
+            fallback_kwargs = {"embed": raid_embed(raid)}
+            if raid_view is not None:
+                fallback_kwargs["view"] = raid_view
+            await interaction.channel.send(**fallback_kwargs)
+        await interaction.edit_original_response(content="Raid lobby opened. Players can press **Join** on the raid post or use /raid.")
         announcement_id = raid_config.get("announcement_channel_id")
         announcement_channel = guild.get_channel(int(announcement_id)) if str(announcement_id or "").isdigit() else None
         if raid_config.get("announce_raid_openings", True) and isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != interaction.channel_id:
@@ -269,11 +315,15 @@ def install(client: discord.Client, management):
         raid["expires_at"] = time.time() + int(raid.get("duration_minutes", 30)) * 60
         await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
+        raid_view = activity_view(guild.id)
         try:
-            await management.send_module_message(interaction.channel, persona="games", embed=raid_embed(raid), allowed_mentions=discord.AllowedMentions.none())
+            send_kwargs = {"embed": raid_embed(raid), "allowed_mentions": discord.AllowedMentions.none()}
+            if raid_view is not None:
+                send_kwargs["view"] = raid_view
+            await management.send_module_message(interaction.channel, persona="games", **send_kwargs)
         except (discord.Forbidden, discord.HTTPException, RuntimeError):
             pass
-        await interaction.edit_original_response(content="The raid battle has started. Use /raid attack to take your turn.")
+        await interaction.edit_original_response(content="The raid battle has started. Press **Attack** on the raid post or use /raid.")
 
     @raid_group.command(name="attack", description="Attack the raid boss.")
     @app_commands.describe(technique="Optional technique name from the server's Technique Library")
@@ -505,13 +555,14 @@ def install(client: discord.Client, management):
                     cfg["last_auto_raid_ts"] = now
                     await save_raid(guild, raid)
                     try:
-                        await management.send_module_message(
-                            channel, persona="games", embed=raid_embed(raid),
-                            allowed_mentions=discord.AllowedMentions.none(),
-                        )
+                        auto_view = activity_view(guild.id)
+                        auto_kwargs = {"embed": raid_embed(raid), "allowed_mentions": discord.AllowedMentions.none()}
+                        if auto_view is not None:
+                            auto_kwargs["view"] = auto_view
+                        await management.send_module_message(channel, persona="games", **auto_kwargs)
                         await management.send_module_message(
                             channel, persona="games",
-                            content="An automatic raid lobby has opened! Use **/raid join** before the lobby timer ends to enter. The battle will start automatically.",
+                            content="An automatic raid lobby has opened! Press **Join** on the raid post before the lobby timer ends. The battle will start automatically.",
                             allowed_mentions=discord.AllowedMentions.none(),
                         )
                     except (discord.Forbidden, discord.HTTPException, RuntimeError):

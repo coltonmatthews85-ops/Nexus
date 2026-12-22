@@ -4940,29 +4940,50 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
     started = time.monotonic()
     modules = gcfg(guild.id).get('enabled_modules', {})
     bot.tree.clear_commands(guild=guild)
-    for template in _module_command_templates:
-        command_name = str(getattr(template, 'name', '')).casefold()
-        if command_name in {'archive', 'quote', 'quote message'}:
-            module_key, check = 'archives', _archives_command_check
-        elif command_name in {'raid', 'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'}:
-            module_key, check = 'games', _games_command_check
-        else:
-            module_key, check = 'server_management', _server_management_command_check
-        if not modules.get(module_key, False):
-            continue
-        command = copy.deepcopy(template)
-        def add_module_check(target):
-            if isinstance(target, app_commands.Group):
-                for child in target.commands:
-                    add_module_check(child)
-            elif hasattr(target, 'add_check'):
-                target.add_check(check)
-        add_module_check(command)
-        bot.tree.add_command(command, guild=guild)
+
+    def add_module_check(target, check):
+        if isinstance(target, app_commands.Group):
+            for child in target.commands:
+                add_module_check(child, check)
+        elif hasattr(target, 'add_check'):
+            target.add_check(check)
+
+    hub = getattr(bot, '_nexus_hub', None)
+    if hub is not None:
+        # New compact command surface: /mod, /server, /community, /setup, /raid, /archive, /quote.
+        module_checks = (
+            ('server_management', _server_management_command_check),
+            ('games', _games_command_check),
+            ('archives', _archives_command_check),
+        )
+        published_templates = 0
+        for module_key, check in module_checks:
+            if not modules.get(module_key, False):
+                continue
+            for template in hub.templates_for(module_key):
+                command = copy.deepcopy(template)
+                add_module_check(command, check)
+                bot.tree.add_command(command, guild=guild)
+                published_templates += 1
+    else:
+        published_templates = len(_module_command_templates)
+        for template in _module_command_templates:
+            command_name = str(getattr(template, 'name', '')).casefold()
+            if command_name in {'archive', 'quote', 'quote message'}:
+                module_key, check = 'archives', _archives_command_check
+            elif command_name in {'raid', 'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'}:
+                module_key, check = 'games', _games_command_check
+            else:
+                module_key, check = 'server_management', _server_management_command_check
+            if not modules.get(module_key, False):
+                continue
+            command = copy.deepcopy(template)
+            add_module_check(command, check)
+            bot.tree.add_command(command, guild=guild)
     local_count = len(bot.tree.get_commands(guild=guild))
     print(
         f'NEXUS guild command sync starting: guild={guild.id} modules={modules} '
-        f'templates={len(_module_command_templates)} local_commands={local_count}',
+        f'templates={published_templates} local_commands={local_count}',
         flush=True,
     )
     synced = await bot.tree.sync(guild=guild)
@@ -5021,6 +5042,9 @@ def _archive_cover_thumbnail(value: Any) -> str | None:
 
 
 
+# Raid Workshop workspaces combine the original fine-grained builders into a
+# smaller set of places people actually work. Storage keys are unchanged; the
+# legacy per-builder access rules are still read so existing servers keep working.
 RAID_WORKSPACES = {
     'combat': ('techniques', 'abilities', 'synergies'),
     'loot': ('crates', 'items', 'accessories'),
@@ -5101,6 +5125,34 @@ async def api_builder_access(request: web.Request):
     })
 
 
+def _guild_channel_options(guild: discord.Guild) -> list[dict]:
+    """List every channel a selector could sensibly offer, including announcement channels."""
+    options = []
+    for channel in guild.channels:
+        try:
+            if isinstance(channel, discord.CategoryChannel):
+                options.append({'id': str(channel.id), 'name': channel.name, 'type': 'category'})
+            elif isinstance(channel, getattr(discord, 'StageChannel', ())) or isinstance(channel, discord.VoiceChannel):
+                options.append({'id': str(channel.id), 'name': channel.name, 'type': 'voice'})
+            elif isinstance(channel, getattr(discord, 'ForumChannel', ())):
+                options.append({'id': str(channel.id), 'name': channel.name, 'type': 'forum'})
+            elif isinstance(channel, discord.TextChannel):
+                is_news = False
+                try:
+                    is_news = bool(channel.is_news())
+                except Exception:
+                    is_news = False
+                options.append({
+                    'id': str(channel.id), 'name': channel.name, 'type': 'text',
+                    'kind': 'announcement' if is_news else 'text',
+                })
+        except Exception:
+            continue
+    order = {'text': 0, 'forum': 1, 'voice': 2, 'category': 3}
+    options.sort(key=lambda item: (order.get(item['type'], 9), item['name'].casefold(), item['id']))
+    return options
+
+
 async def api_guild_config(request: web.Request):
     guild, cfg = await _api_guild(request)
     automod = copy.deepcopy(cfg.get('automod_settings', {}))
@@ -5158,16 +5210,7 @@ async def api_guild_config(request: web.Request):
         },
         'logs': {'enabled': bool(cfg.get('logging_enabled', True)), 'channel_id': cfg.get('log_channel')},
         'blacklist_words': list(cfg.get('blacklist_words', [])),
-        'channels': [
-            {'id': str(ch.id), 'name': ch.name, 'type': 'text'}
-            for ch in guild.text_channels
-        ] + [
-            {'id': str(ch.id), 'name': ch.name, 'type': 'voice'}
-            for ch in guild.voice_channels
-        ] + [
-            {'id': str(ch.id), 'name': ch.name, 'type': 'category'}
-            for ch in guild.categories
-        ],
+        'channels': _guild_channel_options(guild),
         'roles': [
             {'id': str(role.id), 'name': role.name, 'position': role.position}
             for role in guild.roles if not role.is_default() and not role.managed
@@ -5538,7 +5581,8 @@ async def api_update_games(request: web.Request):
     if not isinstance(builder_access, dict):
         raise web.HTTPBadRequest(text='Builder access settings must be an object.')
     clean_access = copy.deepcopy(raid.get('builder_access', {}))
-    for key in ('techniques', 'crates', 'bosses', 'accessories', 'abilities', 'synergies', 'items', 'enemies', 'progression', 'rewards', 'manage'):
+    access_keys = ('techniques', 'crates', 'bosses', 'accessories', 'abilities', 'synergies', 'items', 'enemies', 'progression', 'combat', 'loot', 'encounters', 'rewards', 'manage')
+    for key in access_keys:
         rule = builder_access.get(key, clean_access.get(key, {'mode': 'roles', 'role_ids': []}))
         # Reward editing and raid management are never delegated to roles.
         if key in {'rewards', 'manage'}:
@@ -5558,6 +5602,11 @@ async def api_update_games(request: web.Request):
                 raise web.HTTPBadRequest(text=f'Invalid role selected for {key}.')
             valid_ids.append(str(role.id))
         clean_access[key] = {'mode': 'roles', 'role_ids': list(dict.fromkeys(valid_ids))}
+        # Saving a merged workspace rule replaces any old per-builder rules for it.
+        if key in RAID_WORKSPACES and key in builder_access:
+            for legacy_key in RAID_WORKSPACES[key]:
+                if legacy_key != key:
+                    clean_access[legacy_key] = {'mode': 'roles', 'role_ids': []}
     raid_settings = payload.get('raid_settings', raid.get('raid_settings', {}))
     if not isinstance(raid_settings, dict):
         raise web.HTTPBadRequest(text='Raid settings must be an object.')

@@ -2,45 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090b12"><title>Echo · NEXUS</title>
-<link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/dashboard.css?v=9">
-  <script defer src="/motion.js"></script>
-<style>
-.echo-shell{width:min(1320px,calc(100% - 48px));margin:0 auto;padding:30px 0 56px}
-.echo-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:18px}.echo-head h1{font-size:34px;letter-spacing:-.045em;margin:6px 0}.echo-head p{margin:0;max-width:720px}
-#echo-dashboard{display:grid;grid-template-columns:224px minmax(0,1fr);gap:22px;align-items:start;margin-top:22px}
-.echo-sidebar{position:sticky;top:16px;border:1px solid var(--line);border-radius:10px;background:#0d1320;padding:12px}
-.echo-sidebar .tabs{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;border:0;background:transparent}
-.echo-sidebar .tab{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-radius:6px;padding:10px 9px;font-size:11px;color:#aeb8cd;background:transparent;cursor:pointer}.echo-sidebar .tab.active{background:#1c2940;color:#f5f7ff}
-.echo-sidebar .nav-icon{width:17px;text-align:center;color:#8e9fd2;font-size:15px}.echo-sidebar .sidebar-server{display:flex;align-items:center;gap:10px;padding:9px 8px 15px;border-bottom:1px solid var(--line);margin-bottom:14px}
-.echo-sidebar .server-avatar{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(135deg,#34466f,#1d8a91);font-weight:800}
-.echo-sidebar .sidebar-server strong,.echo-sidebar .sidebar-server small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px}.echo-sidebar .sidebar-server strong{font-size:11px}.echo-sidebar .sidebar-server small{font-size:9px;color:var(--muted);margin-top:3px}
-.echo-sidebar .sidebar-label{font:9px 'Inter',monospace;letter-spacing:.13em;color:#75809a;padding:12px 9px 6px}.echo-sidebar .sidebar-footer{border-top:1px solid var(--line);margin-top:14px;padding:13px 8px 3px;font:9px 'Inter',monospace;letter-spacing:.12em;color:#aab6ff}.echo-sidebar .sidebar-footer span{display:block;color:#69758d;font-size:8px;margin-top:4px}
-.echo-main{min-width:0}.echo-panel{background:linear-gradient(145deg,#121a29,#0e1420);border:1px solid var(--line);border-radius:9px;padding:18px;margin-bottom:14px}.echo-panel h2{font-size:20px;margin:5px 0 8px}.echo-muted{color:var(--muted);font-size:12px;line-height:1.6}
-.echo-field{display:flex;flex-direction:column;gap:7px;margin:15px 0;color:#aeb7cc;font-size:11px;font-weight:700}.echo-field input,.echo-field textarea,.echo-field select{width:100%;background:#0c111b;color:var(--text);border:1px solid #303950;border-radius:6px;padding:9px 10px;font:12px "Inter",Inter, "Segoe UI", Roboto, Arial, sans-serif}.echo-field textarea{min-height:76px;resize:vertical}
-.echo-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.echo-check{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700}.echo-check input{width:17px;height:17px}
-.echo-starter{border:1px solid var(--line);background:#0d1320;border-radius:8px;padding:14px;margin:10px 0}.echo-starter-top{display:flex;justify-content:space-between;gap:12px;align-items:center}
-.echo-button{border:0;border-radius:7px;padding:10px 14px;background:#dce1ff;color:#101321;font:800 11px "Inter",Inter, "Segoe UI", Roboto, Arial, sans-serif;cursor:pointer}.echo-button.secondary{background:#222c41;color:#dce4f7}.echo-button.danger{background:#4a2630;color:#ffe3e8}
-.echo-actions{display:flex;gap:12px;align-items:center;margin-top:16px}.echo-status{color:var(--cyan);font-size:11px}.echo-help{border-left:3px solid #7184ff;padding:10px 13px;background:#151d30;border-radius:0 8px 8px 0;margin:12px 0;font-size:12px;line-height:1.55}
-.echo-section{display:none}.echo-section.active{display:block}.echo-overview-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}.echo-overview-card{padding:14px;border:1px solid var(--line);background:#101725;border-radius:8px}.echo-overview-card strong,.echo-overview-card small{display:block}.echo-overview-card strong{font-size:11px}.echo-overview-card small{font-size:10px;color:var(--muted);margin-top:5px}
-@media(max-width:850px){#echo-dashboard{grid-template-columns:1fr;gap:14px}.echo-sidebar{position:static}.echo-sidebar .tabs{flex-direction:row;flex-wrap:wrap}.echo-sidebar .tab{width:auto;flex:1 1 auto}.echo-sidebar .sidebar-label,.echo-sidebar .sidebar-footer{display:none}}
-@media(max-width:600px){.echo-shell{width:calc(100% - 28px);padding-top:22px}.echo-head{align-items:flex-start;flex-direction:column}.echo-overview-cards{grid-template-columns:1fr}.echo-panel{padding:14px}}
-
-/* Page-level overrides: shared NEXUS button system */
-.echo-button,.games-button,.identity-echo-actions button{min-height:44px!important;padding:11px 17px!important;border:1px solid #79bdb1!important;border-radius:7px!important;background:transparent!important;color:#a9ddd3!important;font:650 13px/1.2 "Inter",Inter, "Segoe UI", Roboto, Arial, sans-serif;box-shadow:none!important;text-shadow:none!important;transition:background-color .16s ease,border-color .16s ease,color .16s ease!important}
-.echo-button:hover,.games-button:hover{background:#24443f!important;border-color:#91d0c4!important;color:#e0f4ef!important}
-.echo-button:not(.secondary):not(.danger),.games-button:not(.secondary),.identity-echo-actions button{background:#efa27f!important;border-color:#efa27f!important;color:#38251f!important;font-weight:800!important}
-.echo-button:not(.secondary):not(.danger):hover,.games-button:not(.secondary):hover,.identity-echo-actions button:hover{background:#f5b18f!important;border-color:#f5b18f!important;color:#38251f!important}
-.echo-button.secondary,.games-button.secondary,.echo-button.danger{background:transparent!important;border-color:#79bdb1!important;color:#a9ddd3!important}
-.echo-button.secondary:hover,.games-button.secondary:hover,.echo-button.danger:hover{background:#24443f!important;border-color:#91d0c4!important;color:#e0f4ef!important}
-.echo-button:focus-visible,.games-button:focus-visible,.identity-echo-actions button:focus-visible{outline:3px solid #a8ded4!important;outline-offset:3px!important}
-@media(prefers-reduced-motion:reduce){.echo-button,.games-button,.identity-echo-actions button{transition:none!important}}
-</style><script defer src="/resource-selects.js"></script>  <link rel="stylesheet" href="/module-consistency.css?v=11">
-  <link rel="stylesheet" href="/nexus-theme.css?v=3">
-  <script defer src="/nexus-fx.js?v=2"></script>
-  <script defer src="/nexus-nav.js?v=1"></script>
+<meta name="theme-color" content="#0b050f">
+<title>Echo · NEXUS</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/nexus-ui.css?v=2">
+<script defer src="/motion.js"></script>
+<script defer src="/resource-selects.js?v=3"></script>
+<script defer src="/nexus-fx.js?v=4"></script>
+<script defer src="/nexus-nav.js?v=3"></script>
+  <link rel="stylesheet" href="/preview-blue.css?v=1">
 </head>
 <body>
+<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""> <span>NEXUS</span></a><div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
 <main class="echo-shell">
 <section id="welcome" class="welcome"><div class="eyebrow">NEXUS / MANAGE</div><h1>Your server.<br><span>Your voice.</span></h1><p>Configure Echo's identity, responses, and the phrases it recognizes.</p><p class="subtle">Redirecting to Discord for secure sign-in.</p></section>

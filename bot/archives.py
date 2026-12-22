@@ -154,6 +154,88 @@ class ArchiveBookView(discord.ui.View):
         await interaction.response.edit_message(embed=self.make_embed(), view=self)
 
 
+class ArchiveLibrarySelect(discord.ui.Select):
+    def __init__(self, view: "ArchiveLibraryView"):
+        self.panel = view
+        super().__init__(
+            placeholder="Open a saved book or quote…",
+            min_values=1, max_values=1,
+            row=0,
+            options=[
+                discord.SelectOption(label=label[:100], value=value, description=desc[:100])
+                for value, label, desc in view.entries[:25]
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        kind, _, record_id = str(self.values[0]).partition(":")
+        await self.panel.module.view_saved(interaction, record_id)
+
+
+class ArchiveLibraryView(discord.ui.View):
+    """Visual shelf for /archive list and the /nexus Control Center."""
+
+    def __init__(self, module: "ArchivesModule", guild: discord.Guild, back_callback=None):
+        super().__init__(timeout=600)
+        self.module = module
+        self.guild = guild
+        self.entries: list[tuple[str, str, str]] = []
+        library = bucket(module.management, guild.id)["archive_library"]
+        for record in reversed(library.get("conversations", [])):
+            title = str(record.get("title") or "Untitled book")
+            desc = f"{len(record.get('messages') or [])} messages · #{record.get('channel_name', 'unknown')}"
+            self.entries.append((f"c:{record.get('id')}", f"📖 {title}", desc))
+        for record in reversed(library.get("quotes", [])):
+            title = str(record.get("title") or "Untitled quote")
+            desc = f"Quote · {record.get('author', 'Unknown')}"
+            self.entries.append((f"q:{record.get('id')}", f"❝ {title}", desc))
+        if self.entries:
+            self.add_item(ArchiveLibrarySelect(self))
+        refresh = discord.ui.Button(label="Refresh", emoji="✦", style=discord.ButtonStyle.secondary, row=1)
+
+        async def do_refresh(interaction: discord.Interaction):
+            fresh = ArchiveLibraryView(self.module, self.guild, back_callback=self._back_callback)
+            await interaction.response.edit_message(embed=fresh.make_embed(), view=fresh)
+
+        refresh.callback = do_refresh
+        self.add_item(refresh)
+        self._back_callback = back_callback
+        if back_callback is not None:
+            back = discord.ui.Button(label="Back to hub", emoji="↩", style=discord.ButtonStyle.secondary, row=1)
+
+            async def go_back(interaction: discord.Interaction):
+                await back_callback(interaction)
+
+            back.callback = go_back
+            self.add_item(back)
+
+    def make_embed(self) -> discord.Embed:
+        library = bucket(self.module.management, self.guild.id)["archive_library"]
+        books = len(library.get("conversations", []))
+        quotes = len(library.get("quotes", []))
+        embed = discord.Embed(
+            title="📚 Archive Library",
+            description=(
+                "A private library of conversations and quotes your server chose to keep.\n"
+                "Pick an item below to open it right here in Discord."
+            ),
+            color=discord.Color.from_rgb(123, 92, 255),
+        )
+        embed.add_field(name="Conversation books", value=str(books), inline=True)
+        embed.add_field(name="Quotes", value=str(quotes), inline=True)
+        if self.entries:
+            embed.add_field(name="On this shelf", value=f"{min(len(self.entries), 25)} most recent item(s)", inline=True)
+            embed.set_footer(text="Save new items with /archive conversation, /quote, or the Quote message app")
+        else:
+            embed.add_field(
+                name="Shelf is empty",
+                value="Use `/archive conversation` with message links to save a book, or `/quote` to keep a line.",
+                inline=False,
+            )
+            embed.set_footer(text="Add covers and manage your shelves on the Archive dashboard")
+        return embed
+
+
 def snapshot(message: discord.Message, reply_to: dict | None = None) -> dict:
     return {
         "id": str(message.id), "author_id": str(message.author.id),
@@ -442,11 +524,8 @@ class ArchivesModule:
     async def list_saved(self, interaction):
         if not interaction.guild:
             await interaction.response.send_message("Use this command in a server.", ephemeral=True); return
-        library = bucket(self.management, interaction.guild.id)["archive_library"]
-        rows = [f"Book · {r['id']} · {r.get('title','Untitled')} · {len(r.get('messages', []))} messages" for r in library["conversations"][-10:]]
-        rows += [f"Quote · {r['id']} · {r.get('title', 'Untitled quote')} · {r.get('author','Unknown')}" for r in library["quotes"][-10:]]
-        embed = discord.Embed(title="Archives | Book Catalog", description="\n".join(rows) if rows else "The shelves are empty. Save a conversation to add your first book.", color=discord.Color.blurple())
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        view = ArchiveLibraryView(self, interaction.guild)
+        await interaction.response.send_message(embed=view.make_embed(), view=view, ephemeral=True)
 
     async def search_saved(self, interaction, query):
         if not interaction.guild:

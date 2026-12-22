@@ -2,39 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090b12"><title>Archive · NEXUS</title>
-<link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/dashboard.css?v=9">
-  <script defer src="/motion.js"></script>
-<style>
-.book-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
-.book-card{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;padding:14px;border:1px solid var(--line,#293247);border-radius:16px;background:rgba(255,255,255,.025);min-width:0}
-.book-cover{width:104px;height:140px;object-fit:cover;border-radius:9px;background:linear-gradient(145deg,#263655,#121a2c);display:grid;place-items:center}
-.book-cover-empty{width:104px;height:140px;border-radius:9px;background:linear-gradient(145deg,#263655,#121a2c);display:grid;place-items:center;color:#aab6d0;font-size:12px;text-align:center;padding:8px}
-.book-info{min-width:0;display:flex;flex-direction:column;gap:8px}
-.book-info strong{overflow-wrap:anywhere}
-.book-info small{color:var(--muted,#9aa6bd)}
-.book-info input[type=file]{max-width:100%;font-size:12px}
-.book-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.book-actions button{font-size:12px}
-.archive-avatar-preview{width:76px;height:76px;object-fit:cover;border-radius:14px;border:1px solid #303950}
-@media(max-width:560px){.book-card{grid-template-columns:84px minmax(0,1fr)}.book-cover,.book-cover-empty{width:84px;height:116px}}
-</style>
-<style>
-.identity-echo-panel{background:linear-gradient(145deg,#121a29,#0e1420)!important;border:1px solid #303950!important;border-radius:9px!important;padding:18px!important;margin:14px 0!important;display:block!important}
-.identity-echo-field{display:flex!important;flex-direction:column!important;gap:7px!important;margin:15px 0!important;color:#aeb7cc!important;font-size:13px!important;font-weight:700!important}
-.identity-echo-field input{width:100%!important;box-sizing:border-box!important;background:#0c111b!important;color:#edf1fb!important;border:1px solid #303950!important;border-radius:6px!important;padding:12px 13px!important;min-height:48px!important;font:14px "Inter",Inter, "Segoe UI", Roboto, Arial, sans-serif!important}
-.identity-echo-field small{color:#97a4be!important;font-size:12px!important;line-height:1.6!important;font-weight:500!important}
-.identity-echo-row{display:flex!important;gap:12px!important;align-items:center!important;flex-wrap:wrap!important;margin-top:10px!important;color:#97a4be!important;font-size:12px!important}
-.identity-echo-row img{width:76px!important;height:76px!important;object-fit:cover!important;border-radius:12px!important;border:1px solid #303950!important}
-.identity-echo-actions{display:flex!important;gap:12px!important;align-items:center!important;flex-wrap:wrap!important;margin-top:16px!important}
-.identity-echo-actions button{min-height:44px!important;padding:11px 17px!important;border:1px solid #efa27f!important;border-radius:7px!important;background:#efa27f!important;color:#38251f!important;font-weight:800!important;box-shadow:none!important;text-shadow:none!important;transition:background-color .16s ease,border-color .16s ease,color .16s ease!important}
-.identity-echo-status{color:#67d7df!important;font-size:12px!important}
-</style>  <link rel="stylesheet" href="/module-consistency.css?v=11">
-  <link rel="stylesheet" href="/nexus-theme.css?v=3">
-  <script defer src="/nexus-fx.js?v=2"></script>
-  <script defer src="/nexus-nav.js?v=1"></script>
+<meta name="theme-color" content="#0b050f">
+<title>Archive · NEXUS</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/nexus-ui.css?v=2">
+<script defer src="/motion.js"></script>
+<script defer src="/nexus-fx.js?v=4"></script>
+<script defer src="/nexus-nav.js?v=3"></script>
+  <link rel="stylesheet" href="/preview-blue.css?v=1">
 </head>
 <body>
+<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
 <main class="shell">
 <section id="welcome" class="welcome">
@@ -104,7 +84,7 @@
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
 </main>
-<script src="/resource-selects.js"></script><script src="/archives.js"></script>
+<script src="/resource-selects.js?v=3"></script><script src="/archives.js"></script>
 
 </body>
 </html>

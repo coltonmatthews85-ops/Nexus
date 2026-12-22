@@ -12,6 +12,6 @@
 - Adding a page means updating `PAGES` and `run_worker_first` (Cloudflare) and a route in `bot/main.py`.
 - Pages load `nexus-ui.css` then `preview-blue.css` (colour overrides). `dashboard.css`, `module-consistency.css`,
   `nexus-theme.css` and `raids.css` were not referenced by any page or script when this was written. Check before editing them.
-- `nexus-fx.js`: stars, glow, progress bar, ripples. `motion.js`: scroll reveals (not loaded on `index.html`,
+- `nexus-fx.js`: stars, glow, progress bar, ripples. `motion.css`: all animation tuning (loaded last). `motion.js`: scroll reveals (not loaded on `index.html`,
   which has its own inline script).
 - The README describes Render hosting, but `worker.js` defaults to a Wispbyte backend. Ask which is current.

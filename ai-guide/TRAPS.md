@@ -4,7 +4,7 @@
   belongs on `html` only. An opaque `body` background paints over them.
 - **Animating `body`:** a `transform` (or a forwards fill) on `body` makes `position: fixed` children scroll with
   the page. This affects the stars, glow, progress bar and modals.
-- **Caching:** assets are versioned by query string (`nexus-fx.js?v=5`). Bump it in every HTML file that uses it.
+- **Caching:** assets are versioned by query string (`nexus-fx.js?v=7`). Bump it in every HTML file that uses it.
 - **Line endings:** many files use CRLF, some are mixed. Do not convert them.
 - **CI reads inline scripts:** `validate.yml` extracts the first `<script>` block of `echo.html`, `games.html` and
   `raids.html`. Check that it still matches those files before moving scripts around.

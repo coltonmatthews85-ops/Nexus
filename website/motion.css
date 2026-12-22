@@ -1,0 +1,39 @@
+/* NEXUS MOTION  (loaded last on every page)
+   Change values in MOTION:SETTINGS first. Search "MOTION:" to jump between sections.
+   Every animation needs a job: arrive, respond, or show the network is alive. */
+
+/* MOTION:SETTINGS */
+:root{
+  --m-fast:.18s;      /* hover and click feedback */
+  --m-med:.45s;       /* entrances */
+  --m-ease:cubic-bezier(.22,1,.36,1);
+  --m-rise:14px;      /* how far things travel in */
+  --m-stagger:60ms;   /* gap between cards arriving */
+  --m-orbit:90s;      /* one turn of the home page orbit */
+  --m-marquee:55s;    /* one loop of the scrolling banner */
+}
+
+/* MOTION:ARRIVE  content rises in, in reading order */
+.nexus-motion-ready .nexus-reveal,html.js .rv{
+  transform:translateY(var(--m-rise));
+  transition:opacity var(--m-med) ease,transform var(--m-med) var(--m-ease),border-color var(--m-fast),box-shadow var(--m-fast);
+}
+.nexus-motion-ready .nexus-reveal{transition-delay:calc(var(--motion-order,0) * var(--m-stagger)),calc(var(--motion-order,0) * var(--m-stagger)),0s,0s}
+html.js .rv{transition-delay:var(--sd,0s),var(--sd,0s),0s,0s}
+.nexus-motion-ready .nexus-reveal.is-in-view,html.js .rv.in{transform:none}
+
+/* MOTION:SWITCH  a new tab or panel slides in so you see what changed */
+.tab-panel.active,.echo-section.active,.games-section.active,.page.active,.explorer-panel.swap{animation:m-in var(--m-med) var(--m-ease) backwards}
+.tab-panel:not(.hidden):not(.active),.work-content>.page.active>.panel{animation:none}
+@keyframes m-in{from{opacity:0;transform:translateY(var(--m-rise))}}
+
+/* MOTION:ALIVE  slow idle movement, pauses when you look closely */
+.orbit-svg .rot{animation-duration:var(--m-orbit)}
+.orbit-svg:hover .rot{animation-play-state:paused}
+.marq .track{animation-duration:var(--m-marquee)}
+
+/* MOTION:REDUCED  keep last */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .nexus-motion-ready .nexus-reveal,html.js .rv{opacity:1;transform:none}
+}

@@ -25,7 +25,7 @@ These are foundations, not proof that the new features below are complete.
 
 ## Selected features to complete
 
-**Current implementation wave:** Raid Finder command flow has been added to the development branch (post, list, join, leave, close; server-scoped persistence and 24-hour expiry). Automated lifecycle tests are included. It remains pending CI and live Discord manual verification, so its completion checkbox stays open.
+**Current implementation wave:** Raid Finder command flow has been added to the development branch (post, list, join, leave, close; server-scoped persistence and 24-hour expiry). Automated lifecycle tests are included. It remains pending CI and live Discord manual verification, so its completion checkbox stays open. A public read-only website board is now being added at `/raid-finder?guild_id=...`, linked from the Discord post/list commands; this remains pending CI and public-data review.
 
 ### Raid & Games
 

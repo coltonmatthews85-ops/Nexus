@@ -18,6 +18,10 @@
       "/archives",
       "/games",
       "/raids",
+      "/raid-report",
+      "/raid-finder",
+      "/build-simulator",
+      "/raid-competitions",
       "/api/*",
       "/auth/*",
       "/health"

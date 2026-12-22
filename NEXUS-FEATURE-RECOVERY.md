@@ -32,8 +32,8 @@ These are foundations, not proof that the new features below are complete.
 - [ ] **1. Raid Finder (LFG board):** Players can post role/party needs, time, and availability; members can join/leave; the system can notify a group when requirements are met and help fill open slots.
 - [ ] **2. Raid Battle Reports:** Persist completed-fight results and publish a shareable report with damage breakdown, MVP, key moments, and loot. Provide a stable webpage/report link.
 - [ ] **3. Build & Loot Simulator:** Let players test valid gear/ability/technique combinations against a selected encounter without changing live inventory or progression. Support shareable build links.
-- [ ] **4. Raid Seasons + Hall of Fame:** Add server-scoped seasonal rankings, tiers, boss modifiers, season history, and a permanent Hall of Fame.
-- [ ] **5. Weekly Gauntlet:** Add a weekly timed challenge with rotating modifiers, clear-time records, rewards, and badges.
+- [ ] **4. Raid Seasons + Hall of Fame:** Server-scoped quarterly rankings and season rollover into a permanent Hall of Fame are implemented on the development branch; tier rewards and boss modifiers remain outstanding. Pending CI and manual multi-server verification.
+- [ ] **5. Weekly Gauntlet:** Weekly fastest-clear records are now captured from completed raid victories and shown on the public board. A dedicated gauntlet entry flow, rotating gameplay modifiers, rewards, and badges remain outstanding; pending CI and manual verification.
 - [ ] **6. Encounter Marketplace:** Allow encounter templates to be published, rated, forked, and imported between servers with safe validation and ownership boundaries.
 - [ ] **8. Surprise World Events:** Schedule or randomly trigger short-lived events, show an in-site banner and Discord notice, and award eligible participants.
 - [ ] **NEXUS LIVE (additional selected idea):** Expand raid encounters into a watchable live mode with boss phases, a shared updating HP display, ability buttons and cooldowns, random encounter events, live damage ranking, spectator webpage, and opt-in cross-server World Boss weekends.

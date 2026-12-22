@@ -102,3 +102,15 @@ Modules can use per-server webhooks for their configured display names and avata
 ## AI coding instructions
 
 Start with [`AGENTS.md`](AGENTS.md), then follow [`ai-guide/README.md`](ai-guide/README.md) before changing code. The guide documents the live architecture, verification steps, and known pitfalls.
+
+
+## Canonical source locations
+
+There is exactly one live source tree. Edit these paths only:
+
+- Discord bot and FastAPI backend: `bot/`
+- Cloudflare website and Worker assets: `website/`
+- Automated tests: `tests/`
+- Cloudflare deployment config: `website/wrangler.jsonc`
+
+The Cloudflare workflow deploys `website/` using `website/wrangler.jsonc`. It does not deploy files under an upload, archive, or staging folder. Do not create nested copies of the project (for example `files/website/`, `files/bot/`, `Nexus/website/`, or old project snapshots). Keep documentation and feature notes in `files/` only. Before release, validate the root `bot/` and `website/` trees, then deploy from `main`.

@@ -10,6 +10,8 @@ import time
 import discord
 from discord import app_commands
 
+from bot.raid_competitions import record_victory
+
 log = logging.getLogger('nexus.games')
 
 
@@ -424,6 +426,7 @@ def install(client: discord.Client, management):
                 management.gcfg(guild.id)["raid_battle_reports"] = reports
             reports.insert(0, report)
             del reports[50:]
+            record_victory(management.gcfg(guild.id), report)
             await save_raid(guild, None)
             report_url = f"{base_url}/raid-report?guild_id={guild.id}&report_id={report_id}"
             embed = discord.Embed(

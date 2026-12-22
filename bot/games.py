@@ -403,9 +403,9 @@ def install(client: discord.Client, management):
                 reward_lines.append(f"<@{player_id}> · {coins} coins · {xp} XP" + (f" · {', '.join(extras)}" if extras else ""))
                 member = guild.get_member(int(player_id)) if str(player_id).isdigit() else None
                 report_players.append({
-                    "name": (member.display_name if member else f"Former member {str(player_id)[-4:]}")[:80],
+                    "name": (member.display_name if member else "Former member")[:80],
                     "damage": max(0, int(player_data.get("damage", 0))),
-                    "coins": coins, "xp": xp, "loot": extras[:8],
+                    "coins": coins, "xp": xp, "loot": [str(item)[:120] for item in extras[:8]],
                 })
             report_id = secrets.token_urlsafe(12)
             ended_at = time.time()

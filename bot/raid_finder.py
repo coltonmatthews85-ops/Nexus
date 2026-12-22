@@ -252,5 +252,4 @@ def install(client: discord.Client, management):
         await refresh_post(guild, {**listing, "status": "closed"})
         await interaction.response.send_message("Party listing closed.", ephemeral=True)
 
-    client.tree.add_command(group)
     return group

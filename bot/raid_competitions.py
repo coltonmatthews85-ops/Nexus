@@ -157,7 +157,7 @@ def public_competitions(config: dict[str, Any], timestamp: int | float | None = 
         rankings = list(rankings.values())
     hall = root.get("hall_of_fame", [])
     weekly = root.get("weekly_gauntlet", {})
-    latest_week = current_week_key if isinstance(weekly, dict) and current_week_key in weekly else None
+    latest_week = current_week_key
     records = (weekly.get(latest_week) or {}).get("records", []) if latest_week else []
     return {
         "season": {

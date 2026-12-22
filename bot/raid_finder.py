@@ -18,23 +18,18 @@ def _posts(config: dict) -> list[dict]:
     if not isinstance(value, list):
         value = []
     now = time.time()
-    cleaned = [
-        item for item in value
-        if isinstance(item, dict)
-        and item.get("status", "open") == "open"
-        and float(item.get("created_at", 0) or 0) > now - POST_TTL_SECONDS
-    ]
-    config["raid_finder_posts"] = cleaned
+    cleaned = []
+    for item in value:
+        if not isinstance(item, dict) or item.get("status", "open") != "open":
+            continue
+        try:
+            created_at = float(item.get("created_at", 0) or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if created_at > now - POST_TTL_SECONDS:
+            cleaned.append(item)
+config["raid_finder_posts"] = cleaned
     return cleaned
-
-
-def _save(management) -> None:
-    result = management.save_config(management.config)
-    if result is not None:
-        import asyncio
-        if hasattr(result, "add_done_callback"):
-            # save_config's worker future is awaited by the command's async caller.
-            raise RuntimeError("Use _save_async so the persistence future is awaited.")
 
 
 async def _save_async(management) -> None:

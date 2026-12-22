@@ -28,7 +28,7 @@ def _posts(config: dict) -> list[dict]:
             continue
         if created_at > now - POST_TTL_SECONDS:
             cleaned.append(item)
-config["raid_finder_posts"] = cleaned
+    config["raid_finder_posts"] = cleaned
     return cleaned
 
 

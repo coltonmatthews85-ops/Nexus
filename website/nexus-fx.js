@@ -1,88 +1,203 @@
-/* NEXUS effects for every page: starfield, cursor glow, scroll progress bar, card spotlight.
-   Pure decoration — no page logic is touched. Respects prefers-reduced-motion. */
+/* NEXUS ambient motion — floating constellation, soft cursor glow, scroll progress.
+   Decorative only. No page logic is touched. Respects prefers-reduced-motion. */
 (() => {
-  const R = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  document.body.classList.add('nx-enter');
-  const add = (tag, id) => { const e = document.createElement(tag); e.id = id; document.body.prepend(e); return e; };
-  const bar = add('div', 'nx-bar');
-  const glow = add('div', 'nx-glow');
-  const cv = add('canvas', 'nx-stars');
-  const ctx = cv.getContext('2d');
-  let W, H, P = [], mx = innerWidth / 2, my = innerHeight / 3, gx = mx, gy = my;
-  const COLORS = ['#8eb1d2', '#8eb1d2', '#b4a5ff', '#8f78ff', '#7fd1ae'];
-  const size = () => {
-    W = cv.width = innerWidth; H = cv.height = innerHeight;
-    P = Array.from({ length: Math.min(80, W / 16 | 0) }, () => ({
-      x: Math.random() * W, y: Math.random() * H,
-      vx: (Math.random() - .5) * .22, vy: (Math.random() - .5) * .22,
-      r: Math.random() * 1.25 + .35, c: COLORS[Math.random() * COLORS.length | 0],
-      tw: Math.random() * Math.PI * 2, ts: Math.random() * 1.4 + .4
-    }));
-  };
-  size(); addEventListener('resize', size);
-  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; }, { passive: true });
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const body = document.body;
+  if (!body) return;
 
-  const SPOT = '.panel,.module-control,.overview-note,.overview-card,.echo-overview-card,.games-card,.games-panel,.echo-panel,.setup-checklist,.permission-summary,.book-card,.archive-record,.server-picker,.rw-panel,.rw-card,.rw-stat,.rw-editor,.echo-starter,.identity-echo-panel,.activity-stat,.activity-note,.setup-check-item,.permission-item,.games-callout,.echo-help,.setup-check-item,.rw-check-item';
-  document.addEventListener('pointermove', e => {
-    const c = e.target.closest && e.target.closest(SPOT); if (!c) return;
-    const r = c.getBoundingClientRect();
-    c.style.setProperty('--mx', e.clientX - r.left + 'px');
-    c.style.setProperty('--my', e.clientY - r.top + 'px');
+  body.classList.add("nx-enter");
+
+  const add = (tag, id) => {
+    const element = document.createElement(tag);
+    element.id = id;
+    body.prepend(element);
+    return element;
+  };
+
+  const bar = add("div", "nx-bar");
+  const glow = add("div", "nx-glow");
+  const canvas = add("canvas", "nx-stars");
+  const ctx = canvas.getContext("2d", { alpha: true });
+  if (!ctx) {
+    bar.remove();
+    glow.remove();
+    canvas.remove();
+    return;
+  }
+
+  let width = 0;
+  let height = 0;
+  let pixelRatio = 1;
+  let particles = [];
+  let pointerX = window.innerWidth / 2;
+  let pointerY = window.innerHeight / 3;
+  let glowX = pointerX;
+  let glowY = pointerY;
+  let lastFrame = 0;
+  let frameRequest = 0;
+
+  const COLORS = ["#dcecff", "#a9c8e8", "#b4a5ff", "#8f78ff", "#a9d9ca"];
+
+  const createParticle = (x, y) => ({
+    x,
+    y,
+    vx: (Math.random() - 0.5) * 0.18,
+    vy: (Math.random() - 0.5) * 0.18,
+    radius: Math.random() * 0.85 + 0.45,
+    color: COLORS[Math.random() * COLORS.length | 0],
+    phase: Math.random() * Math.PI * 2,
+    twinkle: Math.random() * 0.9 + 0.35
+  });
+
+  const resize = () => {
+    const oldWidth = width || window.innerWidth;
+    const oldHeight = height || window.innerHeight;
+    width = Math.max(1, window.innerWidth);
+    height = Math.max(1, window.innerHeight);
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2.5);
+
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+    if (particles.length) {
+      const scaleX = width / oldWidth;
+      const scaleY = height / oldHeight;
+      particles.forEach((particle) => {
+        particle.x *= scaleX;
+        particle.y *= scaleY;
+      });
+    } else {
+      const count = Math.min(80, Math.max(28, Math.floor(width / 16)));
+      particles = Array.from({ length: count }, () =>
+        createParticle(Math.random() * width, Math.random() * height)
+      );
+    }
+  };
+
+  resize();
+  window.addEventListener("resize", resize, { passive: true });
+
+  window.addEventListener("pointermove", (event) => {
+    pointerX = event.clientX;
+    pointerY = event.clientY;
   }, { passive: true });
 
+  const SPOTLIGHT_TARGETS = [
+    ".panel", ".module-control", ".overview-note", ".overview-card",
+    ".echo-overview-card", ".games-card", ".games-panel", ".echo-panel",
+    ".setup-checklist", ".permission-summary", ".book-card", ".archive-record",
+    ".server-picker", ".rw-panel", ".rw-card", ".rw-stat", ".rw-editor",
+    ".echo-starter", ".identity-echo-panel", ".activity-stat", ".activity-note",
+    ".setup-check-item", ".permission-item", ".games-callout", ".echo-help",
+    ".rw-check-item"
+  ].join(",");
 
-  /* playful click ripple on action buttons */
-  if (!R) {
-    const RIPPLE = '.btn,.primary-button,.games-button,.echo-button,.rw-btn,button.save,.term-cmds button,.term-cmds button';
-    document.addEventListener('pointerdown', e => {
-      const el = e.target.closest && e.target.closest(RIPPLE);
-      if (!el || el.disabled) return;
-      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-      const r = el.getBoundingClientRect();
-      const size = Math.max(r.width, r.height) * 1.9;
-      const s = document.createElement('span');
-      s.className = 'nx-ripple';
-      s.style.width = s.style.height = size + 'px';
-      s.style.left = (e.clientX - r.left - size / 2) + 'px';
-      s.style.top = (e.clientY - r.top - size / 2) + 'px';
-      el.appendChild(s);
-      setTimeout(() => s.remove(), 620);
+  document.addEventListener("pointermove", (event) => {
+    const card = event.target.closest && event.target.closest(SPOTLIGHT_TARGETS);
+    if (!card) return;
+    const bounds = card.getBoundingClientRect();
+    card.style.setProperty("--mx", (event.clientX - bounds.left) + "px");
+    card.style.setProperty("--my", (event.clientY - bounds.top) + "px");
+  }, { passive: true });
+
+  /* Button ripple stays separate from the ambient background animation. */
+  if (!reducedMotion) {
+    const RIPPLE_TARGETS = ".btn,.primary-button,.games-button,.echo-button,.rw-btn,button.save,.term-cmds button";
+    document.addEventListener("pointerdown", (event) => {
+      const button = event.target.closest && event.target.closest(RIPPLE_TARGETS);
+      if (!button || button.disabled) return;
+      if (getComputedStyle(button).position === "static") button.style.position = "relative";
+      const bounds = button.getBoundingClientRect();
+      const diameter = Math.max(bounds.width, bounds.height) * 1.9;
+      const ripple = document.createElement("span");
+      ripple.className = "nx-ripple";
+      ripple.style.width = ripple.style.height = diameter + "px";
+      ripple.style.left = (event.clientX - bounds.left - diameter / 2) + "px";
+      ripple.style.top = (event.clientY - bounds.top - diameter / 2) + "px";
+      button.appendChild(ripple);
+      window.setTimeout(() => ripple.remove(), 620);
     }, { passive: true });
   }
-  const top = document.querySelector('.topbar');
-  const onScroll = () => {
-    const h = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-    bar.style.transform = 'scaleX(' + (scrollY / h).toFixed(4) + ')';
-    if (top) top.classList.toggle('nx-scrolled', scrollY > 12);
-  };
-  addEventListener('scroll', onScroll, { passive: true }); onScroll();
 
-  function frame(t) {
-    gx += (mx - gx) * .08; gy += (my - gy) * .08;
-    glow.style.transform = 'translate(' + gx + 'px,' + gy + 'px)';
-    ctx.clearRect(0, 0, W, H);
-    const pts = P.map(p => {
-      if (!R) { p.x = (p.x + p.vx + W) % W; p.y = (p.y + p.vy + H) % H; }
-      return [p.x, ((p.y - scrollY * p.r * .1) % H + H) % H, p.r, p.c, p.tw + (t || 0) * .001 * p.ts];
-    });
-    pts.forEach((a, i) => {
-      const alpha = R ? .5 : .38 + Math.sin(a[4]) * .22;
-      ctx.globalAlpha = alpha; ctx.fillStyle = a[3];
-      ctx.beginPath(); ctx.arc(a[0], a[1], a[2], 0, 7); ctx.fill();
-      for (let j = i + 1; j < pts.length; j++) {
-        const b = pts[j], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (d < 115) {
-          ctx.globalAlpha = (1 - d / 115) * .16; ctx.strokeStyle = '#8eb1d2';
-          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-        }
+  const topbar = document.querySelector(".topbar");
+  const updateScroll = () => {
+    const scrollableHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const progress = Math.max(0, Math.min(1, window.scrollY / scrollableHeight));
+    bar.style.transform = "scaleX(" + progress.toFixed(4) + ")";
+    if (topbar) topbar.classList.toggle("nx-scrolled", window.scrollY > 12);
+  };
+  window.addEventListener("scroll", updateScroll, { passive: true });
+  updateScroll();
+
+  const draw = (timestamp = 0) => {
+    const elapsed = lastFrame ? Math.min(48, timestamp - lastFrame) : 16.67;
+    lastFrame = timestamp;
+
+    /* Frame-rate-independent easing: the glow glides toward the pointer instead of snapping. */
+    if (!reducedMotion) {
+      const ease = 1 - Math.exp(-elapsed / 145);
+      glowX += (pointerX - glowX) * ease;
+      glowY += (pointerY - glowY) * ease;
+      glow.style.transform = "translate3d(" + glowX.toFixed(2) + "px," + glowY.toFixed(2) + "px,0)";
+    }
+
+    ctx.clearRect(0, 0, width, height);
+
+    particles.forEach((particle) => {
+      if (!reducedMotion) {
+        particle.x += particle.vx * elapsed / 16.67;
+        particle.y += particle.vy * elapsed / 16.67;
+        if (particle.x < -8) particle.x = width + 8;
+        else if (particle.x > width + 8) particle.x = -8;
+        if (particle.y < -8) particle.y = height + 8;
+        else if (particle.y > height + 8) particle.y = -8;
       }
-      const dm = Math.hypot(a[0] - mx, a[1] - my);
-      if (dm < 165) {
-        ctx.globalAlpha = (1 - dm / 165) * .45; ctx.strokeStyle = '#b4a5ff';
-        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(mx, my); ctx.stroke();
-      }
     });
-    if (!R) requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
+
+    const points = particles.map((particle) => ({
+      x: particle.x,
+      y: ((particle.y - window.scrollY * particle.radius * 0.1) % height + height) % height,
+      radius: particle.radius,
+      color: particle.color,
+      phase: particle.phase + timestamp * 0.001 * particle.twinkle
+    }));
+
+    /* Fine, soft constellation threads between nearby drifting points.
+       Deliberately no lines are tethered to the mouse pointer. */
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
+      const alpha = reducedMotion ? 0.42 : 0.3 + (Math.sin(point.phase) + 1) * 0.09;
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = point.color;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, point.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let j = i + 1; j < points.length; j++) {
+        const other = points[j];
+        const distance = Math.hypot(point.x - other.x, point.y - other.y);
+        if (distance >= 112) continue;
+
+        ctx.globalAlpha = (1 - distance / 112) * 0.14;
+        ctx.strokeStyle = "#dcecff";
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(point.x, point.y);
+        ctx.lineTo(other.x, other.y);
+        ctx.stroke();
+      }
+    }
+
+    ctx.globalAlpha = 1;
+    if (!reducedMotion) frameRequest = window.requestAnimationFrame(draw);
+  };
+
+  draw();
+  window.addEventListener("pagehide", () => {
+    if (frameRequest) window.cancelAnimationFrame(frameRequest);
+  }, { once: true });
 })();

@@ -792,7 +792,7 @@ RAID_BUILDER_WORKSPACE = {
     "progression": "progression",
 }
 RAID_ADMIN_BUILDERS = {"rewards", "manage", "setup"}
-RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS
+RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS | {"simulator"}
 RAID_BUILDER_FIELDS = {
     "techniques": {"custom_techniques"},
     "crates": {"custom_crates"},
@@ -927,7 +927,15 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
         role = None
         permissions = None
         if builder:
-            if builder not in RAID_BUILDER_KEYS:
+            if builder == "simulator":
+                allowed, role, workspaces, message, error_status = await _raid_permission(
+                    session_data, guild_id, builder,
+                    "You must be a member of this server to use its raid simulator.",
+                )
+                if not allowed:
+                    return JSONResponse({"detail": message}, status_code=error_status)
+                permissions = _raid_permissions_payload(role, workspaces)
+            elif builder not in RAID_BUILDER_KEYS:
                 return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
             allowed, role, workspaces, message, error_status = await _raid_permission(
                 session_data, guild_id, builder,
@@ -947,7 +955,16 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
             "GET", f"/api/guilds/{guild_id}/config", params={"user_id": session_data["user"]["id"]},
         )
         if status == 200 and isinstance(payload, dict):
-            if builder and role != "admin":
+            if builder == "simulator":
+                # The simulator is read-only and available to verified server members.
+                # Return only the server label, Games-enabled flag, and raid library.
+                payload = {
+                    "guild": payload.get("guild"),
+                    "modules": {"games": bool((payload.get("modules") or {}).get("games", False))},
+                    "raid_library": payload.get("raid_library", {}),
+                    "permissions": permissions,
+                }
+            elif builder and role != "admin":
                 # Builders and Raid Managers only receive what the Raid Workshop
                 # needs: raid content, this server's channels/roles, and their
                 # permission summary. Other module settings and archives stay private.
@@ -1013,6 +1030,8 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
             return JSONResponse({"detail": "Settings payload must be an object."}, status_code=400)
         builder = str(body.get("builder") or "")
         if section == "games":
+            if builder == "simulator":
+                return JSONResponse({"detail": "The raid simulator is read-only."}, status_code=403)
             if builder:
                 if builder not in RAID_BUILDER_KEYS:
                     return JSONResponse({"detail": "Invalid builder context."}, status_code=400)

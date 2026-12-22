@@ -50,7 +50,7 @@ async function init(){
  if(!/^\d{5,25}$/.test(guildId)){state("Open this page from a server's Games dashboard or the Raid Workshop so it can be locked to that server.");return;}
  try{
   await api("/api/dashboard/me");
-  const data=await api("/api/dashboard/guilds/"+encodeURIComponent(guildId)+"/config?workspace=loot");
+  const data=await api("/api/dashboard/guilds/"+encodeURIComponent(guildId)+"/config?workspace=simulator");
   if(!data.modules?.games){throw Error("Games is not enabled for this server.");}
   const lib=data.raid_library||{};library={bosses:Array.isArray(lib.bosses)?lib.bosses:[],techniques:lib.techniques||{},abilities:lib.abilities||{},accessories:lib.accessories||{},items:lib.items||{}};
   guildName=data.guild?.name||"this server";$("sim-server").textContent="Read-only simulator for "+guildName+".";

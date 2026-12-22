@@ -5101,6 +5101,12 @@ async def api_builder_access(request: web.Request):
         })
     if not games_enabled:
         raise web.HTTPForbidden(text='Games is not enabled in this server yet. Ask the server owner or an Administrator to enable it.')
+    # The simulator is read-only and available to any verified server member.
+    if key == "simulator":
+        return web.json_response({
+            'allowed': True, 'reason': 'server_member', 'role': 'viewer',
+            'can_delete': False, 'workspaces': [],
+        })
     # Editing rewards and configuring raid settings is administrator-only.
     if key in RAID_ADMIN_BUILDERS:
         return web.json_response({'allowed': False, 'reason': 'administrator_only', 'role': None, 'can_delete': False, 'workspaces': []})

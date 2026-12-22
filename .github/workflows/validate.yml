@@ -26,7 +26,7 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q bot
       - name: Test Raid Finder lifecycle
-        run: python -m pytest -q tests/test_raid_finder.py
+        run: python -m pytest -q tests/test_raid_finder.py tests/test_raid_competitions.py
       - name: Validate complete NEXUS startup assembly
         run: |
           python - <<'PY'
@@ -69,8 +69,16 @@ jobs:
           games = Path("website/games.html").read_text(encoding="utf-8")
           assert 'id="open-build-simulator"' in games
           assert 'id="sim-share"' in page and 'read-only simulator' in page
+          competitions = Path("website/raid-competitions.html").read_text(encoding="utf-8")
+          assert '"/raid-competitions": "/raid-competitions.html"' in worker
+          assert '/api/public/raid-competitions/{guild_id}' in Path("bot/main.py").read_text(encoding="utf-8")
+          assert 'id="open-raid-competitions"' in games and "hall_of_fame" in competitions and "weekly_gauntlet" in competitions
+          competition_scripts = re.findall(r"<script>(.*?)</script>", competitions, re.S)
+          assert competition_scripts, "Competition board must include its application script"
+          Path("/tmp/raid-competitions.js").write_text(competition_scripts[-1], encoding="utf-8")
           PY
           node --check /tmp/build-simulator.js
+          node --check /tmp/raid-competitions.js
           node --check website/nexus-fx.js
           node --check website/motion.js
           node --check website/raids.js

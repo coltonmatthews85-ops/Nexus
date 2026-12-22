@@ -1,4 +1,5 @@
 // NEXUS edge worker.
+// Production deployment trigger: publish the reconciled NEXUS website build.
 // Pages are served straight from the static files in this folder (no automatic redirects).
 // Only the dashboard API, Discord sign-in and health check go to the bot backend.
 const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";

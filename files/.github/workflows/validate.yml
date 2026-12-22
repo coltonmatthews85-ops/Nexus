@@ -1,0 +1,180 @@
+name: Validate NEXUS
+
+on:
+  push:
+    branches: [main, nexus-feature-completion]
+  pull_request:
+    branches: [main]
+
+jobs:
+  import-and-command-registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Install static analysis
+        run: pip install ruff
+      - name: Check undefined names and unused imports
+        run: ruff check bot --select F401,F821
+      - name: Compile Python modules
+        run: python -m compileall -q bot
+      - name: Test Raid Finder lifecycle
+        run: python -m pytest -q tests/test_raid_finder.py tests/test_raid_competitions.py
+      - name: Validate complete NEXUS startup assembly
+        run: |
+          python - <<'PY'
+          from bot import main
+          assert main.app is not None
+          assert main.tree.get_command("help") is not None
+          assert main.tree.get_command("nexus") is not None
+          names = {command.name for command in main.management._module_command_templates}
+          expected = {"raid", "raid-finder", "archive", "quote"}
+          assert expected <= names, f"Startup omitted module commands: {sorted(expected - names)}"
+          print("NEXUS startup assembly validated.")
+          PY
+      - name: Validate dashboard JavaScript
+        run: |
+          node --check website/dashboard.js
+          node --check website/archives.js
+          node --check website/raid-report.js
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          page = Path("website/raid-finder.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+          assert scripts, "Raid Finder page must include its board script"
+          Path("/tmp/raid-finder.js").write_text(scripts[-1], encoding="utf-8")
+          worker = Path("website/worker.js").read_text(encoding="utf-8")
+          assert '"/raid-finder": "/raid-finder.html"' in worker
+          main = Path("bot/main.py").read_text(encoding="utf-8")
+          assert '/api/public/raid-finder/{guild_id}' in main
+          PY
+          node --check /tmp/raid-finder.js
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          page = Path("website/build-simulator.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+          assert scripts, "Build Simulator page must include its application script"
+          Path("/tmp/build-simulator.js").write_text(scripts[-1], encoding="utf-8")
+          worker = Path("website/worker.js").read_text(encoding="utf-8")
+          assert '"/build-simulator": "/build-simulator.html"' in worker
+          games = Path("website/games.html").read_text(encoding="utf-8")
+          assert 'id="open-build-simulator"' in games
+          assert 'id="sim-share"' in page and 'Read-only simulator' in page
+          competitions = Path("website/raid-competitions.html").read_text(encoding="utf-8")
+          assert '"/raid-competitions": "/raid-competitions.html"' in worker
+          assert '/api/public/raid-competitions/{guild_id}' in Path("bot/main.py").read_text(encoding="utf-8")
+          assert 'id="open-raid-competitions"' in games and "hall_of_fame" in competitions and "weekly_gauntlet" in competitions
+          competition_scripts = re.findall(r"<script>(.*?)</script>", competitions, re.S)
+          assert competition_scripts, "Competition board must include its application script"
+          Path("/tmp/raid-competitions.js").write_text(competition_scripts[-1], encoding="utf-8")
+          PY
+          node --check /tmp/build-simulator.js
+          node --check /tmp/raid-competitions.js
+          node --check website/nexus-fx.js
+          node --check website/motion.js
+          node --check website/raids.js
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          for name in ("raids", "games"):
+              html = Path(f"website/{name}.html").read_text(encoding="utf-8")
+              scripts = re.findall(r'<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.I | re.S)
+              for index, script in enumerate(scripts):
+                  Path(f"/tmp/{name}-dashboard-{index}.js").write_text(script, encoding="utf-8")
+          raids_js = Path("website/raids.js").read_text(encoding="utf-8")
+          assert "Raid Tools" in raids_js and "renderRaidTools" in raids_js
+          assert all(key in raids_js for key in ("finder", "simulator", "competitions"))
+          PY
+          for script in /tmp/raids-dashboard-*.js /tmp/games-dashboard-*.js; do
+            [ -f "$script" ] && node --check "$script"
+          done
+          python - <<'PY'
+          from pathlib import Path
+          fx = Path("website/nexus-fx.js").read_text(encoding="utf-8")
+          assert "devicePixelRatio" in fx and "setTransform(pixelRatio" in fx, "Ambient canvas must render at device pixel ratio"
+          assert "lineTo(mx" not in fx and "lineTo(my" not in fx, "Ambient constellation must not tether lines to raw pointer coordinates"
+          assert "prefers-reduced-motion" in Path("website/nexus-fx.js").read_text(encoding="utf-8") or "reduced-motion" in fx
+          print("Ambient animation rendering and pointer-decoupling checks passed.")
+          PY
+      - name: Verify raid report endpoint and storage wiring
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          main = Path("bot/main.py").read_text(encoding="utf-8")
+          games = Path("bot/games.py").read_text(encoding="utf-8")
+          defaults = Path("bot/server_management.py").read_text(encoding="utf-8")
+          worker = Path("website/worker.js").read_text(encoding="utf-8")
+          page = Path("website/raid-report.html").read_text(encoding="utf-8")
+          assert "/api/public/raid-reports/{guild_id}/{report_id}" in main
+          assert "raid_battle_reports" in defaults and "raid_battle_reports" in games
+          assert "report_id = secrets.token_urlsafe" in games
+          assert '"/raid-report": "/raid-report.html"' in worker
+          assert 'id="report-players"' in page
+          print("Raid battle report route, storage, page and victory integration are present.")
+          PY
+      - name: Validate Echo intent matching and dashboard script
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from bot.echo import DEFAULT_STARTERS, _contains_name, _intent
+
+          message = "Can I get help with the Atlas commands?"
+          assert _contains_name(message, "Atlas"), "Echo must detect its configured name anywhere in the sentence"
+          assert not _contains_name("Can I get help with the commands?", "Atlas"), "Echo must require its configured name"
+          assert _intent(message, DEFAULT_STARTERS)["intent"] == "commands", "Specific command intent must outrank generic help"
+          html = Path("website/echo.html").read_text(encoding="utf-8")
+          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/echo-dashboard.js").write_text(script, encoding="utf-8")
+          print("Echo name-first intent checks passed.")
+          PY
+          node --check /tmp/echo-dashboard.js
+      - name: Verify command registry
+        run: |
+          python - <<'PY'
+          from bot import server_management as management
+          from bot import archives, games
+
+          archive_module = archives.install(management.bot, management)
+          games_commands = games.install(management.bot, management)
+          names = {command.name for command in management.bot.tree.get_commands()}
+          expected = {
+              "tickets", "roles", "moderation", "automod",
+              "events", "voice", "security", "welcome", "logging",
+              "settings", "afk", "avatar", "serverinfo", "roleinfo", "channelinfo", "userinfo",
+              "suggest", "poll", "announce", "review",
+          }
+          missing = expected - names
+          assert not missing, f"Missing module commands: {sorted(missing)}"
+          assert management.bot.tree.get_command("archive") is archive_module.group
+          assert management.bot.tree.get_command("quote") is not None
+          names = {command.name for command in management.bot.tree.get_commands()}
+          assert "raid" in names, "Raid command group is missing"
+          raid = management.bot.tree.get_command("raid")
+          assert {"open", "join", "start", "attack", "status", "leave", "close", "stats", "inventory", "open_crate", "leaderboard", "boss", "technique", "crate"} <= {command.name for command in raid.commands}
+          assert len(games_commands) == 1
+          assert {command.name for command in archive_module.group.commands} >= {"conversation", "list", "search", "view", "delete"}
+          assert "restore" not in names, "Legacy restore command is still registered"
+          assert "setup" not in names and "lock" not in names, "A legacy utility command is still exposed at the root"
+          panel_names = {"tickets", "roles", "moderation", "automod", "events", "welcome", "logging"}
+          for name in panel_names:
+              command = management.bot.tree.get_command(name)
+              assert command is not None and not hasattr(command, "commands"), f"/{name} must be one direct panel command"
+          assert all(not hasattr(management.bot.tree.get_command(name), "commands") for name in panel_names), "A requested control-panel command is still grouped"
+          assert {"status", "lock"} <= {command.name for command in management.settings_group.commands}
+          assert "afk" in {command.name for command in management.utility_group.commands}
+          assert "ensure_mahoraga_role" not in open("bot/server_management.py", encoding="utf-8").read(), "Stale setup helper reference remains"
+          moderation_names = {command.name for command in management.moderation_group.commands}
+          assert {"ban", "unban", "kick", "mute", "unmute", "warn", "warnings", "purge", "slowmode", "jail", "unjail", "report"} <= moderation_names
+          assert not management.bot.tree.get_command("automod").parameters, "AutoMod root command should not require slash-command options"
+          assert "server" not in names, "Legacy backup/server hub command is still registered"
+          print("NEXUS command registry validated:", ", ".join(sorted(names)))
+          PY

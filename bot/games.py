@@ -15,6 +15,25 @@ from bot.raid_competitions import record_victory, raid_elapsed_seconds
 log = logging.getLogger('nexus.games')
 
 
+def resolve_unlocked_technique(techniques, unlocked, requested):
+    """Resolve a requested technique only when the player has earned it."""
+    if not requested:
+        return None, None, "default"
+    if not isinstance(techniques, dict):
+        return None, None, "missing"
+    if not isinstance(unlocked, (list, tuple, set)):
+        unlocked = []
+    requested_key = str(requested).strip().casefold()
+    match = next(((str(key), value) for key, value in techniques.items()
+                  if str(key).strip().casefold() == requested_key), None)
+    if match is None or not isinstance(match[1], dict):
+        return None, None, "missing"
+    unlocked_keys = {str(value).strip().casefold() for value in unlocked}
+    if match[0].strip().casefold() not in unlocked_keys:
+        return match[0], None, "locked"
+    return match[0], match[1], "ok"
+
+
 def install(client: discord.Client, management):
     """Register the /raid builder hub; configuration lives in /games."""
     base_url = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").rstrip("/")
@@ -353,10 +372,17 @@ def install(client: discord.Client, management):
         if int(player.get("acted_round", -1)) == round_no:
             await interaction.response.send_message("You've already taken your action this round. Wait for the next round.", ephemeral=True)
             return
+        player_stats = management.gcfg(guild.id).get("raid_player_stats", {})
+        player_record = player_stats.get(uid, {}) if isinstance(player_stats, dict) else {}
         techniques = management.gcfg(guild.id).get("custom_techniques", {})
-        selected = next((v for k, v in techniques.items() if k.casefold() == technique.casefold()), None) if technique and isinstance(techniques, dict) else None
-        if technique and selected is None:
+        technique_name, selected, technique_status = resolve_unlocked_technique(
+            techniques, player_record.get("unlocked_techniques", []), technique
+        )
+        if technique_status == "missing":
             await interaction.response.send_message("That technique isn't in this server's Technique Library.", ephemeral=True)
+            return
+        if technique_status == "locked":
+            await interaction.response.send_message("You haven't unlocked that technique yet. Use /raid inventory to view your unlocked techniques.", ephemeral=True)
             return
         base_damage = safe_int((selected or {}).get("damage", (selected or {}).get("base_damage", 30)), 30, 5, 500)
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -366,7 +392,7 @@ def install(client: discord.Client, management):
         player["acted_round"] = round_no
         result = f"{interaction.user.mention} dealt **{damage}** damage"
         if technique:
-            result += f" with **{discord.utils.escape_markdown(technique)}**"
+            result += f" with **{discord.utils.escape_markdown(technique_name or technique)}**"
         if raid["boss_hp"] <= 0:
             raid["status"] = "complete"
             boss_data = raid.get("boss_data") or {}
@@ -408,6 +434,7 @@ def install(client: discord.Client, management):
                 member = guild.get_member(int(player_id)) if str(player_id).isdigit() else None
                 report_players.append({
                     "name": (member.display_name if member else "Former member")[:80],
+                    "player_id": str(player_id),
                     "damage": max(0, int(player_data.get("damage", 0))),
                     "coins": coins, "xp": xp, "loot": [str(item)[:120] for item in extras[:8]],
                 })
@@ -463,6 +490,7 @@ def install(client: discord.Client, management):
                 member = guild.get_member(int(player_id)) if str(player_id).isdigit() else None
                 defeated_players.append({
                     "name": (member.display_name if member else "Former member")[:80],
+                    "player_id": str(player_id),
                     "damage": max(0, int(player_data.get("damage", 0))),
                     "coins": 0, "xp": 0, "loot": [],
                 })

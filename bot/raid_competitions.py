@@ -6,6 +6,7 @@ combat balance or grant additional rewards.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import time
 from typing import Any
 
 
@@ -40,7 +41,7 @@ def _ranked_players(report: dict[str, Any]) -> list[dict[str, Any]]:
         name = str(player.get("name") or "Player")[:80]
         damage = max(0, int(player.get("damage", 0) or 0))
         if damage:
-            clean.append({"name": name, "damage": damage})
+            clean.append({"name": name, "player_id": str(player.get("player_id", ""))[:25], "damage": damage})
     return sorted(clean, key=lambda item: item["damage"], reverse=True)
 
 
@@ -80,9 +81,14 @@ def record_victory(config: dict[str, Any], report: dict[str, Any]) -> None:
 
     players = _ranked_players(report)
     for player in players:
-        # Names are the only identity retained here; no Discord IDs are made public.
-        key = player["name"].casefold()
-        row = rankings.setdefault(key, {"name": player["name"], "points": 0, "wins": 0, "damage": 0})
+        # Stable identity is private in storage; public serializers omit player_id.
+        player_id = player.get("player_id", "")
+        key = f"discord:{player_id}" if str(player_id).isdigit() else f"name:{player['name'].casefold()}"
+        row = rankings.setdefault(key, {
+            "name": player["name"],
+            "player_id": str(player_id) if str(player_id).isdigit() else "",
+            "points": 0, "wins": 0, "damage": 0,
+        })
         row["name"] = player["name"]
         row["points"] = min(2_000_000_000, int(row.get("points", 0)) + 100 + player["damage"])
         row["wins"] = min(2_000_000_000, int(row.get("wins", 0)) + 1)
@@ -94,7 +100,10 @@ def record_victory(config: dict[str, Any], report: dict[str, Any]) -> None:
         reverse=True,
     )[:100]
     # Keep the dictionary bounded to the displayed top 100 after each update.
-    current["rankings"] = {str(row["name"]).casefold(): row for row in current["rankings"]}
+    current["rankings"] = {
+        (f"discord:{row['player_id']}" if str(row.get("player_id", "")).isdigit() else f"name:{str(row['name']).casefold()}"): row
+        for row in current["rankings"]
+    }
 
     weekly = root.setdefault("weekly_gauntlet", {})
     if not isinstance(weekly, dict):
@@ -125,18 +134,30 @@ def record_victory(config: dict[str, Any], report: dict[str, Any]) -> None:
         weekly.pop(old_key, None)
 
 
-def public_competitions(config: dict[str, Any]) -> dict[str, Any]:
+def public_competitions(config: dict[str, Any], timestamp: int | float | None = None) -> dict[str, Any]:
     """Return an allow-listed public snapshot, never raw config or Discord IDs."""
     root = config.get("raid_competitions", {})
     if not isinstance(root, dict):
         root = {}
+    now = time.time() if timestamp is None else float(timestamp)
+    current_season_key, current_week_key = period_keys(now)
     current = root.get("current_season") or {}
+    if isinstance(current, dict) and current.get("id") and current.get("id") != current_season_key:
+        # Project the new season on read without mutating stored data on a GET.
+        projected_hall = list(root.get("hall_of_fame", [])) if isinstance(root.get("hall_of_fame"), list) else []
+        old_rankings = current.get("rankings", {})
+        old_rows = list(old_rankings.values()) if isinstance(old_rankings, dict) else list(old_rankings) if isinstance(old_rankings, list) else []
+        projected_hall.insert(0, {"id": str(current.get("id")), "closed_at": int(now), "rankings": old_rows[:10]})
+        root = {**root, "hall_of_fame": projected_hall[:20]}
+        current = {"id": current_season_key, "rankings": []}
+    elif not isinstance(current, dict) or not current.get("id"):
+        current = {"id": current_season_key, "rankings": []}
     rankings = current.get("rankings", []) if isinstance(current, dict) else []
     if isinstance(rankings, dict):
         rankings = list(rankings.values())
     hall = root.get("hall_of_fame", [])
     weekly = root.get("weekly_gauntlet", {})
-    latest_week = max(weekly) if isinstance(weekly, dict) and weekly else None
+    latest_week = current_week_key if isinstance(weekly, dict) and current_week_key in weekly else None
     records = (weekly.get(latest_week) or {}).get("records", []) if latest_week else []
     return {
         "season": {

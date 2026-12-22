@@ -61,11 +61,11 @@
       addText(card,"p",post.when||"Time not specified","rf-muted");
       const meta=document.createElement("div");meta.className="rf-meta";
       addText(meta,"div","Looking for: "+(post.roles_needed||"Any role"));
-      addText(meta,"div","Party: "+post.players.length+" / "+post.max_players);
-      addText(meta,"div","Leader: "+(post.leader_id?"<@"+post.leader_id+">":"Unknown"));
+      addText(meta,"div","Party: "+post.player_count+" / "+post.max_players);
+      addText(meta,"div","Party host: Discord member");
       card.append(meta);
-      const bar=document.createElement("div");bar.className="rf-capacity";bar.setAttribute("role","progressbar");bar.setAttribute("aria-valuemin","0");bar.setAttribute("aria-valuemax",String(post.max_players));bar.setAttribute("aria-valuenow",String(post.players.length));bar.setAttribute("aria-label","Party capacity");
-      const fill=document.createElement("span");fill.style.width=Math.min(100,post.players.length/post.max_players*100)+"%";bar.append(fill);card.append(bar);
+      const bar=document.createElement("div");bar.className="rf-capacity";bar.setAttribute("role","progressbar");bar.setAttribute("aria-valuemin","0");bar.setAttribute("aria-valuemax",String(post.max_players));bar.setAttribute("aria-valuenow",String(post.player_count));bar.setAttribute("aria-label","Party capacity");
+      const fill=document.createElement("span");fill.style.width=Math.min(100,post.player_count/post.max_players*100)+"%";bar.append(fill);card.append(bar);
       const actions=document.createElement("div");actions.className="rf-card-actions";
       const copy=document.createElement("button");copy.type="button";copy.className="rf-action";copy.textContent="Copy join command";
       copy.addEventListener("click",async()=>{const command="/raid-finder join post_id:"+post.id;try{await navigator.clipboard.writeText(command);copy.textContent="Copied";}catch{copy.textContent="Copy unavailable";}});

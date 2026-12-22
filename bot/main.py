@@ -46,6 +46,7 @@ from . import archives as archives_code
 from . import games as games_code
 from . import nexus_hub
 from .raid_competitions import public_competitions
+from .public_api import PublicRateLimiter, public_battle_report, public_raid_finder_posts
 
 client = management.bot
 tree = client.tree
@@ -493,6 +494,23 @@ async def _verify_guild_admin_access(session_data: dict, guild_id: str) -> bool:
     return any(
         g["id"] == str(guild_id) and (g.get("is_owner") or g.get("is_administrator"))
         for g in guilds
+    )
+
+
+_public_api_limiter = PublicRateLimiter(limit=60, window_seconds=60, max_keys=5000)
+
+
+def _allow_public_api(request: Request, endpoint: str):
+    forwarded = (request.headers.get("cf-connecting-ip") or "").strip()
+    remote = request.client.host if request.client else "unknown"
+    client_key = (forwarded or remote or "unknown")[:128]
+    allowed, retry_after = _public_api_limiter.allow(f"{endpoint}:{client_key}")
+    if allowed:
+        return None
+    return JSONResponse(
+        {"detail": "Too many requests. Please wait before trying again."},
+        status_code=429,
+        headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
     )
 
 
@@ -1095,8 +1113,11 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
 
 
 @app.get("/api/public/raid-finder/{guild_id}", include_in_schema=False)
-async def public_raid_finder(guild_id: str):
-    """Return only the deliberately public fields from open, server-scoped LFG posts."""
+async def public_raid_finder(guild_id: str, request: Request):
+    """Return a privacy-safe snapshot of open, server-scoped LFG posts."""
+    limited = _allow_public_api(request, "raid-finder")
+    if limited:
+        return limited
     if not guild_id.isdigit() or len(guild_id) > 25:
         return JSONResponse({"detail": "Server not found."}, status_code=404)
     try:
@@ -1106,35 +1127,7 @@ async def public_raid_finder(guild_id: str):
         config = management.gcfg(int(guild_id))
         if not config.get("enabled_modules", {}).get("games", False):
             return JSONResponse({"detail": "Games is not enabled in this server."}, status_code=404)
-        posts = config.get("raid_finder_posts", [])
-        if not isinstance(posts, list):
-            posts = []
-        now = time.time()
-        public_posts = []
-        for item in posts:
-            if not isinstance(item, dict) or item.get("status", "open") != "open":
-                continue
-            try:
-                created_at = float(item.get("created_at", 0) or 0)
-                capacity = max(2, min(25, int(item.get("max_players", 5))))
-            except (TypeError, ValueError, OverflowError):
-                continue
-            if created_at <= now - 86400:
-                continue
-            players = item.get("players", [])
-            if not isinstance(players, list):
-                players = []
-            players = [str(value) for value in players if str(value).isdigit()][:25]
-            public_posts.append({
-                "id": str(item.get("id", ""))[:40],
-                "boss_name": str(item.get("boss_name", "Open raid"))[:80],
-                "when": str(item.get("when", "Time not specified"))[:80],
-                "roles_needed": str(item.get("roles_needed", "Any role"))[:100],
-                "max_players": capacity,
-                "players": players,
-                "leader_id": str(item.get("leader_id", ""))[:25],
-                "created_at": created_at,
-            })
+        public_posts = public_raid_finder_posts(config.get("raid_finder_posts", []), now=time.time())
         return {"guild_id": str(guild.id), "guild_name": guild.name, "posts": public_posts[:10]}
     except Exception:
         log.exception("Public Raid Finder board could not be loaded")
@@ -1142,7 +1135,10 @@ async def public_raid_finder(guild_id: str):
 
 
 @app.get("/api/public/raid-competitions/{guild_id}", include_in_schema=False)
-async def public_raid_competitions(guild_id: str):
+async def public_raid_competitions(guild_id: str, request: Request):
+    limited = _allow_public_api(request, "raid-competitions")
+    if limited:
+        return limited
     if not guild_id.isdigit() or len(guild_id) > 25:
         return JSONResponse({"detail": "Server not found."}, status_code=404)
     guild = client.get_guild(int(guild_id))
@@ -1155,10 +1151,18 @@ async def public_raid_competitions(guild_id: str):
 
 
 @app.get("/api/public/raid-reports/{guild_id}/{report_id}", include_in_schema=False)
-async def public_raid_battle_report(guild_id: str, report_id: str):
+async def public_raid_battle_report(guild_id: str, report_id: str, request: Request):
+    limited = _allow_public_api(request, "raid-reports")
+    if limited:
+        return limited
     if not guild_id.isdigit() or not report_id or len(report_id) > 80:
         return JSONResponse({"detail": "Report not found."}, status_code=404)
+    guild = client.get_guild(int(guild_id))
+    if guild is None:
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
     guild_config = management.gcfg(int(guild_id))
+    if not guild_config.get("enabled_modules", {}).get("games", False):
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
     reports = guild_config.get("raid_battle_reports", [])
     if not isinstance(reports, list):
         return JSONResponse({"detail": "Report not found."}, status_code=404)
@@ -1167,7 +1171,7 @@ async def public_raid_battle_report(guild_id: str, report_id: str):
         return JSONResponse({"detail": "Report not found."}, status_code=404)
     # Return only deliberately public report fields, never raw player IDs or guild config.
     public_fields = ("id", "guild_id", "guild_name", "boss_name", "result", "started_at", "ended_at", "duration_seconds", "rounds", "players", "mvp")
-    return JSONResponse({key: report.get(key) for key in public_fields})
+    return JSONResponse(public_battle_report(report))
 
 
 @app.get("/{asset_path:path}", include_in_schema=False)

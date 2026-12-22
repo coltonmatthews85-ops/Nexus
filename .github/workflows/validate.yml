@@ -68,7 +68,7 @@ jobs:
           assert '"/build-simulator": "/build-simulator.html"' in worker
           games = Path("website/games.html").read_text(encoding="utf-8")
           assert 'id="open-build-simulator"' in games
-          assert 'id="sim-share"' in page and 'read-only simulator' in page
+          assert 'id="sim-share"' in page and 'Read-only simulator' in page
           competitions = Path("website/raid-competitions.html").read_text(encoding="utf-8")
           assert '"/raid-competitions": "/raid-competitions.html"' in worker
           assert '/api/public/raid-competitions/{guild_id}' in Path("bot/main.py").read_text(encoding="utf-8")

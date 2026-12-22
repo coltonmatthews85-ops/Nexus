@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexus-next-preview",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-11",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": [
+      "/",
+      "/server-management",
+      "/echo",
+      "/archives",
+      "/games",
+      "/raids",
+      "/api/*",
+      "/auth/*",
+      "/health"
+    ]
+  }
+}

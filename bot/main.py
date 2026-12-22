@@ -44,6 +44,7 @@ from . import server_management as management
 from . import echo
 from . import archives as archives_code
 from . import games as games_code
+from . import nexus_hub
 
 client = management.bot
 tree = client.tree
@@ -58,6 +59,12 @@ management.configure_module_commands(
         *[copy.deepcopy(command) for command in games_commands if command is not None],
     ]
 )
+
+# The hub decides what Discord actually sees: one compact surface of native UI
+# commands (Control Center, Moderation Console, Server Toolkit, Community
+# Studio, Setup Console, Raid Console, Archive Library) while the legacy
+# command objects above stay available as permission-checked callbacks.
+hub = nexus_hub.install(client, management)
 
 
 def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
@@ -78,7 +85,7 @@ def directory_embed(guild: discord.Guild | None = None) -> discord.Embed:
         description="\n\n".join(lines) + f"\n\n🌐 [Open the NEXUS dashboard]({SITE_URL}/)",
         color=discord.Color.from_rgb(105, 125, 255),
     )
-    embed.set_footer(text="Use /help for a quick guide to an individual module.")
+    embed.set_footer(text="Use /nexus to open the Control Center, or /help for a quick guide to an individual module.")
     return embed
 
 
@@ -90,9 +97,9 @@ if _existing_nexus is not None:
     tree.remove_command("nexus")
 
 
-@tree.command(name="nexus", description="Explore NEXUS and see the modules available in this server.")
+@tree.command(name="nexus", description="Open the NEXUS Control Center for this server.")
 async def nexus_command(interaction: discord.Interaction) -> None:
-    await interaction.response.send_message(embed=directory_embed(interaction.guild), ephemeral=True)
+    await hub.open_hub(interaction)
 
 
 @tree.command(name="help", description="Get a quick guide to NEXUS modules.")
@@ -100,10 +107,10 @@ async def nexus_command(interaction: discord.Interaction) -> None:
 async def help_command(interaction: discord.Interaction, module: str | None = None) -> None:
     enabled = management.gcfg(interaction.guild.id).get("enabled_modules", {}) if interaction.guild else {}
     guides = {
-        "server management": ("Server Management", "Moderation, AutoMod, welcome cards, tickets, logging, roles, voice, and server utilities. Configure it on the NEXUS website; use its published slash commands for everyday actions."),
+        "server management": ("Server Management", "Everyday moderation and community tools live in Discord panels: /nexus opens the Control Center, /mod opens the Moderation Console, /server opens lookups and AFK, /community handles suggestions, polls and announcements, and /setup launches AutoMod, Roles, Welcome, Tickets, Events and Logging panels. Deep configuration (module switches, appearance, welcome design, AutoMod tuning) stays on the web dashboard."),
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
-        "archives": ("Archive", "Use /archive conversation with first and last message links to save a named conversation book. Add its cover in the Archives dashboard, then recall it by page name with /archive unshelve. Use /quote or the Quote message context menu to save quotes. Search, view, list, and delete saved records with /archive."),
-        "games": ("Games", "Use /raid open to create a lobby, /raid join to enter, /raid start to begin, and /raid attack [technique] to fight. Use /raid status, /raid stats, /raid inventory, /raid open_crate, and /raid leaderboard for progress and rewards. Raid Managers and administrators control lobbies; configured Builder roles create new raid content."),
+        "archives": ("Archive", "/archive list opens the interactive Archive Library where you can read books and quotes in Discord. Use /archive conversation with first and last message links to save a book (Managers can add a cover on the dashboard), /archive search to find records, /archive unshelve to recall a book by name, and /quote or the Quote message app to save quotes."),
+        "games": ("Games", "/raid opens the Raid Console. Raid Managers can open a lobby, players press Join, managers press Start, and everyone attacks with the Attack button. You can also use /raid action:Open lobby|Join lobby|Start battle|Attack boss|Raid status|Inventory|Leaderboard. Builder roles still create raid content in the Raid Workshop on the website."),
     }
     if module:
         key = module.strip().casefold()
@@ -250,7 +257,12 @@ async def core_mute(interaction: discord.Interaction, member: discord.Member, mi
 # SERVER MANAGEMENT keeps its own import-time command snapshot. Remove those
 # commands from the global tree so only NEXUS /help is globally published.
 for _command in list(tree.get_commands()):
-    if _command.name not in {"help", "nexus", "ban", "kick", "mute"}:
+    if isinstance(_command, app_commands.ContextMenu):
+        # Context menus live in a separate tree bucket; the hub publishes
+        # "Quote message" per guild when Archive is enabled.
+        tree.remove_command(_command.name, type=_command.type)
+        continue
+    if _command.name not in {"help", "nexus"}:
         tree.remove_command(_command.name)
 
 
@@ -759,15 +771,6 @@ async def dashboard_guilds(request: Request, response: Response):
         return JSONResponse({"detail": str(exc)}, status_code=502)
 
 
-
-def _games_access_error(auth_status: int, auth_data, default: str) -> str:
-    """Explain why Games access was refused instead of always blaming permissions."""
-    if auth_status >= 500:
-        return "NEXUS could not verify your server permissions right now. Please try again in a moment."
-    detail = auth_data.get("detail") if isinstance(auth_data, dict) else None
-    if isinstance(detail, str) and detail.strip():
-        return detail.strip()
-    return default
 
 # Raid Workshop permission model.
 # NEXUS Bot Owner controls stay with the operator (BOT_OWNER_IDS elsewhere).

@@ -25,6 +25,8 @@ These are foundations, not proof that the new features below are complete.
 
 ## Selected features to complete
 
+**Current implementation wave:** Raid Finder command flow has been added to the development branch (post, list, join, leave, close; server-scoped persistence and 24-hour expiry). Automated lifecycle tests are included. It remains pending CI and live Discord manual verification, so its completion checkbox stays open.
+
 ### Raid & Games
 
 - [ ] **1. Raid Finder (LFG board):** Players can post role/party needs, time, and availability; members can join/leave; the system can notify a group when requirements are met and help fill open slots.

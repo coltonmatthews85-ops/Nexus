@@ -33,13 +33,14 @@ async function api(url){const r=await fetch(url,{credentials:"same-origin",heade
 function fill(id,items,placeholder){const select=$(id);select.replaceChildren();const first=document.createElement("option");first.value="";first.textContent=placeholder;select.append(first);items.forEach(([value,label])=>{const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o);});}
 function objectOptions(obj){return Object.entries(obj||{}).map(([k,v])=>[k,k]);}
 function num(v,fallback=0){const n=Number(v);return Number.isFinite(n)?n:fallback;}
+ function bossHealth(boss){return Math.max(1,num(boss.hp,num(boss.health,num(boss.max_health,10000))));}
 function selected(obj,id){return obj[$(id).value]||{};}
 function run(){
  const boss=library.bosses.find(x=>String(x.name)=== $("sim-boss").value)||{},tech=selected(library.techniques,"sim-technique"),ability=selected(library.abilities,"sim-ability"),accessory=selected(library.accessories,"sim-accessory"),item=selected(library.items,"sim-item");
  const level=Math.max(1,Math.min(1000,Math.floor(num($("sim-level").value,1)))),rounds=Math.max(1,Math.min(50,Math.floor(num($("sim-rounds").value,10))));
  const statBonus=(x)=>num(x.damage)+num(x.stats&&x.stats.damage)+num(x.damage_bonus);
  const base=Math.max(1,num(tech.damage, num(tech.base_damage,30))+statBonus(ability)+statBonus(accessory)+statBonus(item)+Math.max(0,level-1)*2);
- const estimated=Math.round(base*rounds),hp=Math.max(1,num(boss.hp,10000)),clear=Math.ceil(hp/base);
+ const estimated=Math.round(base*rounds),hp=bossHealth(boss),clear=Math.ceil(hp/base);
  $("sim-damage").textContent=base.toLocaleString();$("sim-total").textContent=estimated.toLocaleString();$("sim-clear").textContent=clear.toLocaleString()+" rounds";
  const lines=[["Technique",num(tech.damage,num(tech.base_damage,30))],["Ability",statBonus(ability)],["Accessory",statBonus(accessory)],["Item",statBonus(item)],["Level bonus",Math.max(0,level-1)*2]];
  $("sim-breakdown").replaceChildren();lines.forEach(([label,value])=>{const row=document.createElement("div"),a=document.createElement("span"),b=document.createElement("strong");a.textContent=label;b.textContent="+"+value.toLocaleString();row.append(a,b);$("sim-breakdown").append(row);});
@@ -53,7 +54,7 @@ async function init(){
   if(!data.modules?.games){throw Error("Games is not enabled for this server.");}
   const lib=data.raid_library||{};library={bosses:Array.isArray(lib.bosses)?lib.bosses:[],techniques:lib.techniques||{},abilities:lib.abilities||{},accessories:lib.accessories||{},items:lib.items||{}};
   guildName=data.guild?.name||"this server";$("sim-server").textContent="Read-only simulator for "+guildName+".";
-  fill("sim-boss",library.bosses.map(x=>[String(x.name),String(x.name)+" · "+num(x.hp).toLocaleString()+" HP"]),"Choose an encounter");
+  fill("sim-boss",library.bosses.map(x=>[String(x.name),String(x.name)+" · "+bossHealth(x).toLocaleString()+" HP"]),"Choose an encounter");
   fill("sim-technique",objectOptions(library.techniques),"Choose a technique");fill("sim-ability",objectOptions(library.abilities),"No ability selected");fill("sim-accessory",objectOptions(library.accessories),"No accessory");fill("sim-item",objectOptions(library.items),"No item");
   state("Loaded "+library.bosses.length+" encounters and "+Object.keys(library.techniques).length+" techniques. Choose a build to simulate.");
   $("sim-run").addEventListener("click",run);

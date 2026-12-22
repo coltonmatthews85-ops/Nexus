@@ -38,3 +38,16 @@ def test_season_rollover_archives_previous_top_ten():
     assert public["season"]["id"] == "2026-Q2"
 
 
+
+
+def test_gauntlet_duration_excludes_lobby_wait():
+    from bot.raid_competitions import raid_elapsed_seconds
+
+    raid = {"created_at": 100, "started_at": 500}
+    assert raid_elapsed_seconds(raid, 575) == 75
+
+
+def test_legacy_raid_duration_falls_back_to_creation_time():
+    from bot.raid_competitions import raid_elapsed_seconds
+
+    assert raid_elapsed_seconds({"created_at": 100}, 160) == 60

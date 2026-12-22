@@ -16,6 +16,19 @@ def period_keys(timestamp: int | float) -> tuple[str, str]:
     return f"{moment.year}-Q{quarter}", f"{iso.year}-W{iso.week:02d}"
 
 
+def raid_elapsed_seconds(raid: dict[str, Any], ended_at: int | float) -> int:
+    """Measure combat time from the actual start, excluding time spent in the lobby.
+
+    Older active raids have no started_at value, so their creation time remains
+    the compatibility fallback for already-running raids during an upgrade.
+    """
+    started_at = raid.get("started_at") or raid.get("created_at") or ended_at
+    try:
+        return max(0, int(float(ended_at) - float(started_at)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _ranked_players(report: dict[str, Any]) -> list[dict[str, Any]]:
     players = report.get("players", [])
     if not isinstance(players, list):

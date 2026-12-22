@@ -10,7 +10,7 @@ import time
 import discord
 from discord import app_commands
 
-from bot.raid_competitions import record_victory
+from bot.raid_competitions import record_victory, raid_elapsed_seconds
 
 log = logging.getLogger('nexus.games')
 
@@ -313,9 +313,11 @@ def install(client: discord.Client, management):
         if not raid.get("players"):
             await interaction.response.send_message("At least one player must join before the raid starts.", ephemeral=True)
             return
+        started_at = time.time()
         raid["status"] = "active"
         raid["round"] = 1
-        raid["expires_at"] = time.time() + int(raid.get("duration_minutes", 30)) * 60
+        raid["started_at"] = started_at
+        raid["expires_at"] = started_at + int(raid.get("duration_minutes", 30)) * 60
         await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
         raid_view = activity_view(guild.id)
@@ -415,8 +417,8 @@ def install(client: discord.Client, management):
             report = {
                 "id": report_id, "guild_id": str(guild.id), "guild_name": guild.name[:100],
                 "boss_name": str(raid.get("boss_name", "Unknown Boss"))[:100],
-                "result": "victory", "started_at": int(raid.get("created_at", ended_at)),
-                "ended_at": int(ended_at), "duration_seconds": max(0, int(ended_at - float(raid.get("created_at", ended_at)))),
+                "result": "victory", "started_at": int(raid.get("started_at") or raid.get("created_at") or ended_at),
+                "ended_at": int(ended_at), "duration_seconds": raid_elapsed_seconds(raid, ended_at),
                 "rounds": max(1, int(raid.get("round", 1))), "players": report_players[:25],
                 "mvp": report_players[0]["name"] if report_players else "—",
             }
@@ -469,8 +471,8 @@ def install(client: discord.Client, management):
             report = {
                 "id": report_id, "guild_id": str(guild.id), "guild_name": guild.name[:100],
                 "boss_name": str(raid.get("boss_name", "Unknown Boss"))[:100],
-                "result": "defeat", "started_at": int(raid.get("created_at", defeated_at)),
-                "ended_at": int(defeated_at), "duration_seconds": max(0, int(defeated_at - float(raid.get("created_at", defeated_at)))),
+                "result": "defeat", "started_at": int(raid.get("started_at") or raid.get("created_at") or defeated_at),
+                "ended_at": int(defeated_at), "duration_seconds": raid_elapsed_seconds(raid, defeated_at),
                 "rounds": max(1, int(raid.get("round", 1))), "players": defeated_players[:25],
                 "mvp": defeated_players[0]["name"] if defeated_players else "—",
             }
@@ -569,6 +571,7 @@ def install(client: discord.Client, management):
                             if existing_raid.get("players"):
                                 existing_raid["status"] = "active"
                                 existing_raid["round"] = 1
+                                existing_raid["started_at"] = now
                                 existing_raid["expires_at"] = now + int(existing_raid.get("duration_minutes", 30)) * 60
                                 await save_raid(guild, existing_raid)
                                 if isinstance(channel, discord.TextChannel):

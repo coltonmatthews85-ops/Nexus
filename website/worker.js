@@ -13,6 +13,7 @@ const PAGES = {
   "/raid-report": "/raid-report.html",
   "/raid-finder": "/raid-finder.html",
   "/build-simulator": "/build-simulator.html",
+  "/raid-competitions": "/raid-competitions.html",
 };
 
 export default {

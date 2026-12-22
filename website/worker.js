@@ -14,7 +14,7 @@ const PAGES = {
 
 export default {
   async fetch(request, env) {
-    const BACKEND_ORIGIN = (env.BACKEND_ORIGIN || DEFAULT_BACKEND_ORIGIN).replace(/\\/$/, "");
+    const BACKEND_ORIGIN = (env.BACKEND_ORIGIN || DEFAULT_BACKEND_ORIGIN).replace(/\/$/, "");
     const url = new URL(request.url);
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
 

@@ -44,6 +44,19 @@ jobs:
           node --check website/dashboard.js
           node --check website/archives.js
           node --check website/raid-report.js
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          page = Path("website/raid-finder.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+          assert scripts, "Raid Finder page must include its board script"
+          Path("/tmp/raid-finder.js").write_text(scripts[-1], encoding="utf-8")
+          worker = Path("website/worker.js").read_text(encoding="utf-8")
+          assert '"/raid-finder": "/raid-finder.html"' in worker
+          main = Path("bot/main.py").read_text(encoding="utf-8")
+          assert '/api/public/raid-finder/{guild_id}' in main
+          PY
+          node --check /tmp/raid-finder.js
           node --check website/nexus-fx.js
           node --check website/motion.js
           node --check website/raids.js

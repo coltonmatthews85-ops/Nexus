@@ -1074,6 +1074,22 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         return JSONResponse({"detail": "Could not save these settings."}, status_code=502)
 
 
+@app.get("/api/public/raid-reports/{guild_id}/{report_id}", include_in_schema=False)
+async def public_raid_battle_report(guild_id: str, report_id: str):
+    if not guild_id.isdigit() or not report_id or len(report_id) > 80:
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    guild_config = management.gcfg(int(guild_id))
+    reports = guild_config.get("raid_battle_reports", [])
+    if not isinstance(reports, list):
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    report = next((item for item in reports if isinstance(item, dict) and secrets.compare_digest(str(item.get("id", "")), report_id)), None)
+    if report is None:
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    # Return only deliberately public report fields, never raw player IDs or guild config.
+    public_fields = ("id", "guild_id", "guild_name", "boss_name", "result", "started_at", "ended_at", "duration_seconds", "rounds", "players", "mvp")
+    return JSONResponse({key: report.get(key) for key in public_fields})
+
+
 @app.get("/{asset_path:path}", include_in_schema=False)
 async def assets(asset_path: str):
     candidate = (WEBSITE / asset_path).resolve()

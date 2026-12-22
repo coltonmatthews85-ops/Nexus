@@ -97,3 +97,8 @@ Modules can use per-server webhooks for their configured display names and avata
 - Rotate a token immediately if it is exposed.
 - Dashboard writes require an encrypted Discord session, origin validation, and a fresh check of the user's permissions for the selected server.
 - NEXUS uses Discord OAuth for identity and server-list access. It is an independent third-party service and is not affiliated with Discord.
+
+
+## AI coding instructions
+
+Start with [`AGENTS.md`](AGENTS.md), then follow [`ai-guide/README.md`](ai-guide/README.md) before changing code. The guide documents the live architecture, verification steps, and known pitfalls.

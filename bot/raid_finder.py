@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 import time
 
@@ -11,6 +12,8 @@ log = logging.getLogger("nexus.raid_finder")
 MAX_OPEN_POSTS = 10
 MAX_PARTY_SIZE = 25
 POST_TTL_SECONDS = 24 * 60 * 60
+SITE_URL = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").rstrip("/")
+base_site_url = SITE_URL
 
 
 def _posts(config: dict) -> list[dict]:
@@ -145,7 +148,7 @@ def install(client: discord.Client, management):
         post_data["message_id"] = str(message.id)
         listings.append(post_data)
         await _save_async(management)
-        await interaction.followup.send(f"Your party listing is live: {message.jump_url}", ephemeral=True)
+        await interaction.followup.send(f"Your party listing is live: {message.jump_url}\nView the server board: {base_site_url}/raid-finder?guild_id={guild.id}", ephemeral=True)
 
     @group.command(name="join", description="Join an open Raid Finder party.")
     @app_commands.describe(post_id="The post ID shown in the listing footer.")
@@ -224,7 +227,7 @@ def install(client: discord.Client, management):
                 ),
                 inline=False,
             )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await interaction.response.send_message(content=f"Browse the board: {base_site_url}/raid-finder?guild_id={guild.id}", embed=embed, ephemeral=True)
 
     @group.command(name="close", description="Close your own party listing.")
     @app_commands.describe(post_id="The post ID shown in the listing footer.")

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, nexus-feature-completion]
   pull_request:
-    branches: [main]
+    branches: [main, nexus-feature-completion]
 
 jobs:
   import-and-command-registry:

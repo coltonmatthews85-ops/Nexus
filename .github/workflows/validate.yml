@@ -57,14 +57,19 @@ jobs:
           node --check website/dashboard.js
           node --check website/archives.js
           python - <<'PY'
+          import re
           from pathlib import Path
           for name in ("raids", "games"):
               html = Path(f"website/{name}.html").read_text(encoding="utf-8")
-              script = html.split("<script>", 1)[1].split("</script>", 1)[0]
-              Path(f"/tmp/{name}-dashboard.js").write_text(script, encoding="utf-8")
+              scripts = re.findall(r'<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.I | re.S)
+              for index, script in enumerate(scripts):
+                  Path(f"/tmp/{name}-dashboard-{index}.js").write_text(script, encoding="utf-8")
           PY
-          node --check /tmp/raids-dashboard.js
-          node --check /tmp/games-dashboard.js
+          for script in /tmp/raids-dashboard-*.js /tmp/games-dashboard-*.js; do
+            [ -f "$script" ] && node --check "$script"
+          done
+          node --check website/nexus-fx.js
+          node --check website/motion.js
       - name: Validate Echo intent matching and dashboard script
         run: |
           python - <<'PY'
@@ -76,8 +81,11 @@ jobs:
           assert not _contains_name("Can I get help with the commands?", "Atlas"), "Echo must require its configured name"
           assert _intent(message, DEFAULT_STARTERS)["intent"] == "commands", "Specific command intent must outrank generic help"
           html = Path("website/echo.html").read_text(encoding="utf-8")
-          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
-          Path("/tmp/echo-dashboard.js").write_text(script, encoding="utf-8")
+          import re
+          scripts = re.findall(r'<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline dashboard script found in echo.html")
+          Path("/tmp/echo-dashboard.js").write_text("\n".join(scripts), encoding="utf-8")
           print("Echo name-first intent checks passed.")
           PY
           node --check /tmp/echo-dashboard.js

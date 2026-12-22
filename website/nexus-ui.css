@@ -34,13 +34,15 @@
 /* ---------- base ---------- */
 *{box-sizing:border-box}
 html{background:var(--nv-bg);scroll-behavior:smooth;scroll-padding-top:90px;overflow-x:hidden}
-body{margin:0;min-height:100vh;background:var(--nv-bg);color:var(--nv-text);font:400 15px/1.6 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100vh;background:transparent;color:var(--nv-text);font:400 15px/1.6 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:
   radial-gradient(960px 580px at 86% -12%,rgba(55,103,148,.5),transparent 62%),
   radial-gradient(780px 560px at -10% 28%,rgba(41,76,120,.38),transparent 64%),
   radial-gradient(620px 420px at 58% 112%,rgba(142,177,210,.12),transparent 62%)}
-body.nx-enter{animation:nxPageIn .55s var(--nv-ease) both}
-@keyframes nxPageIn{from{opacity:0;transform:translateY(10px)}}
+/* Background layers: the colour lives on <html> only, so the z-index:-1/-2 layers stay visible.
+   The page fade must not use transform or a forwards fill, or fixed layers stick to <body> and scroll away. */
+body.nx-enter{animation:nxPageIn .55s var(--nv-ease) backwards}
+@keyframes nxPageIn{from{opacity:0}}
 a{color:inherit;text-decoration:none}
 h1,h2,h3,h4{font-family:"Space Grotesk",system-ui,sans-serif;margin:0;letter-spacing:-.03em;line-height:1.1}
 p{margin:0 0 1em}

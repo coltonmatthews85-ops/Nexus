@@ -684,7 +684,7 @@ async def discord_callback(request: Request):
                     "client_secret": OAUTH_CLIENT_SECRET,
                     "grant_type": "authorization_code",
                     "code": code,
-                    "redirect_uri": OAUTH_REDIRECT_URI,
+                    "redirect_uri": _oauth_redirect_uri(request),
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
                 timeout=aiohttp.ClientTimeout(total=15),

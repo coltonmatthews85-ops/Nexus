@@ -1074,6 +1074,53 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         return JSONResponse({"detail": "Could not save these settings."}, status_code=502)
 
 
+@app.get("/api/public/raid-finder/{guild_id}", include_in_schema=False)
+async def public_raid_finder(guild_id: str):
+    """Return only the deliberately public fields from open, server-scoped LFG posts."""
+    if not guild_id.isdigit() or len(guild_id) > 25:
+        return JSONResponse({"detail": "Server not found."}, status_code=404)
+    try:
+        guild = client.get_guild(int(guild_id))
+        if guild is None:
+            return JSONResponse({"detail": "Server not found."}, status_code=404)
+        config = management.gcfg(int(guild_id))
+        if not config.get("enabled_modules", {}).get("games", False):
+            return JSONResponse({"detail": "Games is not enabled in this server."}, status_code=404)
+        posts = config.get("raid_finder_posts", [])
+        if not isinstance(posts, list):
+            posts = []
+        now = time.time()
+        public_posts = []
+        for item in posts:
+            if not isinstance(item, dict) or item.get("status", "open") != "open":
+                continue
+            try:
+                created_at = float(item.get("created_at", 0) or 0)
+                capacity = max(2, min(25, int(item.get("max_players", 5))))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if created_at <= now - 86400:
+                continue
+            players = item.get("players", [])
+            if not isinstance(players, list):
+                players = []
+            players = [str(value) for value in players if str(value).isdigit()][:25]
+            public_posts.append({
+                "id": str(item.get("id", ""))[:40],
+                "boss_name": str(item.get("boss_name", "Open raid"))[:80],
+                "when": str(item.get("when", "Time not specified"))[:80],
+                "roles_needed": str(item.get("roles_needed", "Any role"))[:100],
+                "max_players": capacity,
+                "players": players,
+                "leader_id": str(item.get("leader_id", ""))[:25],
+                "created_at": created_at,
+            })
+        return {"guild_id": str(guild.id), "guild_name": guild.name, "posts": public_posts[:10]}
+    except Exception:
+        log.exception("Public Raid Finder board could not be loaded")
+        return JSONResponse({"detail": "Raid Finder is temporarily unavailable."}, status_code=503)
+
+
 @app.get("/api/public/raid-reports/{guild_id}/{report_id}", include_in_schema=False)
 async def public_raid_battle_report(guild_id: str, report_id: str):
     if not guild_id.isdigit() or not report_id or len(report_id) > 80:

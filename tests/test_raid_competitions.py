@@ -24,7 +24,7 @@ def test_victory_updates_season_and_weekly_records_without_ids():
 def test_defeats_do_not_change_competition_records():
     config = {}
     record_victory(config, {"result": "defeat", "ended_at": 1767225600, "players": []})
-    assert public_competitions(config)["season"]["id"] == ""
+    assert public_competitions(config, timestamp=1767225600)["season"]["id"] == "2026-Q1"
 
 
 def test_season_rollover_archives_previous_top_ten():

@@ -53,7 +53,7 @@ def record_victory(config: dict[str, Any], report: dict[str, Any]) -> None:
         hall.insert(0, {
             "id": str(current.get("id", "unknown")),
             "closed_at": ended_at,
-            "rankings": list(current.get("rankings", []))[:10],
+            "rankings": (list(current.get("rankings", {}).values()) if isinstance(current.get("rankings"), dict) else list(current.get("rankings", [])))[:10],
         })
         del hall[20:]
         current = None

@@ -10,6 +10,7 @@ const PAGES = {
   "/archives": "/archives.html",
   "/games": "/games.html",
   "/raids": "/raids.html",
+  "/raid-report": "/raid-report.html",
 };
 
 export default {

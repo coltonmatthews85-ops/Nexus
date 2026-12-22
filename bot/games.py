@@ -5,6 +5,7 @@ import logging
 import math
 import os
 import random
+import secrets
 import time
 import discord
 from discord import app_commands
@@ -377,6 +378,7 @@ def install(client: discord.Client, management):
             unlock_technique = str(boss_data.get("unlock_technique") or "")
             reroll_chance = safe_int(boss_data.get("reroll_chance_pct", 0), 0, 0, 100)
             reward_lines = []
+            report_players = []
             for player_id, player_data in raid["players"].items():
                 if int(player_data.get("damage", 0)) <= 0:
                     continue
@@ -399,12 +401,37 @@ def install(client: discord.Client, management):
                     record["reroll_tokens"] = min(100000, int(record.get("reroll_tokens", 0)) + 1)
                     extras.append("1 reroll token")
                 reward_lines.append(f"<@{player_id}> · {coins} coins · {xp} XP" + (f" · {', '.join(extras)}" if extras else ""))
+                member = guild.get_member(int(player_id)) if str(player_id).isdigit() else None
+                report_players.append({
+                    "name": (member.display_name if member else f"Former member {str(player_id)[-4:]}")[:80],
+                    "damage": max(0, int(player_data.get("damage", 0))),
+                    "coins": coins, "xp": xp, "loot": extras[:8],
+                })
+            report_id = secrets.token_urlsafe(12)
+            ended_at = time.time()
+            report_players.sort(key=lambda item: item["damage"], reverse=True)
+            report = {
+                "id": report_id, "guild_id": str(guild.id), "guild_name": guild.name[:100],
+                "boss_name": str(raid.get("boss_name", "Unknown Boss"))[:100],
+                "result": "victory", "started_at": int(raid.get("created_at", ended_at)),
+                "ended_at": int(ended_at), "duration_seconds": max(0, int(ended_at - float(raid.get("created_at", ended_at)))),
+                "rounds": max(1, int(raid.get("round", 1))), "players": report_players[:25],
+                "mvp": report_players[0]["name"] if report_players else "—",
+            }
+            reports = management.gcfg(guild.id).setdefault("raid_battle_reports", [])
+            if not isinstance(reports, list):
+                reports = []
+                management.gcfg(guild.id)["raid_battle_reports"] = reports
+            reports.insert(0, report)
+            del reports[50:]
             await save_raid(guild, None)
+            report_url = f"{base_url}/raid-report?guild_id={guild.id}&report_id={report_id}"
             embed = discord.Embed(
                 title="Raid Victory!",
                 description=f"{result}\n**{raid['boss_name']}** has been defeated!\n\n" + "\n".join(reward_lines),
                 color=discord.Color.gold(),
             )
+            embed.add_field(name="Battle report", value=f"[View the shareable report]({report_url})", inline=False)
             try:
                 await management.send_module_message(interaction.channel, persona="games", embed=embed, allowed_mentions=discord.AllowedMentions.none())
             except (discord.Forbidden, discord.HTTPException, RuntimeError):

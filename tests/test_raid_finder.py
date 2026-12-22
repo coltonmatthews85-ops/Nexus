@@ -1,6 +1,6 @@
 import time
 
-from bot.raid_finder import POST_TTL_SECONDS, _posts
+from bot.raid_finder import POST_TTL_SECONDS, _open_posts_by_leader, _posts
 
 
 def test_posts_discards_expired_and_malformed_records():
@@ -26,3 +26,15 @@ def test_posts_initializes_missing_storage():
 
     assert _posts(config) == []
     assert config["raid_finder_posts"] == []
+
+
+def test_member_listing_limit_counts_only_their_open_posts():
+    posts = [
+        {"leader_id": "42", "status": "open"},
+        {"leader_id": 42, "status": "open"},
+        {"leader_id": "42", "status": "closed"},
+        {"leader_id": "99", "status": "open"},
+    ]
+
+    assert _open_posts_by_leader(posts, 42) == 2
+    assert _open_posts_by_leader(posts, 99) == 1

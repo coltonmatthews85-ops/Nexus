@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#07051a">
+<meta name="theme-color" content="#0b050f">
 <meta name="description" content="NEXUS is one Discord bot made of independent modules: server management, an assistant, games and archives. Switch on only what your server needs.">
 <title>NEXUS — One invite. A whole orbit of tools.</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
@@ -57,19 +57,19 @@
 .orbit-svg .rot.rev{animation-direction:reverse}
 @keyframes nxOrbit{to{transform:rotate(360deg)}}
 .orbit-svg .dot{fill:var(--nv-ice);filter:drop-shadow(0 0 6px rgba(142,177,210,.9))}
-.orbit-svg .dot.iris{fill:#9b86ff;filter:drop-shadow(0 0 8px rgba(123,92,255,.95))}
+.orbit-svg .dot.iris{fill:#8faed8;filter:drop-shadow(0 0 8px rgba(123,92,255,.95))}
 .orb-node{cursor:pointer}
-.orb-node .orb-disc{fill:#120c3c;stroke:rgba(160,140,255,.45);stroke-width:1.5;transition:fill .25s,stroke .25s,filter .25s}
-.orb-node:hover .orb-disc,.orb-node.active .orb-disc{fill:#2a1c86;stroke:var(--nv-ice);filter:drop-shadow(0 0 16px rgba(123,92,255,.9))}
-.orb-node .orb-glyph{fill:#f4f1ff;font:600 26px "Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;text-anchor:middle;transform-box:fill-box;transform-origin:center;transition:transform .8s var(--nv-ease)}
+.orb-node .orb-disc{fill:#142b49;stroke:rgba(160,140,255,.45);stroke-width:1.5;transition:fill .25s,stroke .25s,filter .25s}
+.orb-node:hover .orb-disc,.orb-node.active .orb-disc{fill:#203b5c;stroke:var(--nv-ice);filter:drop-shadow(0 0 16px rgba(123,92,255,.9))}
+.orb-node .orb-glyph{fill:#f0f4fb;font:600 26px "Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;text-anchor:middle;transform-box:fill-box;transform-origin:center;transition:transform .8s var(--nv-ease)}
 .orb-node:hover .orb-glyph{transform:rotate(360deg) scale(1.08)}
 .orb-node.active .orb-glyph{animation:nxSpinOnce .8s var(--nv-ease) both}
-.orb-node .orb-label{fill:#d9d3ff;font:600 13px "Space Grotesk",sans-serif;text-anchor:middle;letter-spacing:.02em}
-.orb-node .orb-sub{fill:#8eb1d2;font:600 9.5px "Space Grotesk",sans-serif;text-anchor:middle;letter-spacing:.16em}
+.orb-node .orb-label{fill:#d5e2f3;font:600 13px "Space Grotesk",sans-serif;text-anchor:middle;letter-spacing:.02em}
+.orb-node .orb-sub{fill:#8faed8;font:600 9.5px "Space Grotesk",sans-serif;text-anchor:middle;letter-spacing:.16em}
 .orb-ping{fill:none;stroke:var(--nv-iris);stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:orbPing 3.2s ease-out infinite;opacity:0}
 @keyframes orbPing{0%{opacity:.75;transform:scale(1)}100%{opacity:0;transform:scale(1.9)}}
 .orb-core-mark{fill:none;stroke:url(#coreGrad);stroke-width:6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 10px rgba(123,92,255,.55))}
-.orb-core-node{fill:#f4f1ff;transform-box:fill-box;transform-origin:center;animation:coreTw 3.6s ease-in-out infinite}
+.orb-core-node{fill:#f0f4fb;transform-box:fill-box;transform-origin:center;animation:coreTw 3.6s ease-in-out infinite}
 .orb-core-node:nth-child(2n){animation-delay:.8s}
 @keyframes coreTw{50%{opacity:.55;transform:scale(1.28)}}
 .orb-core-ring{fill:none;stroke:var(--nv-iris);stroke-width:1.5;transform-origin:320px 320px;animation:nxPulse 3.6s ease-in-out infinite}
@@ -144,7 +144,7 @@
 .mock-bar{height:7px;border-radius:99px;background:rgba(7,5,26,.7);margin-top:9px;overflow:hidden}
 .mock-bar i{display:block;height:100%;width:72%;border-radius:99px;background:linear-gradient(90deg,var(--nv-mint),var(--nv-ice))}
 .mock-book{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;background:rgba(7,5,26,.55);border:1px solid rgba(64,52,142,.45)}
-.mock-cover{flex:0 0 54px;width:54px;height:72px;border-radius:4px 9px 9px 4px;background:linear-gradient(145deg,#4a3fb0,#1c1552 60%,#0d0928);box-shadow:4px 4px 0 #07051a,6px 6px 0 #3b2f86;display:grid;place-items:center;color:#d8d1ff;font-size:18px}
+.mock-cover{flex:0 0 54px;width:54px;height:72px;border-radius:4px 9px 9px 4px;background:linear-gradient(145deg,#4a3fb0,#20334b 60%,#111a29);box-shadow:4px 4px 0 #0b050f,6px 6px 0 #3b2f86;display:grid;place-items:center;color:#d8d1ff;font-size:18px}
 .mock-book strong{display:block;font-size:13px;margin-bottom:3px}
 .mock-book small{color:var(--nv-muted);font-size:11.5px;line-height:1.45;display:block}
 
@@ -233,8 +233,10 @@ html.js .rv.in{opacity:1;transform:none}
 }
 </style>
 <script>document.documentElement.classList.add("js")</script>
+  <link rel="stylesheet" href="/preview-blue.css?v=1">
 </head>
 <body>
+<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
 <header class="topbar site-topbar" data-nx-simple>
   <a class="brand" href="/" aria-label="NEXUS home"><img src="/logo.svg" alt="">NEXUS</a>
   <nav class="land-links" aria-label="Primary">
@@ -267,8 +269,8 @@ html.js .rv.in{opacity:1;transform:none}
   <div class="hero-stage" id="stage">
     <svg class="orbit-svg" id="orbit" viewBox="0 0 640 640" role="img" aria-label="NEXUS orbit map: Server Management, Echo, Games and Archive around the NEXUS core">
       <defs>
-        <linearGradient id="coreGrad" x1="233" y1="233" x2="407" y2="407" gradientUnits="userSpaceOnUse"><stop stop-color="#f4f7fc"/><stop offset=".55" stop-color="#8eb1d2"/><stop offset="1" stop-color="#8f78ff"/></linearGradient>
-        <radialGradient id="discGrad" cx=".5" cy=".35" r=".7"><stop stop-color="#33209e"/><stop offset="1" stop-color="#120c3c"/></radialGradient>
+        <linearGradient id="coreGrad" x1="233" y1="233" x2="407" y2="407" gradientUnits="userSpaceOnUse"><stop stop-color="#f4f7fc"/><stop offset=".55" stop-color="#8faed8"/><stop offset="1" stop-color="#4d71b8"/></linearGradient>
+        <radialGradient id="discGrad" cx=".5" cy=".35" r=".7"><stop stop-color="#33209e"/><stop offset="1" stop-color="#142b49"/></radialGradient>
         <filter id="softGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
       </defs>
 

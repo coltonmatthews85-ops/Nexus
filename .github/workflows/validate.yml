@@ -90,6 +90,9 @@ jobs:
               scripts = re.findall(r'<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.I | re.S)
               for index, script in enumerate(scripts):
                   Path(f"/tmp/{name}-dashboard-{index}.js").write_text(script, encoding="utf-8")
+          raids_js = Path("website/raids.js").read_text(encoding="utf-8")
+          assert "Raid Tools" in raids_js and "renderRaidTools" in raids_js
+          assert all(key in raids_js for key in ("finder", "simulator", "competitions"))
           PY
           for script in /tmp/raids-dashboard-*.js /tmp/games-dashboard-*.js; do
             [ -f "$script" ] && node --check "$script"

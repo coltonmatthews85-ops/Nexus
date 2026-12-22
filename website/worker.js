@@ -1,7 +1,7 @@
 // NEXUS edge worker.
 // Pages are served straight from the static files in this folder (no automatic redirects).
 // Only the dashboard API, Discord sign-in and health check go to the bot backend.
-const DEFAULT_BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
+const BACKEND_ORIGIN = "https://nexusbothub.wispbyte.app";
 
 const PAGES = {
   "/": "/index.html",
@@ -10,11 +10,14 @@ const PAGES = {
   "/archives": "/archives.html",
   "/games": "/games.html",
   "/raids": "/raids.html",
+  "/raid-report": "/raid-report.html",
+  "/raid-finder": "/raid-finder.html",
+  "/build-simulator": "/build-simulator.html",
+  "/raid-competitions": "/raid-competitions.html",
 };
 
 export default {
   async fetch(request, env) {
-    const BACKEND_ORIGIN = (env.BACKEND_ORIGIN || DEFAULT_BACKEND_ORIGIN).replace(/\/$/, "");
     const url = new URL(request.url);
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
 

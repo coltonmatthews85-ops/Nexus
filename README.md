@@ -1,14 +1,25 @@
 # NEXUS
 
-NEXUS is the public directory and the single Discord application for the NEXUS ecosystem. SERVER MANAGEMENT is an internal module in the same bot process; it is not a second bot or a separate Render service.
+NEXUS is one Discord application with a public website and independent server modules. SERVER MANAGEMENT, Echo, Games, and Archive run in the same bot process. They are not separate bots.
+
+## Current hosting
+
+- **Discord bot + FastAPI backend:** the existing Wispbyte service. Keep the current single service; NEXUS does not require a second bot host.
+- **Website + edge routing:** Cloudflare Worker using `website/wrangler.jsonc`.
+- **Backend routing:** `website/worker.js` forwards authentication, dashboard API, and health requests to the configured Wispbyte backend origin.
+- **Persistent configuration:** Firebase when configured; local JSON is only a fallback and should not be treated as durable hosted storage.
+
+Do not create a second Wispbyte service or deploy this project to Render as part of normal NEXUS updates.
 
 ## What's included
 
-- **Public website:** directory and service information in `website/`.
-- **Discord directory:** global `/help` is the only global slash command.
-- **SERVER MANAGEMENT:** per-server slash-command groups, moderation, AutoMod, tickets, welcome cards, logging, roles, voice tools, events, and security.
-- **Dashboard:** Discord OAuth sign-in and per-server settings at `/server-management`.
-- **One-service deployment:** FastAPI serves the website while the Discord client and internal module API run in the same Render web service.
+- **Public website:** module directory and NEXUS dashboard in `website/`.
+- **Discord directory:** global `/nexus` Control Center and `/help` guide.
+- **SERVER MANAGEMENT:** moderation, AutoMod, tickets, welcome cards, logging, roles, voice tools, events, and security.
+- **Echo:** configurable conversational help.
+- **Games:** raid gameplay, builders, crates, rewards, inventory, and progression.
+- **Archive:** conversation books, quotes, search, and browsing.
+- **Dashboard:** Discord OAuth sign-in and per-server settings.
 
 ## Run locally
 
@@ -19,53 +30,75 @@ python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+python -m bot.main
 ```
 
 Set the environment variables before starting:
 
 - `NEXUS_TOKEN` — the single NEXUS Discord bot token.
-- `SITE_URL` — public website URL (optional locally).
+- `PORT` — the port supplied by the host (defaults to 10000 locally).
+- `SITE_URL` — public Cloudflare website URL.
 - `DISCORD_OAUTH_CLIENT_ID` and `DISCORD_OAUTH_CLIENT_SECRET` — Discord OAuth application credentials.
 - `DISCORD_OAUTH_REDIRECT_URI` — exact callback URL registered in the Discord Developer Portal; defaults to `SITE_URL/auth/discord/callback`.
 - `NEXUS_SESSION_ENCRYPTION_KEY` — Fernet-compatible key used to encrypt the browser session cookie.
-- `FIREBASE_URL` — recommended persistent configuration store. Without it, local JSON is used; Render's free filesystem is not durable across all restarts/redeploys.
-- `BOT_OWNER_IDS` — optional comma-separated Discord user IDs with owner-level access.
+- `FIREBASE_URL` — persistent configuration store.
+- `BOT_OWNER_IDS` — optional comma-separated Discord user IDs with NEXUS operator access.
 
 Never commit tokens, OAuth secrets, encryption keys, or Firebase credentials.
 
-Start the app:
+## Wispbyte setup
+
+Keep the existing service and its assigned port. The startup command is:
 
 ```bash
-python -m bot.main
+/usr/local/bin/python -m bot.main
 ```
 
-Open `http://localhost:10000`.
+Install dependencies from `requirements.txt`. Configure the environment variables above in the existing service. The app binds to `0.0.0.0` and uses the host-provided `PORT`.
 
-## Deploy on Render
+## Cloudflare website
 
-1. Create a Blueprint from this repository. Render reads `render.yaml` and creates one free web service.
-2. Set the environment variables listed above in the Render service.
-3. In the Discord Developer Portal, enable Guild Install and the `bot` plus `applications.commands` scopes. Enable the Server Members and Message Content privileged intents for the server-management features that need them.
-4. Give the bot only the permissions its enabled features need. Typical features require Manage Channels, Manage Roles, Manage Webhooks, Manage Messages, Moderate Members, View Audit Log, and the relevant voice permissions. Keep the bot role above roles it must manage.
-5. Set the exact OAuth redirect URI to `https://YOUR-SERVICE.onrender.com/auth/discord/callback`.
-6. Deploy and check `/health`.
+The Worker configuration is `website/wrangler.jsonc`. It serves static website assets and forwards `/api/*`, `/auth/*`, and `/health` to the Wispbyte backend origin configured in `website/worker.js`.
 
-The free Render service can spin down after inactivity. When it sleeps, the website and bot are both temporarily unavailable. This single-service design avoids paying for a second host, but does not promise 24/7 uptime.
+The Discord OAuth redirect URI must match the public website callback exactly:
+
+```
+https://nexus.nexus-bot.workers.dev/auth/discord/callback
+```
+
+After changing the backend hostname, update the Worker origin and verify `/health`, Discord sign-in, dashboard guild loading, and a harmless settings read. Do not expose secrets in source control.
 
 ## Discord command behavior
 
-- `/help` is the NEXUS directory command and is globally available.
-- SERVER MANAGEMENT command groups are published to a server only when that server's SERVER MANAGEMENT module is enabled in the dashboard.
-- Turning that module off removes its server-specific slash commands; it does not uninstall NEXUS from the server.
-- Individual systems such as AutoMod, Tickets, Welcome, and Logging have their own settings and switches.
+- `/nexus` opens the interactive Control Center.
+- `/help` gives the quick module guide.
+- Module-specific commands are published per server when the corresponding module is enabled.
+- Games uses `/raid` for the Raid Console. Raid posts carry persistent Join, Leave, Start, Attack, Status, Close, Inventory, and Leaderboard controls.
+- Archive uses `/archive`, `/quote`, and the Quote message context menu.
+- Community tools include suggestions, polls, announcements, and suggestion review.
+
+Deep configuration — module switches, appearance, welcome design, AutoMod tuning, ticket topics, and Raid Workshop builders — stays on the NEXUS website.
 
 ## Webhook identity
 
-SERVER MANAGEMENT can send public channel messages through per-server webhooks. Configure its display name and direct image URL in the dashboard's SERVER MANAGEMENT profile settings. The bot needs **Manage Webhooks** in each channel where it must create or edit its webhook. Slash-command interaction replies still use the NEXUS Discord application identity; Discord does not let one application change its native avatar per server.
+Modules can use per-server webhooks for their configured display names and avatars. The bot needs Manage Webhooks in channels where it creates or edits a webhook. Discord interaction replies still use the NEXUS application identity; a bot cannot change its native application avatar per server.
+
+## Development and release safety
+
+- Develop new features on a branch and validate them before merging.
+- Do not push unfinished work directly to `main`.
+- Do not deploy the Cloudflare Worker or change the live Wispbyte service until the release is approved.
+- Keep one bot application and the existing Wispbyte service.
+- Preserve per-server data and enforce permissions in the backend.
 
 ## Security and privacy
 
-- Keep Discord tokens, OAuth secrets, Firebase URLs with credentials, and the session encryption key private.
+- Keep Discord tokens, OAuth secrets, Firebase credentials, and the session encryption key private.
 - Rotate a token immediately if it is exposed.
-- Dashboard writes require a valid encrypted Discord session and a fresh check that the signed-in user owns the server or has Manage Server/Administrator permission.
+- Dashboard writes require an encrypted Discord session, origin validation, and a fresh check of the user's permissions for the selected server.
 - NEXUS uses Discord OAuth for identity and server-list access. It is an independent third-party service and is not affiliated with Discord.
+
+
+## AI coding instructions
+
+Start with [`AGENTS.md`](AGENTS.md), then follow [`ai-guide/README.md`](ai-guide/README.md) before changing code. The guide documents the live architecture, verification steps, and known pitfalls.

@@ -27,9 +27,10 @@
     loot: { label: 'Loot', icon: '▦', sections: ['crates', 'items', 'accessories'] },
     encounters: { label: 'Encounters', icon: '♜', sections: ['bosses', 'enemies'] },
     progression: { label: 'Progression & Rewards', icon: '★', sections: ['progression', 'rewards'] },
+    operations: { label: 'Raid Tools', icon: '⌁', sections: ['finder', 'simulator', 'competitions'] },
     setup: { label: 'Raid Setup', icon: '⚙', sections: [] },
   };
-  const WORKSPACE_ORDER = ['overview', 'combat', 'loot', 'encounters', 'progression', 'setup'];
+  const WORKSPACE_ORDER = ['overview', 'combat', 'loot', 'encounters', 'progression', 'operations', 'setup'];
   const WORKSPACE_FOR_SECTION = {
     techniques: 'combat', abilities: 'combat', synergies: 'combat',
     crates: 'loot', items: 'loot', accessories: 'loot',
@@ -405,6 +406,9 @@
   function canEditRewards() { return !!state.perms.can_edit_rewards; }
   function canWorkspace(workspace) {
     if (workspace === 'setup') return canSetup();
+    // Read-only player tools belong to the Games module and are visible to
+    // every signed-in server member who can open this server's Games workspace.
+    if (workspace === 'operations') return true;
     return canSetup() || (Array.isArray(state.perms.workspaces) && state.perms.workspaces.includes(workspace));
   }
   function allowedWorkspaces() {
@@ -1517,6 +1521,7 @@
     host.replaceChildren();
     if (state.workspace === 'overview') { renderOverview(host); return; }
     if (state.workspace === 'setup') { renderSetup(host); return; }
+    if (state.workspace === 'operations') { renderRaidTools(host); return; }
     const meta = WORKSPACES[state.workspace];
     if (!meta) { state.workspace = 'overview'; renderOverview(host); return; }
     if (!canWorkspace(state.workspace)) {
@@ -1537,6 +1542,51 @@
     host.append(tabs);
     if (state.section === 'rewards') renderRewards(host);
     else renderEntitySection(host, state.section);
+  }
+
+  function renderRaidTools(host) {
+    const tools = {
+      finder: {
+        title: 'Raid Finder',
+        description: 'Find a party, post the role or slots you need, and manage an open listing. Discord /raid-finder commands and the public board use the same server-scoped listings.',
+        action: 'Open Raid Finder',
+        path: '/raid-finder',
+      },
+      simulator: {
+        title: 'Build & Loot Simulator',
+        description: 'Try the server’s configured techniques, abilities, accessories, and encounter data in a read-only estimate. Shared builds never change player inventory or progression.',
+        action: 'Open Simulator',
+        path: '/build-simulator',
+      },
+      competitions: {
+        title: 'Seasons & Weekly Gauntlet',
+        description: 'Review quarterly standings, Hall of Fame seasons, and weekly fastest-clear records captured from completed raids.',
+        action: 'Open Competition Boards',
+        path: '/raid-competitions',
+      },
+    };
+    if (!tools[state.section]) state.section = 'finder';
+    const tabs = el('div', { class: 'rw-subtabs', role: 'tablist', 'aria-label': 'Raid tools' });
+    for (const [key, tool] of Object.entries(tools)) {
+      const button = el('button', {
+        type: 'button', role: 'tab', class: state.section === key ? 'active' : '',
+        'aria-selected': state.section === key ? 'true' : 'false',
+      }, el('span', { class: 'rw-subtab-icon', 'aria-hidden': 'true' }, key === 'finder' ? '⌕' : key === 'simulator' ? '⚒' : '★'), el('span', {}, tool.title));
+      button.addEventListener('click', () => switchSection(key));
+      tabs.append(button);
+    }
+    const tool = tools[state.section];
+    const panel = el('section', { class: 'rw-panel' });
+    panel.append(
+      el('div', { class: 'rw-panel-head' }, el('div', {},
+        el('h2', {}, tool.title),
+        el('p', { class: 'rw-sub' }, tool.description))),
+      el('div', { class: 'rw-note' }, 'This tool is part of the Games module. The server selection is locked to the server currently open in this Raid Workshop.'),
+    );
+    const query = new URLSearchParams({ guild_id: state.guildId });
+    const link = el('a', { class: 'rw-btn primary', href: tool.path + '?' + query.toString(), text: tool.action });
+    panel.append(el('div', { class: 'rw-inline' }, link));
+    host.append(tabs, panel);
   }
 
   function renderOverview(host) {

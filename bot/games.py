@@ -5,11 +5,33 @@ import logging
 import math
 import os
 import random
+import secrets
 import time
 import discord
 from discord import app_commands
 
+from bot.raid_competitions import record_victory, raid_elapsed_seconds
+
 log = logging.getLogger('nexus.games')
+
+
+def resolve_unlocked_technique(techniques, unlocked, requested):
+    """Resolve a requested technique only when the player has earned it."""
+    if not requested:
+        return None, None, "default"
+    if not isinstance(techniques, dict):
+        return None, None, "missing"
+    if not isinstance(unlocked, (list, tuple, set)):
+        unlocked = []
+    requested_key = str(requested).strip().casefold()
+    match = next(((str(key), value) for key, value in techniques.items()
+                  if str(key).strip().casefold() == requested_key), None)
+    if match is None or not isinstance(match[1], dict):
+        return None, None, "missing"
+    unlocked_keys = {str(value).strip().casefold() for value in unlocked}
+    if match[0].strip().casefold() not in unlocked_keys:
+        return match[0], None, "locked"
+    return match[0], match[1], "ok"
 
 
 def install(client: discord.Client, management):
@@ -310,9 +332,11 @@ def install(client: discord.Client, management):
         if not raid.get("players"):
             await interaction.response.send_message("At least one player must join before the raid starts.", ephemeral=True)
             return
+        started_at = time.time()
         raid["status"] = "active"
         raid["round"] = 1
-        raid["expires_at"] = time.time() + int(raid.get("duration_minutes", 30)) * 60
+        raid["started_at"] = started_at
+        raid["expires_at"] = started_at + int(raid.get("duration_minutes", 30)) * 60
         await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
         raid_view = activity_view(guild.id)
@@ -348,10 +372,17 @@ def install(client: discord.Client, management):
         if int(player.get("acted_round", -1)) == round_no:
             await interaction.response.send_message("You've already taken your action this round. Wait for the next round.", ephemeral=True)
             return
+        player_stats = management.gcfg(guild.id).get("raid_player_stats", {})
+        player_record = player_stats.get(uid, {}) if isinstance(player_stats, dict) else {}
         techniques = management.gcfg(guild.id).get("custom_techniques", {})
-        selected = next((v for k, v in techniques.items() if k.casefold() == technique.casefold()), None) if technique and isinstance(techniques, dict) else None
-        if technique and selected is None:
+        technique_name, selected, technique_status = resolve_unlocked_technique(
+            techniques, player_record.get("unlocked_techniques", []), technique
+        )
+        if technique_status == "missing":
             await interaction.response.send_message("That technique isn't in this server's Technique Library.", ephemeral=True)
+            return
+        if technique_status == "locked":
+            await interaction.response.send_message("You haven't unlocked that technique yet. Use /raid inventory to view your unlocked techniques.", ephemeral=True)
             return
         base_damage = safe_int((selected or {}).get("damage", (selected or {}).get("base_damage", 30)), 30, 5, 500)
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -361,7 +392,7 @@ def install(client: discord.Client, management):
         player["acted_round"] = round_no
         result = f"{interaction.user.mention} dealt **{damage}** damage"
         if technique:
-            result += f" with **{discord.utils.escape_markdown(technique)}**"
+            result += f" with **{discord.utils.escape_markdown(technique_name or technique)}**"
         if raid["boss_hp"] <= 0:
             raid["status"] = "complete"
             boss_data = raid.get("boss_data") or {}
@@ -377,6 +408,7 @@ def install(client: discord.Client, management):
             unlock_technique = str(boss_data.get("unlock_technique") or "")
             reroll_chance = safe_int(boss_data.get("reroll_chance_pct", 0), 0, 0, 100)
             reward_lines = []
+            report_players = []
             for player_id, player_data in raid["players"].items():
                 if int(player_data.get("damage", 0)) <= 0:
                     continue
@@ -399,12 +431,39 @@ def install(client: discord.Client, management):
                     record["reroll_tokens"] = min(100000, int(record.get("reroll_tokens", 0)) + 1)
                     extras.append("1 reroll token")
                 reward_lines.append(f"<@{player_id}> · {coins} coins · {xp} XP" + (f" · {', '.join(extras)}" if extras else ""))
+                member = guild.get_member(int(player_id)) if str(player_id).isdigit() else None
+                report_players.append({
+                    "name": (member.display_name if member else "Former member")[:80],
+                    "player_id": str(player_id),
+                    "damage": max(0, int(player_data.get("damage", 0))),
+                    "coins": coins, "xp": xp, "loot": [str(item)[:120] for item in extras[:8]],
+                })
+            report_id = secrets.token_urlsafe(12)
+            ended_at = time.time()
+            report_players.sort(key=lambda item: item["damage"], reverse=True)
+            report = {
+                "id": report_id, "guild_id": str(guild.id), "guild_name": guild.name[:100],
+                "boss_name": str(raid.get("boss_name", "Unknown Boss"))[:100],
+                "result": "victory", "started_at": int(raid.get("started_at") or raid.get("created_at") or ended_at),
+                "ended_at": int(ended_at), "duration_seconds": raid_elapsed_seconds(raid, ended_at),
+                "rounds": max(1, int(raid.get("round", 1))), "players": report_players[:25],
+                "mvp": report_players[0]["name"] if report_players else "—",
+            }
+            reports = management.gcfg(guild.id).setdefault("raid_battle_reports", [])
+            if not isinstance(reports, list):
+                reports = []
+                management.gcfg(guild.id)["raid_battle_reports"] = reports
+            reports.insert(0, report)
+            del reports[50:]
+            record_victory(management.gcfg(guild.id), report)
             await save_raid(guild, None)
+            report_url = f"{base_url}/raid-report?guild_id={guild.id}&report_id={report_id}"
             embed = discord.Embed(
                 title="Raid Victory!",
                 description=f"{result}\n**{raid['boss_name']}** has been defeated!\n\n" + "\n".join(reward_lines),
                 color=discord.Color.gold(),
             )
+            embed.add_field(name="Battle report", value=f"[View the shareable report]({report_url})", inline=False)
             try:
                 await management.send_module_message(interaction.channel, persona="games", embed=embed, allowed_mentions=discord.AllowedMentions.none())
             except (discord.Forbidden, discord.HTTPException, RuntimeError):
@@ -425,12 +484,45 @@ def install(client: discord.Client, management):
             attack_label = f" using **{discord.utils.escape_markdown(boss_technique)}**" if boss_technique else ""
             result += f"\nThe boss counterattacked{attack_label} for **{incoming}** damage."
         if not any(int(p.get("hp", 0)) > 0 for p in raid["players"].values()):
+            defeated_at = time.time()
+            defeated_players = []
+            for player_id, player_data in raid.get("players", {}).items():
+                member = guild.get_member(int(player_id)) if str(player_id).isdigit() else None
+                defeated_players.append({
+                    "name": (member.display_name if member else "Former member")[:80],
+                    "player_id": str(player_id),
+                    "damage": max(0, int(player_data.get("damage", 0))),
+                    "coins": 0, "xp": 0, "loot": [],
+                })
+            defeated_players.sort(key=lambda item: item["damage"], reverse=True)
+            report_id = secrets.token_urlsafe(12)
+            report = {
+                "id": report_id, "guild_id": str(guild.id), "guild_name": guild.name[:100],
+                "boss_name": str(raid.get("boss_name", "Unknown Boss"))[:100],
+                "result": "defeat", "started_at": int(raid.get("started_at") or raid.get("created_at") or defeated_at),
+                "ended_at": int(defeated_at), "duration_seconds": raid_elapsed_seconds(raid, defeated_at),
+                "rounds": max(1, int(raid.get("round", 1))), "players": defeated_players[:25],
+                "mvp": defeated_players[0]["name"] if defeated_players else "—",
+            }
+            reports = management.gcfg(guild.id).setdefault("raid_battle_reports", [])
+            if not isinstance(reports, list):
+                reports = []
+                management.gcfg(guild.id)["raid_battle_reports"] = reports
+            reports.insert(0, report)
+            del reports[50:]
+            report_url = f"{base_url}/raid-report?guild_id={guild.id}&report_id={report_id}"
             await save_raid(guild, None)
+            failure = discord.Embed(
+                title="Raid Defeat",
+                description=f"**{raid['boss_name']}** overwhelmed the party.",
+                color=discord.Color.dark_red(),
+            )
+            failure.add_field(name="Battle report", value=f"[View the shareable report]({report_url})", inline=False)
             try:
-                await management.send_module_message(interaction.channel, persona="games", content=f"**Raid failed.** {raid['boss_name']} overwhelmed the party.", allowed_mentions=discord.AllowedMentions.none())
+                await management.send_module_message(interaction.channel, persona="games", embed=failure, allowed_mentions=discord.AllowedMentions.none())
             except (discord.Forbidden, discord.HTTPException, RuntimeError):
                 pass
-            await interaction.edit_original_response(content="The raid has ended in defeat.")
+            await interaction.edit_original_response(content="The raid has ended in defeat. The battle report has been saved.")
             return
         if all(int(p.get("acted_round", -1)) == round_no or int(p.get("hp", 0)) <= 0 for p in raid["players"].values()):
             raid["round"] = round_no + 1
@@ -507,6 +599,7 @@ def install(client: discord.Client, management):
                             if existing_raid.get("players"):
                                 existing_raid["status"] = "active"
                                 existing_raid["round"] = 1
+                                existing_raid["started_at"] = now
                                 existing_raid["expires_at"] = now + int(existing_raid.get("duration_minutes", 30)) * 60
                                 await save_raid(guild, existing_raid)
                                 if isinstance(channel, discord.TextChannel):

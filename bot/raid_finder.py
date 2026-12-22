@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 import time
 
@@ -9,9 +10,22 @@ from discord import app_commands
 
 log = logging.getLogger("nexus.raid_finder")
 MAX_OPEN_POSTS = 10
+MAX_OPEN_POSTS_PER_MEMBER = 2
 MAX_PARTY_SIZE = 25
 POST_TTL_SECONDS = 24 * 60 * 60
+SITE_URL = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").rstrip("/")
+base_site_url = SITE_URL
 
+
+def _open_posts_by_leader(posts: list[dict], leader_id: str | int) -> int:
+    """Count a member's active listings without counting expired/closed posts."""
+    target = str(leader_id)
+    return sum(
+        1 for item in posts
+        if isinstance(item, dict)
+        and item.get("status", "open") == "open"
+        and str(item.get("leader_id", "")) == target
+    )
 
 def _posts(config: dict) -> list[dict]:
     value = config.get("raid_finder_posts", [])
@@ -59,15 +73,17 @@ def install(client: discord.Client, management):
     def make_embed(post: dict, guild: discord.Guild) -> discord.Embed:
         players = post.get("players", [])
         capacity = int(post.get("max_players", 5))
+        closed = post.get("status") != "open"
         embed = discord.Embed(
-            title=f"Raid Finder · {post.get('boss_name', 'Open raid')}",
+            title=f"{'🔒 CLOSED · ' if closed else ''}Raid Finder · {post.get('boss_name', 'Open raid')}",
             description=(
+                f"**Status:** {'Closed' if closed else 'Open'}\n"
                 f"**When:** {post.get('when', 'Time not specified')}\n"
                 f"**Looking for:** {post.get('roles_needed') or 'Any role'}\n"
                 f"**Party:** {len(players)}/{capacity}\n"
                 f"**Posted by:** <@{post.get('leader_id')}>"
             ),
-            color=discord.Color.blurple(),
+            color=discord.Color.dark_grey() if closed else discord.Color.blurple(),
             timestamp=discord.utils.utcnow(),
         )
         embed.add_field(
@@ -75,7 +91,7 @@ def install(client: discord.Client, management):
             value="\n".join(f"• <@{uid}>" for uid in players) or "No one has joined yet.",
             inline=False,
         )
-        embed.set_footer(text=f"NEXUS Games · Post {post['id']} · Expires after 24 hours")
+        embed.set_footer(text=f"NEXUS Games · Post {post['id']} · {'Closed' if closed else 'Expires after 24 hours'}")
         return embed
 
     async def refresh_post(guild: discord.Guild, post: dict) -> None:
@@ -113,6 +129,12 @@ def install(client: discord.Client, management):
             return
         config = management.gcfg(guild.id)
         listings = _posts(config)
+        if _open_posts_by_leader(listings, member.id) >= MAX_OPEN_POSTS_PER_MEMBER:
+            await interaction.response.send_message(
+                f"You can have at most {MAX_OPEN_POSTS_PER_MEMBER} open Raid Finder listings at once. Close one before posting another.",
+                ephemeral=True,
+            )
+            return
         if len(listings) >= MAX_OPEN_POSTS:
             await interaction.response.send_message(
                 "This server already has 10 open Raid Finder listings. Close or wait for one to expire.",
@@ -145,7 +167,7 @@ def install(client: discord.Client, management):
         post_data["message_id"] = str(message.id)
         listings.append(post_data)
         await _save_async(management)
-        await interaction.followup.send(f"Your party listing is live: {message.jump_url}", ephemeral=True)
+        await interaction.followup.send(f"Your party listing is live: {message.jump_url}\nView the server board: {base_site_url}/raid-finder?guild_id={guild.id}", ephemeral=True)
 
     @group.command(name="join", description="Join an open Raid Finder party.")
     @app_commands.describe(post_id="The post ID shown in the listing footer.")
@@ -211,7 +233,7 @@ def install(client: discord.Client, management):
             return
         listings = _posts(management.gcfg(guild.id))
         if not listings:
-            await interaction.response.send_message("No open parties right now. Create one with /raid-finder post.", ephemeral=True)
+            await interaction.response.send_message(f"No open parties right now. Create one with /raid-finder post.\nBrowse the board: {base_site_url}/raid-finder?guild_id={guild.id}", ephemeral=True)
             return
         embed = discord.Embed(title=f"Raid Finder · {guild.name}", color=discord.Color.blurple())
         for item in listings[:10]:
@@ -224,7 +246,7 @@ def install(client: discord.Client, management):
                 ),
                 inline=False,
             )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await interaction.response.send_message(content=f"Browse the board: {base_site_url}/raid-finder?guild_id={guild.id}", embed=embed, ephemeral=True)
 
     @group.command(name="close", description="Close your own party listing.")
     @app_commands.describe(post_id="The post ID shown in the listing footer.")

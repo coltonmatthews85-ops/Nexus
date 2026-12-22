@@ -45,6 +45,8 @@ from . import echo
 from . import archives as archives_code
 from . import games as games_code
 from . import nexus_hub
+from .raid_competitions import public_competitions
+from .public_api import PublicRateLimiter, public_battle_report, public_raid_finder_posts
 
 client = management.bot
 tree = client.tree
@@ -321,19 +323,6 @@ def _cookie_secure(request: Request) -> bool:
     forwarded = request.headers.get('x-forwarded-proto', '').split(',', 1)[0].strip().lower()
     return request.url.scheme == 'https' or forwarded == 'https'
 
-def _oauth_redirect_uri(request: Request) -> str:
-    """Use a preview callback only for explicitly allow-listed dashboard hosts."""
-    allowed_hosts = {
-        item.strip().lower()
-        for item in os.getenv("NEXUS_OAUTH_ALLOWED_HOSTS", "").split(",")
-        if item.strip()
-    }
-    forwarded_host = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip().lower()
-    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
-    if forwarded_host in allowed_hosts and forwarded_proto == "https":
-        return f"https://{forwarded_host}/auth/discord/callback"
-    return OAUTH_REDIRECT_URI
-
 
 def _seal_session(session_data: dict) -> str:
     cipher = _session_cipher()
@@ -508,6 +497,23 @@ async def _verify_guild_admin_access(session_data: dict, guild_id: str) -> bool:
     )
 
 
+_public_api_limiter = PublicRateLimiter(limit=60, window_seconds=60, max_keys=5000)
+
+
+def _allow_public_api(request: Request, endpoint: str):
+    forwarded = (request.headers.get("cf-connecting-ip") or "").strip()
+    remote = request.client.host if request.client else "unknown"
+    client_key = (forwarded or remote or "unknown")[:128]
+    allowed, retry_after = _public_api_limiter.allow(f"{endpoint}:{client_key}")
+    if allowed:
+        return None
+    return JSONResponse(
+        {"detail": "Too many requests. Please wait before trying again."},
+        status_code=429,
+        headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
+    )
+
+
 _management_api_metrics = {
     "total": 0, "success": 0, "client_errors": 0, "server_errors": 0,
     "rate_limited": 0, "last_status": None, "last_at": None,
@@ -655,7 +661,7 @@ async def discord_login(request: Request):
     oauth_return_paths[state] = return_path
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
-        "redirect_uri": _oauth_redirect_uri(request),
+        "redirect_uri": OAUTH_REDIRECT_URI,
         "response_type": "code",
         "scope": "identify guilds",
         "state": state,
@@ -684,7 +690,7 @@ async def discord_callback(request: Request):
                     "client_secret": OAUTH_CLIENT_SECRET,
                     "grant_type": "authorization_code",
                     "code": code,
-                    "redirect_uri": _oauth_redirect_uri(request),
+                    "redirect_uri": OAUTH_REDIRECT_URI,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
                 timeout=aiohttp.ClientTimeout(total=15),
@@ -804,7 +810,7 @@ RAID_BUILDER_WORKSPACE = {
     "progression": "progression",
 }
 RAID_ADMIN_BUILDERS = {"rewards", "manage", "setup"}
-RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS
+RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS | {"simulator"}
 RAID_BUILDER_FIELDS = {
     "techniques": {"custom_techniques"},
     "crates": {"custom_crates"},
@@ -939,14 +945,22 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
         role = None
         permissions = None
         if builder:
-            if builder not in RAID_BUILDER_KEYS:
-                return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
-            allowed, role, workspaces, message, error_status = await _raid_permission(
-                session_data, guild_id, builder,
-                "You do not have permission to open this builder in this server.",
-            )
-            if not allowed:
-                return JSONResponse({"detail": message}, status_code=error_status)
+            if builder == "simulator":
+                allowed, role, workspaces, message, error_status = await _raid_permission(
+                    session_data, guild_id, builder,
+                    "You must be a member of this server to use its raid simulator.",
+                )
+                if not allowed:
+                    return JSONResponse({"detail": message}, status_code=error_status)
+            else:
+                if builder not in RAID_BUILDER_KEYS:
+                    return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
+                allowed, role, workspaces, message, error_status = await _raid_permission(
+                    session_data, guild_id, builder,
+                    "You do not have permission to open this builder in this server.",
+                )
+                if not allowed:
+                    return JSONResponse({"detail": message}, status_code=error_status)
             permissions = _raid_permissions_payload(role, workspaces)
         elif admin_games:
             if not await _verify_guild_admin_access(session_data, guild_id):
@@ -959,7 +973,16 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
             "GET", f"/api/guilds/{guild_id}/config", params={"user_id": session_data["user"]["id"]},
         )
         if status == 200 and isinstance(payload, dict):
-            if builder and role != "admin":
+            if builder == "simulator":
+                # The simulator is read-only and available to verified server members.
+                # Return only the server label, Games-enabled flag, and raid library.
+                payload = {
+                    "guild": payload.get("guild"),
+                    "modules": {"games": bool((payload.get("modules") or {}).get("games", False))},
+                    "raid_library": payload.get("raid_library", {}),
+                    "permissions": permissions,
+                }
+            elif builder and role != "admin":
                 # Builders and Raid Managers only receive what the Raid Workshop
                 # needs: raid content, this server's channels/roles, and their
                 # permission summary. Other module settings and archives stay private.
@@ -1025,6 +1048,8 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
             return JSONResponse({"detail": "Settings payload must be an object."}, status_code=400)
         builder = str(body.get("builder") or "")
         if section == "games":
+            if builder == "simulator":
+                return JSONResponse({"detail": "The raid simulator is read-only."}, status_code=403)
             if builder:
                 if builder not in RAID_BUILDER_KEYS:
                     return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
@@ -1085,6 +1110,68 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
     except Exception:
         log.exception("Dashboard config update failed")
         return JSONResponse({"detail": "Could not save these settings."}, status_code=502)
+
+
+@app.get("/api/public/raid-finder/{guild_id}", include_in_schema=False)
+async def public_raid_finder(guild_id: str, request: Request):
+    """Return a privacy-safe snapshot of open, server-scoped LFG posts."""
+    limited = _allow_public_api(request, "raid-finder")
+    if limited:
+        return limited
+    if not guild_id.isdigit() or len(guild_id) > 25:
+        return JSONResponse({"detail": "Server not found."}, status_code=404)
+    try:
+        guild = client.get_guild(int(guild_id))
+        if guild is None:
+            return JSONResponse({"detail": "Server not found."}, status_code=404)
+        config = management.gcfg(int(guild_id))
+        if not config.get("enabled_modules", {}).get("games", False):
+            return JSONResponse({"detail": "Games is not enabled in this server."}, status_code=404)
+        public_posts = public_raid_finder_posts(config.get("raid_finder_posts", []), now=time.time())
+        return {"guild_id": str(guild.id), "guild_name": guild.name, "posts": public_posts[:10]}
+    except Exception:
+        log.exception("Public Raid Finder board could not be loaded")
+        return JSONResponse({"detail": "Raid Finder is temporarily unavailable."}, status_code=503)
+
+
+@app.get("/api/public/raid-competitions/{guild_id}", include_in_schema=False)
+async def public_raid_competitions(guild_id: str, request: Request):
+    limited = _allow_public_api(request, "raid-competitions")
+    if limited:
+        return limited
+    if not guild_id.isdigit() or len(guild_id) > 25:
+        return JSONResponse({"detail": "Server not found."}, status_code=404)
+    guild = client.get_guild(int(guild_id))
+    if guild is None:
+        return JSONResponse({"detail": "Server not found."}, status_code=404)
+    config = management.gcfg(int(guild_id))
+    if not config.get("enabled_modules", {}).get("games", False):
+        return JSONResponse({"detail": "Games is not enabled in this server."}, status_code=404)
+    return JSONResponse({"guild_id": str(guild.id), "guild_name": guild.name, **public_competitions(config)})
+
+
+@app.get("/api/public/raid-reports/{guild_id}/{report_id}", include_in_schema=False)
+async def public_raid_battle_report(guild_id: str, report_id: str, request: Request):
+    limited = _allow_public_api(request, "raid-reports")
+    if limited:
+        return limited
+    if not guild_id.isdigit() or not report_id or len(report_id) > 80:
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    guild = client.get_guild(int(guild_id))
+    if guild is None:
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    guild_config = management.gcfg(int(guild_id))
+    if not guild_config.get("enabled_modules", {}).get("games", False):
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    reports = guild_config.get("raid_battle_reports", [])
+    if not isinstance(reports, list):
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    report = next((item for item in reports if isinstance(item, dict) and secrets.compare_digest(str(item.get("id", "")), report_id)), None)
+    if report is None:
+        return JSONResponse({"detail": "Report not found."}, status_code=404)
+    # Return only deliberately public report fields, never raw player IDs or guild config.
+    public_fields = ("id", "guild_id", "guild_name", "boss_name", "result", "started_at", "ended_at", "duration_seconds", "rounds", "players", "mvp")
+    return JSONResponse(public_battle_report(report))
 
 
 @app.get("/{asset_path:path}", include_in_schema=False)

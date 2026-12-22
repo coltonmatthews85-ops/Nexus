@@ -10,6 +10,7 @@
     "html_handling": "none",
     "run_worker_first": [
       "/", "/server-management", "/echo", "/archives", "/games", "/community", "/raids",
+      "/raid-report", "/raid-finder", "/build-simulator", "/raid-competitions",
       "/api/*", "/auth/*", "/health"
     ]
   }

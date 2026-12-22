@@ -2,7 +2,7 @@ name: Validate NEXUS
 
 on:
   push:
-    branches: [main, nexus-feature-completion]
+    branches: [main, nexus-feature-completion, nexus-testing-fixes]
   pull_request:
     branches: [main, nexus-feature-completion]
 

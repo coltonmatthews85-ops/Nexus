@@ -5058,7 +5058,7 @@ RAID_BUILDER_WORKSPACE = {
     for builder in builders
 }
 RAID_ADMIN_BUILDERS = {'rewards', 'manage', 'setup'}
-RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS
+RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS | {'simulator'}
 
 
 def _raid_access_roles(access, workspace):

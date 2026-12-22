@@ -934,15 +934,15 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
                 )
                 if not allowed:
                     return JSONResponse({"detail": message}, status_code=error_status)
-                permissions = _raid_permissions_payload(role, workspaces)
-            elif builder not in RAID_BUILDER_KEYS:
-                return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
-            allowed, role, workspaces, message, error_status = await _raid_permission(
-                session_data, guild_id, builder,
-                "You do not have permission to open this builder in this server.",
-            )
-            if not allowed:
-                return JSONResponse({"detail": message}, status_code=error_status)
+            else:
+                if builder not in RAID_BUILDER_KEYS:
+                    return JSONResponse({"detail": "Invalid builder context."}, status_code=400)
+                allowed, role, workspaces, message, error_status = await _raid_permission(
+                    session_data, guild_id, builder,
+                    "You do not have permission to open this builder in this server.",
+                )
+                if not allowed:
+                    return JSONResponse({"detail": message}, status_code=error_status)
             permissions = _raid_permissions_payload(role, workspaces)
         elif admin_games:
             if not await _verify_guild_admin_access(session_data, guild_id):

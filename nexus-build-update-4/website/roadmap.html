@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS Roadmap</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/nexus-fx.js?v=5"></script>
+<style>
+main{max-width:1100px;margin:auto;padding:24px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}
+.col article{border:1px solid #376794;border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<a href="/">NEXUS</a>
+<h1 id="title">Roadmap</h1>
+<p>Suggest with <strong>/roadmap suggest</strong> and vote with <strong>/roadmap vote</strong> in Discord.</p>
+<input id="search" type="search" aria-label="Search the roadmap" placeholder="Search the roadmap…">
+<p id="state" role="status">Loading…</p>
+<div class="cols" id="cols"></div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), id = new URLSearchParams(location.search).get("guild_id") || "";
+  const add = (parent, tag, text) => { const n = document.createElement(tag); n.textContent = text; parent.append(n); return n; };
+  let items = [];
+  function render() {
+    const q = $("search").value.trim().toLowerCase();
+    const shown = items.filter(i => (i.title + " " + i.description).toLowerCase().includes(q));
+    $("cols").replaceChildren();
+    $("state").textContent = shown.length ? "" : items.length ? "Nothing matches that search." : "No ideas yet.";
+    for (const status of ["Suggested", "Planned", "In Progress", "Done"]) {
+      const col = add($("cols"), "section", ""); col.className = "col"; add(col, "h2", status);
+      for (const item of shown.filter(i => i.status === status)) {
+        const card = add(col, "article", ""); add(card, "h3", item.title);
+        if (item.description) add(card, "p", item.description);
+        add(card, "strong", item.votes + (item.votes === 1 ? " vote" : " votes"));
+      }
+    }
+  }
+  $("search").addEventListener("input", render);
+  if (!/^\d{5,25}$/.test(id)) { $("state").textContent = "Open this board with /roadmap board in Discord."; return; }
+  fetch("/api/public/roadmap/" + id).then(async r => {
+    const data = await r.json(); if (!r.ok) throw new Error(data.detail);
+    $("title").textContent = data.guild_name + " roadmap"; items = data.items; render();
+  }).catch(e => { $("state").textContent = e.message || "The roadmap could not be loaded."; });
+})();
+</script>
+</body>
+</html>

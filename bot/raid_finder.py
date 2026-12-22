@@ -214,7 +214,7 @@ def install(client: discord.Client, management):
             return
         listings = _posts(management.gcfg(guild.id))
         if not listings:
-            await interaction.response.send_message("No open parties right now. Create one with /raid-finder post.", ephemeral=True)
+            await interaction.response.send_message(f"No open parties right now. Create one with /raid-finder post.\nBrowse the board: {base_site_url}/raid-finder?guild_id={guild.id}", ephemeral=True)
             return
         embed = discord.Embed(title=f"Raid Finder · {guild.name}", color=discord.Color.blurple())
         for item in listings[:10]:

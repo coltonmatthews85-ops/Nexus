@@ -31,10 +31,10 @@
   });
   const size = () => {
     /* measure the canvas itself: innerWidth includes the scrollbar and skews the lines */
-    const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const w = cv.clientWidth, h = cv.clientHeight, pixelRatio = Math.min(2, devicePixelRatio || 1);
     P.forEach(p => { p.x *= w / W; p.y *= h / H; });
-    W = w; H = h; cv.width = w * dpr; cv.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    W = w; H = h; cv.width = w * pixelRatio; cv.height = h * pixelRatio;
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     const n = Math.min(FX.maxStars, Math.max(24, W * H / 15000 | 0));
     while (P.length < n) P.push(particle());
     P.length = n;

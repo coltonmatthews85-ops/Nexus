@@ -45,6 +45,7 @@ from . import echo
 from . import archives as archives_code
 from . import games as games_code
 from . import nexus_hub
+from .raid_competitions import public_competitions
 
 client = management.bot
 tree = client.tree
@@ -1119,6 +1120,19 @@ async def public_raid_finder(guild_id: str):
     except Exception:
         log.exception("Public Raid Finder board could not be loaded")
         return JSONResponse({"detail": "Raid Finder is temporarily unavailable."}, status_code=503)
+
+
+@app.get("/api/public/raid-competitions/{guild_id}", include_in_schema=False)
+async def public_raid_competitions(guild_id: str):
+    if not guild_id.isdigit() or len(guild_id) > 25:
+        return JSONResponse({"detail": "Server not found."}, status_code=404)
+    guild = client.get_guild(int(guild_id))
+    if guild is None:
+        return JSONResponse({"detail": "Server not found."}, status_code=404)
+    config = management.gcfg(int(guild_id))
+    if not config.get("enabled_modules", {}).get("games", False):
+        return JSONResponse({"detail": "Games is not enabled in this server."}, status_code=404)
+    return JSONResponse({"guild_id": str(guild.id), "guild_name": guild.name, **public_competitions(config)})
 
 
 @app.get("/api/public/raid-reports/{guild_id}/{report_id}", include_in_schema=False)

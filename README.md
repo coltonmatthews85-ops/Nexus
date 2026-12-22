@@ -5,7 +5,7 @@ NEXUS is the public directory and the single Discord application for the NEXUS e
 ## What's included
 
 - **Public website:** directory and service information in `website/`.
-- **Discord directory:** global `/help` is the only global slash command.
+- **Discord directory:** global `/nexus` opens the Control Center and `/help` gives the quick guide.
 - **SERVER MANAGEMENT:** per-server slash-command groups, moderation, AutoMod, tickets, welcome cards, logging, roles, voice tools, events, and security.
 - **Dashboard:** Discord OAuth sign-in and per-server settings at `/server-management`.
 - **One-service deployment:** FastAPI serves the website while the Discord client and internal module API run in the same Render web service.
@@ -54,10 +54,18 @@ The free Render service can spin down after inactivity. When it sleeps, the webs
 
 ## Discord command behavior
 
-- `/help` is the NEXUS directory command and is globally available.
-- SERVER MANAGEMENT command groups are published to a server only when that server's SERVER MANAGEMENT module is enabled in the dashboard.
-- Turning that module off removes its server-specific slash commands; it does not uninstall NEXUS from the server.
-- Individual systems such as AutoMod, Tickets, Welcome, and Logging have their own settings and switches.
+NEXUS keeps the Discord command list short. Instead of dozens of top-level commands, it publishes native UI panels that launch from a handful of entry points:
+
+Global (always available):
+- `/nexus` — the Control Center: server-aware status plus a menu for every enabled module.
+- `/help` — quick guide to the modules and their Discord panels.
+
+Per server, published only while that server's module is enabled in the dashboard:
+- **Server Management:** `/mod` (Moderation Console UI + optional one-shot action options), `/server` (Server Toolkit: member, role, channel lookups, server overview, AFK), `/community` (Community Studio: suggestions, polls, announcements, suggestion review), `/setup` (Setup Console launching the AutoMod, Roles, Welcome, Tickets, Events and Logging panels).
+- **Games:** `/raid` (Raid Console UI + optional action options). Raid posts carry persistent **Join / Attack / Status / Leave / Start / Close / Inventory / Leaderboard** buttons so players can play without typing commands. Raid content creation stays in the Raid Workshop on the website.
+- **Archive:** `/archive` (save, browse, search, view, recall and delete books/quotes), `/quote`, and the **Quote message** context menu. `/archive list` opens the browsable Archive Library in Discord.
+
+Deep configuration — module switches, appearance, welcome card design, AutoMod tuning, ticket topics, Raid Workshop builders — stays on the NEXUS website dashboard. Turning a module off removes its server-specific commands; it does not uninstall NEXUS from the server.
 
 ## Webhook identity
 

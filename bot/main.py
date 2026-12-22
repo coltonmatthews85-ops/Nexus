@@ -321,19 +321,6 @@ def _cookie_secure(request: Request) -> bool:
     forwarded = request.headers.get('x-forwarded-proto', '').split(',', 1)[0].strip().lower()
     return request.url.scheme == 'https' or forwarded == 'https'
 
-def _oauth_redirect_uri(request: Request) -> str:
-    """Use a preview callback only for explicitly allow-listed dashboard hosts."""
-    allowed_hosts = {
-        item.strip().lower()
-        for item in os.getenv("NEXUS_OAUTH_ALLOWED_HOSTS", "").split(",")
-        if item.strip()
-    }
-    forwarded_host = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip().lower()
-    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
-    if forwarded_host in allowed_hosts and forwarded_proto == "https":
-        return f"https://{forwarded_host}/auth/discord/callback"
-    return OAUTH_REDIRECT_URI
-
 
 def _seal_session(session_data: dict) -> str:
     cipher = _session_cipher()
@@ -655,7 +642,7 @@ async def discord_login(request: Request):
     oauth_return_paths[state] = return_path
     url = "https://discord.com/oauth2/authorize?" + urlencode({
         "client_id": OAUTH_CLIENT_ID,
-        "redirect_uri": _oauth_redirect_uri(request),
+        "redirect_uri": OAUTH_REDIRECT_URI,
         "response_type": "code",
         "scope": "identify guilds",
         "state": state,
@@ -684,7 +671,7 @@ async def discord_callback(request: Request):
                     "client_secret": OAUTH_CLIENT_SECRET,
                     "grant_type": "authorization_code",
                     "code": code,
-                    "redirect_uri": _oauth_redirect_uri(request),
+                    "redirect_uri": OAUTH_REDIRECT_URI,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
                 timeout=aiohttp.ClientTimeout(total=15),

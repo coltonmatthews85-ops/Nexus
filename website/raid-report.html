@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1f1a48">
+<meta name="description" content="A NEXUS raid battle report.">
+<title>NEXUS · Raid Report</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/motion.js"></script>
+<script defer src="/nexus-fx.js?v=4"></script>
+<script defer src="/raid-report.js?v=1"></script>
+<style>
+.report-wrap{width:min(980px,calc(100% - 36px));margin:54px auto 90px}
+.report-heading{margin-bottom:26px}
+.report-heading h1{font-size:clamp(34px,6vw,58px);margin:10px 0 8px;letter-spacing:-.045em}
+.report-heading p{color:var(--nv-muted,#b7b5cf);max-width:680px}
+.report-card{position:relative;overflow:hidden;border:1px solid rgba(190,175,255,.22);border-radius:24px;padding:clamp(20px,4vw,38px);background:linear-gradient(145deg,rgba(54,47,112,.76),rgba(17,18,44,.94));box-shadow:0 24px 80px rgba(0,0,0,.22)}
+.report-card:before{content:"";position:absolute;inset:-30% -10% auto auto;width:360px;height:260px;background:radial-gradient(ellipse,rgba(139,110,250,.22),transparent 70%);pointer-events:none}
+.report-boss{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.report-boss h2{font-size:clamp(26px,4vw,40px);margin:8px 0}
+.report-kicker{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--nv-ice,#b7d9ff)}
+.report-victory{border:1px solid rgba(135,230,194,.4);background:rgba(72,190,150,.13);color:#a8f0d5;border-radius:999px;padding:8px 13px;font-size:12px;font-weight:800}
+.report-meta{color:var(--nv-muted,#b7b5cf);font-size:13px}
+.report-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:28px 0}
+.report-stat{border:1px solid rgba(190,175,255,.16);background:rgba(8,10,28,.34);border-radius:15px;padding:15px}
+.report-stat span{display:block;color:var(--nv-muted,#b7b5cf);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
+.report-stat strong{display:block;margin-top:8px;font-size:clamp(18px,3vw,25px);overflow-wrap:anywhere}
+.report-section{margin-top:28px}
+.report-section h3{font-size:18px;margin:0 0 14px}
+.report-player{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;padding:14px 0;border-bottom:1px solid rgba(190,175,255,.12)}
+.report-player:last-child{border-bottom:0}
+.report-player-name{font-weight:750;overflow-wrap:anywhere}
+.report-player-meta{color:var(--nv-muted,#b7b5cf);font-size:12px;text-align:right}
+.report-bar{grid-column:1/-1;height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.report-bar span{display:block;height:100%;width:var(--damage,0%);border-radius:inherit;background:linear-gradient(90deg,#7566f5,#9bd7ff)}
+.report-loot{color:var(--nv-muted,#c4c2d8);font-size:13px;margin-top:5px}
+.report-state{padding:22px;border:1px solid rgba(190,175,255,.2);border-radius:16px;background:rgba(16,18,42,.65);color:var(--nv-muted,#c4c2d8)}
+.report-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.report-actions a,.report-actions button{min-height:44px;padding:11px 16px;border-radius:12px;border:1px solid rgba(190,175,255,.25);background:rgba(139,110,250,.12);color:inherit;text-decoration:none;font:inherit;font-weight:700;cursor:pointer}
+@media(max-width:650px){.report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.report-wrap{margin-top:34px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a>
+  <div class="top-actions"><a href="/">Home</a><a href="/raids">Raid Workshop</a></div>
+</header>
+<main class="report-wrap">
+  <div class="report-heading">
+    <div class="pill">NEXUS / GAMES / BATTLE REPORT</div>
+    <h1>Battle report</h1>
+    <p>A shareable record of a completed NEXUS raid encounter.</p>
+  </div>
+  <div id="report-state" class="report-state" role="status" aria-live="polite">Loading battle report…</div>
+  <article id="report-card" class="report-card" hidden>
+    <div class="report-boss">
+      <div><div class="report-kicker" id="report-guild">NEXUS RAID</div><h2 id="report-boss">—</h2><div class="report-meta" id="report-date">—</div></div>
+      <span class="report-victory">VICTORY</span>
+    </div>
+    <div class="report-stats">
+      <div class="report-stat"><span>MVP</span><strong id="report-mvp">—</strong></div>
+      <div class="report-stat"><span>Duration</span><strong id="report-duration">—</strong></div>
+      <div class="report-stat"><span>Rounds</span><strong id="report-rounds">—</strong></div>
+      <div class="report-stat"><span>Party</span><strong id="report-party">—</strong></div>
+    </div>
+    <section class="report-section"><h3>Damage breakdown</h3><div id="report-players"></div></section>
+    <div class="report-actions"><button id="report-copy" type="button">Copy report link</button><a href="/raids">Open Raid Workshop</a></div>
+  </article>
+</main>
+</body>
+</html>

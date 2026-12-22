@@ -41,15 +41,29 @@ jobs:
           node --check website/dashboard.js
           node --check website/archives.js
           node --check website/raid-report.js
+          node --check website/nexus-fx.js
+          node --check website/motion.js
+          node --check website/raids.js
           python - <<'PY'
+          import re
           from pathlib import Path
           for name in ("raids", "games"):
               html = Path(f"website/{name}.html").read_text(encoding="utf-8")
-              script = html.split("<script>", 1)[1].split("</script>", 1)[0]
-              Path(f"/tmp/{name}-dashboard.js").write_text(script, encoding="utf-8")
+              scripts = re.findall(r'<script\\b(?![^>]*\\bsrc=)[^>]*>(.*?)</script>', html, re.I | re.S)
+              for index, script in enumerate(scripts):
+                  Path(f"/tmp/{name}-dashboard-{index}.js").write_text(script, encoding="utf-8")
           PY
-          node --check /tmp/raids-dashboard.js
-          node --check /tmp/games-dashboard.js
+          for script in /tmp/raids-dashboard-*.js /tmp/games-dashboard-*.js; do
+            [ -f "$script" ] && node --check "$script"
+          done
+          python - <<'PY'
+          from pathlib import Path
+          fx = Path("website/nexus-fx.js").read_text(encoding="utf-8")
+          assert "devicePixelRatio" in fx and "setTransform(pixelRatio" in fx, "Ambient canvas must render at device pixel ratio"
+          assert "lineTo(mx" not in fx and "lineTo(my" not in fx, "Ambient constellation must not tether lines to raw pointer coordinates"
+          assert "prefers-reduced-motion" in Path("website/nexus-fx.js").read_text(encoding="utf-8") or "reduced-motion" in fx
+          print("Ambient animation rendering and pointer-decoupling checks passed.")
+          PY
       - name: Verify raid report endpoint and storage wiring
         run: |
           python - <<'PY'

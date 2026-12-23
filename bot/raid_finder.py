@@ -177,6 +177,9 @@ def install(client: discord.Client, management):
         if guild is None or not isinstance(member, discord.Member):
             await interaction.response.send_message("Use Raid Finder inside a server.", ephemeral=True)
             return
+        if not enabled(guild):
+            await interaction.response.send_message("Enable Games in this server before using Raid Finder.", ephemeral=True)
+            return
         config = management.gcfg(guild.id)
         listings = _posts(config)
         listing = next((item for item in listings if secrets.compare_digest(str(item.get("id", "")), str(post_id))), None)
@@ -202,6 +205,9 @@ def install(client: discord.Client, management):
         guild = interaction.guild
         if guild is None:
             await interaction.response.send_message("Use Raid Finder inside a server.", ephemeral=True)
+            return
+        if not enabled(guild):
+            await interaction.response.send_message("Enable Games in this server before using Raid Finder.", ephemeral=True)
             return
         config = management.gcfg(guild.id)
         listings = _posts(config)
@@ -231,6 +237,9 @@ def install(client: discord.Client, management):
         if guild is None:
             await interaction.response.send_message("Use Raid Finder inside a server.", ephemeral=True)
             return
+        if not enabled(guild):
+            await interaction.response.send_message("Enable Games in this server before using Raid Finder.", ephemeral=True)
+            return
         listings = _posts(management.gcfg(guild.id))
         if not listings:
             await interaction.response.send_message(f"No open parties right now. Create one with /raid-finder post.\nBrowse the board: {base_site_url}/raid-finder?guild_id={guild.id}", ephemeral=True)
@@ -254,6 +263,9 @@ def install(client: discord.Client, management):
         guild = interaction.guild
         if guild is None or not isinstance(interaction.user, discord.Member):
             await interaction.response.send_message("Use Raid Finder inside a server.", ephemeral=True)
+            return
+        if not enabled(guild):
+            await interaction.response.send_message("Enable Games in this server before using Raid Finder.", ephemeral=True)
             return
         config = management.gcfg(guild.id)
         listings = _posts(config)

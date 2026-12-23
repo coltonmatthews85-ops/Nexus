@@ -44,6 +44,7 @@ from . import server_management as management
 from . import echo
 from . import archives as archives_code
 from . import games as games_code
+from . import raid_finder as raid_finder_code
 from . import nexus_hub
 from .raid_competitions import public_competitions
 from .public_api import PublicRateLimiter, public_battle_report, public_raid_finder_posts
@@ -53,12 +54,14 @@ tree = client.tree
 echo_module = echo.install(client, management)
 archives_module = archives_code.install(client, management)
 games_commands = games_code.install(client, management)
+raid_finder_group = raid_finder_code.install(client, management)
 management.configure_module_commands(
     management._module_command_templates + [
         copy.deepcopy(archives_module.group),
         copy.deepcopy(archives_module.quote_command),
         copy.deepcopy(archives_module.quote_context),
         *[copy.deepcopy(command) for command in games_commands if command is not None],
+        copy.deepcopy(raid_finder_group),
     ]
 )
 

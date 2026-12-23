@@ -35,10 +35,10 @@
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Home</a><a href="/games">Games</a></div></header>
 <main class="rf-shell">
   <div class="rf-head"><div><div class="pill">NEXUS / GAMES / PARTY BOARD</div><h1>Raid Finder</h1><p class="rf-muted" id="rf-server">Loading this server's open parties…</p></div><a class="rf-action" href="/games">Games dashboard</a></div>
-  <div class="rf-tools"><input id="rf-search" type="search" placeholder="Filter by boss, time, or role…" aria-label="Filter raid parties"><button id="rf-refresh" type="button">Refresh board</button></div>
+  <div class="rf-tools"><input id="rf-search" type="search" placeholder="Filter by boss, time, or role…" aria-label="Filter raid parties"><label><input id="rf-open" type="checkbox"> Open spots only</label><button id="rf-refresh" type="button">Refresh board</button></div>
   <div id="rf-state" class="rf-state" role="status" aria-live="polite">Loading parties…</div>
   <section id="rf-grid" class="rf-grid" aria-label="Open raid parties"></section>
-  <p class="rf-note">This board is read-only. Join, leave, or create a party in Discord with <strong>/raid-finder join</strong>, <strong>/raid-finder leave</strong>, and <strong>/raid-finder post</strong>. Listings expire after 24 hours.</p>
+  <p class="rf-note">This board is read-only. Use the Join and Leave buttons on a listing in Discord, or <strong>/raid-finder join</strong>, <strong>/raid-finder leave</strong>, and <strong>/raid-finder post</strong>. Listings expire after 24 hours.</p>
 </main>
 <script>
 (() => {
@@ -52,7 +52,7 @@
   function render(){
     const query=$("rf-search").value.trim().toLocaleLowerCase();
     const grid=$("rf-grid");grid.replaceChildren();
-    const filtered=posts.filter(p=>[p.boss_name,p.when,p.roles_needed].some(v=>String(v||"").toLocaleLowerCase().includes(query)));
+    const filtered=posts.filter(p=>!($("rf-open").checked&&p.player_count>=p.max_players)).filter(p=>[p.boss_name,p.when,p.roles_needed].some(v=>String(v||"").toLocaleLowerCase().includes(query)));
     if(!filtered.length){setState(posts.length?"No parties match that filter.":"There are no open parties right now.");return;}
     setState("",false);
     filtered.forEach(post=>{
@@ -62,7 +62,6 @@
       const meta=document.createElement("div");meta.className="rf-meta";
       addText(meta,"div","Looking for: "+(post.roles_needed||"Any role"));
       addText(meta,"div","Party: "+post.player_count+" / "+post.max_players);
-      addText(meta,"div","Party host: Discord member");
       card.append(meta);
       const bar=document.createElement("div");bar.className="rf-capacity";bar.setAttribute("role","progressbar");bar.setAttribute("aria-valuemin","0");bar.setAttribute("aria-valuemax",String(post.max_players));bar.setAttribute("aria-valuenow",String(post.player_count));bar.setAttribute("aria-label","Party capacity");
       const fill=document.createElement("span");fill.style.width=Math.min(100,post.player_count/post.max_players*100)+"%";bar.append(fill);card.append(bar);
@@ -85,6 +84,7 @@
     }catch(error){setState(error.message||"The party board could not be loaded.");}
   }
   $("rf-search").addEventListener("input",render);
+  $("rf-open").addEventListener("change",render);
   $("rf-refresh").addEventListener("click",load);
   load();
 })();

@@ -406,7 +406,7 @@ def install(client: discord.Client, management):
         except (discord.Forbidden, discord.HTTPException):
             pass
 
-    async def resolve_turn(interaction: discord.Interaction, action: str = "strike", technique: str | None = None):
+    async def resolve_turn(interaction: discord.Interaction, action: str = "pulse", technique: str | None = None):
         guild = interaction.guild
         if not guild:
             await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
@@ -561,9 +561,9 @@ def install(client: discord.Client, management):
         living = [p for p in raid["players"].values() if int(p.get("hp", 0)) > 0]
         log = raid.setdefault("log", [])
         log.append(f"• {discord.utils.escape_markdown(who)} {did}" + (f": **{damage}**" if damage else ""))
-        if living and raid.pop("smoke", False):
-            log.append("💨 The boss swung blindly and missed.")
-            result += "\nThe boss missed through the smoke."
+        if living and raid.pop("veil", False):
+            log.append("🌫️ The boss swung blindly and missed.")
+            result += "\nThe boss missed through the mist."
         elif living:
             target = random.choice(living)
             boss_damage = safe_int(raid.get("boss_damage", 25), 25, 5, 500)
@@ -627,14 +627,14 @@ def install(client: discord.Client, management):
             raid["round"] = round_no + 1
         await update_panel(interaction.channel, guild, raid)
         await save_raid(guild, raid)
-        items = player.get("kit", {"potion": 2, "smoke": 1, "horn": 1})
+        items = player.get("kit", {"mend": 2, "veil": 1, "rally": 1})
         await interaction.edit_original_response(
-            content=f"{result}\n❤️ {player['hp']} HP · 🧪 {items['potion']} · 💨 {items['smoke']} · 📯 {items['horn']}")
+            content=f"{result}\n❤️ {player['hp']} HP · 💚 {items['potion']} · 🌫️ {items['mist']} · 📯 {items['horn']}")
 
     @raid_group.command(name="attack", description="Attack the raid boss.")
     @app_commands.describe(technique="Optional technique name from the server's Technique Library")
     async def raid_attack(interaction: discord.Interaction, technique: str | None = None):
-        await resolve_turn(interaction, "strike", technique)
+        await resolve_turn(interaction, "pulse", technique)
 
     registered = False
 

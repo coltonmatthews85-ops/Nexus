@@ -1351,9 +1351,9 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         names = [str(name) for name in techniques.keys()] if isinstance(techniques, dict) else []
         return [app_commands.Choice(name=name[:100], value=name[:100]) for name in names if needle in name.casefold()][:25]
 
-    @app_commands.command(name="raid", description="Open the Raid Console or run a raid action.")
+    @app_commands.command(name="raid", description="Open a raid in the configured Raid Channel or run a raid action.")
     @app_commands.describe(
-        action="Raid action (leave blank to open the interactive console)",
+        action="Raid action (leave blank to open a raid in the configured Raid Channel)",
         boss_name="Boss for an open lobby (leave blank for random)",
         technique="Technique for your attack",
         crate_id="Crate ID shown in your inventory",
@@ -1383,8 +1383,10 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         if interaction.guild is None:
             return await _notify_error(interaction, "Use `/raid` inside a server.")
         if action is None:
-            view = RaidConsoleView(hub, interaction)
-            return await interaction.response.send_message(embed=_raid_console_embed(hub.management, interaction.guild), view=view, ephemeral=True)
+            # The default /raid action opens a real lobby in the configured Raid Channel.
+            # The Games handler validates the channel and refuses to create a raid if none is set.
+            await hub.invoke("open", interaction, parent="raid")
+            return
         choice = action.value
         if choice == "workshop":
             view = InfoView(hub, [("Open Raid Workshop", _site(f"/raids?guild_id={interaction.guild.id}"))], from_hub=False)

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS Server Hub</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/nexus-fx.js?v=5"></script>
+<style>
+main{max-width:900px;margin:auto;padding:24px}
+article{border:1px solid #376794;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<a href="/">NEXUS</a>
+<h1 id="title">Server hub</h1>
+<p><a id="roadmap" href="/roadmap">Roadmap board</a></p>
+<p id="state" role="status">Loading…</p>
+<h2>Server Wrapped</h2><div id="recaps"></div>
+<h2>Upcoming events</h2><div id="upcoming"></div>
+<h2>Introductions</h2><div id="intros"></div>
+<h2>Past events</h2><div id="past"></div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), id = new URLSearchParams(location.search).get("guild_id") || "";
+  const add = (parent, tag, text) => { const n = document.createElement(tag); n.textContent = text; parent.append(n); return n; };
+  const until = t => { const m = Math.max(0, Math.round((t * 1000 - Date.now()) / 60000)); return m ? `In ${Math.floor(m / 1440)}d ${Math.floor(m / 60) % 24}h ${m % 60}m` : "Starting now"; };
+  const timers = [];
+  function events(box, list, upcoming) {
+    if (!list.length) add($(box), "p", upcoming ? "Nothing scheduled yet." : "No past events yet.");
+    for (const e of list) {
+      const card = add($(box), "article", ""); add(card, "h3", e.title);
+      add(card, "p", new Date(e.timestamp * 1000).toLocaleString([], { dateStyle: "full", timeStyle: "short" }));
+      if (upcoming) timers.push([add(card, "strong", until(e.timestamp)), e.timestamp]);
+      if (e.description) add(card, "p", e.description);
+      add(card, "p", e.going + (e.capacity ? " / " + e.capacity : "") + " going");
+    }
+  }
+  if (!/^\d{5,25}$/.test(id)) { $("state").textContent = "Open this page with /calendar board in Discord."; return; }
+  $("roadmap").href = "/roadmap?guild_id=" + id;
+  fetch("/api/public/hub/" + id).then(async r => {
+    const data = await r.json(); if (!r.ok) throw new Error(data.detail);
+    $("title").textContent = data.guild_name; $("state").textContent = "Times are shown in your time zone.";
+    if (!data.recaps.length) add($("recaps"), "p", "The Community module is off.");
+    for (const r of data.recaps) {
+      const card = add($("recaps"), "article", ""); add(card, "h3", r.period.length === 4 ? "Year " + r.period : "Month " + r.period);
+      add(card, "p", `${r.raid_wins} raids won · ${r.events} events · ${r.quotes} quotes · ${r.messages.toLocaleString()} messages counted`);
+    }
+    events("upcoming", data.upcoming, true); events("past", data.past, false);
+    if (!data.intros.length) add($("intros"), "p", "No shared introductions yet.");
+    for (const c of data.intros) { const card = add($("intros"), "article", ""); add(card, "h3", c.name); for (const [q, a] of c.answers) { add(card, "strong", q); add(card, "p", a); } }
+    setInterval(() => timers.forEach(([node, t]) => node.textContent = until(t)), 30000);
+  }).catch(e => { $("state").textContent = e.message || "This page could not be loaded."; });
+})();
+</script>
+</body>
+</html>

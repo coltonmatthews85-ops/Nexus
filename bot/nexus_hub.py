@@ -1417,6 +1417,11 @@ def install(bot: Any, management: Any) -> Hub:
         return existing
     hub = Hub(bot, management)
     hub.commands = _make_commands(hub)
+    # Module command groups are indexed from the registered templates, but are
+    # not created by _make_commands. Expose Raid Finder to the Games publisher.
+    raid_finder = hub.index.get("raid-finder")
+    if raid_finder is not None:
+        hub.commands["raid-finder"] = raid_finder
     setattr(bot, "_nexus_hub", hub)
     # Persistent raid buttons stay live across restarts.
     try:

@@ -1072,7 +1072,11 @@ class Hub:
         if module_key == "server_management":
             return [self.commands[k] for k in ("mod", "server", "community", "setup") if k in self.commands]
         if module_key == "games":
-            return [self.commands["raid"]] if "raid" in self.commands else []
+            return [
+                self.commands[key]
+                for key in ("raid", "raid-finder")
+                if key in self.commands
+            ]
         if module_key == "archives":
             items = []
             for key in ("archive", "quote", "Quote message"):

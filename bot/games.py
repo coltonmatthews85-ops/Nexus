@@ -606,7 +606,6 @@ def install(client: discord.Client, management):
                 reports = []
                 management.gcfg(guild.id)["raid_battle_reports"] = reports
             reports.insert(0, report)
-            tally_raid(management.gcfg(guild.id), report)
             del reports[50:]
             report_url = f"{base_url}/raid-report?guild_id={guild.id}&report_id={report_id}"
             await update_panel(interaction.channel, guild, raid, done=True)

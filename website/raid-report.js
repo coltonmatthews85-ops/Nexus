@@ -77,6 +77,16 @@
       } else {
         players.forEach(player => list.append(addPlayer(player, maxDamage)));
       }
+      const total = players.reduce((sum, p) => sum + (Number(p.damage) || 0), 0);
+      Array.from(list.children).forEach((row, i) => {
+        if (!players[i] || !total) return;
+        const share = document.createElement("div");
+        share.className = "report-meta";
+        share.textContent = Math.round((Number(players[i].damage) || 0) / total * 100) + "% of party damage";
+        row.append(share);
+      });
+      const moments = Array.isArray(data.moments) && data.moments.length ? data.moments : ["No moments were recorded for this raid."];
+      $("report-moments").replaceChildren(...moments.map(text => Object.assign(document.createElement("li"), { textContent: text })));
       state.hidden = true;
       card.hidden = false;
     } catch (error) {

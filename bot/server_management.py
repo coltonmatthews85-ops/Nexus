@@ -102,6 +102,28 @@ def _firebase_changed_paths(before: Any, after: Any, prefix: str = '') -> dict:
     return changes
 
 
+# Firebase rejects . $ # [ ] / and control characters in keys. Names typed by people
+# (players, techniques, loot) are used as keys, so escape them only at the cloud boundary.
+_FIREBASE_UNSAFE = re.compile(r'[.$#\[\]/\x00-\x1f\x7f]')
+_FIREBASE_ESCAPED = re.compile(r'~(2E|24|23|5B|5D|2F|7F|[01][0-9A-F])~')
+
+
+def _firebase_keys(value, transform):
+    if isinstance(value, dict):
+        return {transform(str(key)): _firebase_keys(item, transform) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_firebase_keys(item, transform) for item in value]
+    return value
+
+
+def _encode_key(key: str) -> str:
+    return _FIREBASE_UNSAFE.sub(lambda match: f'~{ord(match.group()):02X}~', key)
+
+
+def _decode_key(key: str) -> str:
+    return _FIREBASE_ESCAPED.sub(lambda match: chr(int(match.group(1), 16)), key)
+
+
 def _cloud_push(snapshot: dict):
     """Persist only changed Firebase paths; the worker keeps writes ordered."""
     global _CLOUD_COMMITTED_SNAPSHOT
@@ -118,9 +140,9 @@ def _cloud_push(snapshot: dict):
                 baseline = _CLOUD_COMMITTED_SNAPSHOT
                 if baseline is None:
                     method = 'PUT'
-                    payload = json.dumps(snapshot, ensure_ascii=False, allow_nan=False).encode('utf-8')
+                    payload = json.dumps(_firebase_keys(snapshot, _encode_key), ensure_ascii=False, allow_nan=False).encode('utf-8')
                 else:
-                    changes = _firebase_changed_paths(baseline, snapshot)
+                    changes = _firebase_changed_paths(_firebase_keys(baseline, _encode_key), _firebase_keys(snapshot, _encode_key))
                     if not changes:
                         _CLOUD_COMMITTED_SNAPSHOT = copy.deepcopy(snapshot)
                         return
@@ -161,6 +183,7 @@ def _cloud_load() -> dict | None:
                 return None
             if not isinstance(payload, dict):
                 raise RuntimeError('Firebase config data is not a JSON object; refusing to overwrite it.')
+            payload = _firebase_keys(payload, _decode_key)
             _CLOUD_COMMITTED_SNAPSHOT = copy.deepcopy(payload)
             print('Firebase cloud config loaded successfully.', flush=True)
             return payload
@@ -283,7 +306,7 @@ def load_config() -> dict:
         'technique_builder_role_id', 'boss_call_role_id', 'balances', 'xp', 'levels',
         'xp_settings', 'shop_items', 'inventories', 'reroll_tokens', 'user_techniques',
         'technique_roll_claims', 'raid_channel_id', 'ongoing_raids_cat_id',
-        'last_raid_ts', 'raid_settings', 'custom_bosses', 'custom_techniques',
+        'last_raid_ts', 'raid_settings',
         'levelup_channel_id', 'coin_log_channel', 'coindrop_rates', 'shop_rotation'
     }
     for guild_data in data.get('guilds', {}).values():

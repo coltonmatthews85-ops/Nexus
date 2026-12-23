@@ -863,7 +863,7 @@ class RaidConsoleView(discord.ui.View):
             fresh = RaidConsoleView(hub, click, from_hub=self.from_hub)
             await click.response.edit_message(embed=_raid_console_embed(hub.management, click.guild), view=fresh)
 
-        add_button("Refresh", "✦", discord.ButtonStyle.secondary, 1, True, do_refresh)
+        add_button("Refresh", "🔄", discord.ButtonStyle.secondary, 1, True, do_refresh)
         if from_hub:
             add_button("Back to hub", "↩", discord.ButtonStyle.secondary, 2, True, lambda c: hub.back_to_hub(c))
         workshop = discord.ui.Button(label="Raid Workshop", url=_site(f"/raids?guild_id={interaction.guild.id}"), style=discord.ButtonStyle.link, emoji="🛠", row=3 if from_hub else 2)

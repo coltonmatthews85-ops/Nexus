@@ -4972,7 +4972,7 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
             command_name = str(getattr(template, 'name', '')).casefold()
             if command_name in {'archive', 'quote', 'quote message'}:
                 module_key, check = 'archives', _archives_command_check
-            elif command_name in {'raid', 'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'}:
+            elif command_name in {'raid', 'raid-finder', 'raids', 'technique_builder', 'crate_builder', 'create_boss', 'boss_rewards', 'raid_spawn', 'raid_close', 'builder_clone', 'builder_audit'}:
                 module_key, check = 'games', _games_command_check
             else:
                 module_key, check = 'server_management', _server_management_command_check

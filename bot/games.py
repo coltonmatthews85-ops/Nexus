@@ -237,8 +237,21 @@ def install(client: discord.Client, management):
             return
         raid_config = (cfg.get("games") or {}).get("raid_config") or {}
         configured_channel = raid_config.get("raid_channel_id")
-        if configured_channel and str(interaction.channel_id) != str(configured_channel):
-            await interaction.response.send_message(f"Open raids in <#{configured_channel}>.", ephemeral=True)
+        raid_channel = guild.get_channel(int(configured_channel)) if str(configured_channel or "").isdigit() else None
+        if not isinstance(raid_channel, discord.TextChannel):
+            await interaction.response.send_message(
+                "A raid cannot open because this server has no valid **Raid Channel** selected. "
+                "A server administrator must choose one in Games → Raid Setup first.",
+                ephemeral=True,
+            )
+            return
+        bot_member = guild.me
+        permissions = raid_channel.permissions_for(bot_member) if bot_member else None
+        if permissions is None or not permissions.send_messages or not permissions.embed_links:
+            await interaction.response.send_message(
+                f"I can't post the raid in {raid_channel.mention}. Give NEXUS **Send Messages** and **Embed Links** there.",
+                ephemeral=True,
+            )
             return
         settings = raid_config.get("raid_settings") or {}
         hp = safe_int((boss or {}).get("hp", (boss or {}).get("health", (boss or {}).get("max_health", 1000))), 1000, 100, 1000000)
@@ -249,29 +262,35 @@ def install(client: discord.Client, management):
             "boss_data": boss or {}, "players": {}, "round": 0,
             "max_players": safe_int(settings.get("max_players", 3), 3, 1, 25),
             "duration_minutes": safe_int((boss or {}).get("duration_minutes", settings.get("duration_minutes", 30)), 30, 2, 720),
-            "channel_id": interaction.channel_id, "created_at": time.time(),
+            "channel_id": raid_channel.id, "created_at": time.time(),
         }
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await save_raid(guild, raid)
         raid_view = activity_view(guild.id)
+        send_kwargs = {"embed": raid_embed(raid), "allowed_mentions": discord.AllowedMentions.none()}
+        if raid_view is not None:
+            send_kwargs["view"] = raid_view
         try:
-            send_kwargs = {"embed": raid_embed(raid), "allowed_mentions": discord.AllowedMentions.none()}
-            if raid_view is not None:
-                send_kwargs["view"] = raid_view
-            await management.send_module_message(interaction.channel, persona="games", **send_kwargs)
-        except (discord.Forbidden, discord.HTTPException, RuntimeError):
-            fallback_kwargs = {"embed": raid_embed(raid)}
-            if raid_view is not None:
-                fallback_kwargs["view"] = raid_view
-            await interaction.channel.send(**fallback_kwargs)
-        await interaction.edit_original_response(content="Raid lobby opened. Players can press **Join** on the raid post or use /raid.")
+            try:
+                raid_message = await management.send_module_message(raid_channel, persona="games", **send_kwargs)
+            except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                raid_message = await raid_channel.send(**send_kwargs)
+        except (discord.Forbidden, discord.HTTPException):
+            await interaction.edit_original_response(
+                content=f"I couldn't post the raid in {raid_channel.mention}. Check NEXUS's channel permissions; no raid was opened."
+            )
+            return
+        raid["message_id"] = getattr(raid_message, "id", None)
+        await save_raid(guild, raid)
+        await interaction.edit_original_response(
+            content=f"Raid lobby opened in {raid_channel.mention}. Players can press **Join** on the raid post."
+        )
         announcement_id = raid_config.get("announcement_channel_id")
         announcement_channel = guild.get_channel(int(announcement_id)) if str(announcement_id or "").isdigit() else None
-        if raid_config.get("announce_raid_openings", True) and isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != interaction.channel_id:
+        if raid_config.get("announce_raid_openings", True) and isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != raid_channel.id:
             try:
                 await management.send_module_message(
                     announcement_channel, persona="games",
-                    content=f"A raid lobby for **{raid['boss_name']}** has opened in <#{interaction.channel_id}>. Use /raid join there to participate.",
+                    content=f"A raid lobby for **{raid['boss_name']}** has opened in {raid_channel.mention}. Use the raid post there to participate.",
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
             except (discord.Forbidden, discord.HTTPException, RuntimeError):
@@ -357,8 +376,14 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
             return
         raid = current_raid(guild)
-        if not raid or raid.get("status") != "active":
-            await interaction.response.send_message("There isn't an active raid battle.", ephemeral=True)
+        if not raid:
+            await interaction.response.send_message("There isn't an open raid right now.", ephemeral=True)
+            return
+        if raid.get("status") != "active":
+            await interaction.response.send_message(
+                "The raid lobby is open, but the battle hasn't started yet. A Raid Manager must press **Start** first.",
+                ephemeral=True,
+            )
             return
         if not in_raid_channel(interaction, raid):
             await interaction.response.send_message("Use the raid's configured activity channel for battle commands.", ephemeral=True)

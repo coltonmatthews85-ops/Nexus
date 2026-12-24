@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b050f">
+<title>Archive · NEXUS</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/motion.js"></script>
+<script defer src="/nexus-fx.js?v=6"></script>
+<script defer src="/guide-data.js?v=3"></script>
+  <script defer src="/nexus-nav.js?v=6"></script>
+  <link rel="stylesheet" href="/preview-blue.css?v=1">
+<link rel="stylesheet" href="/motion.css?v=1">
+<link rel="stylesheet" href="/theme.css?v=4">
+<script defer src="/sparks.js?v=1"></script>
+</head>
+<body>
+<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
+<header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
+<main class="shell">
+<section id="welcome" class="welcome">
+  <div class="eyebrow">NEXUS / PLAY &amp; EXPLORE</div><h1>Keep what<br><span>matters.</span></h1>
+  <p>Save conversations, preserve quotes, and build a searchable record of important moments in your server.</p>
+  <p class="subtle">Redirecting to Discord for secure sign-in. Your server list only includes communities where NEXUS is present and you have Manage Server access.</p>
+</section>
+<section id="app" class="hidden">
+  <div class="page-heading"><div><div class="eyebrow">NEXUS / PLAY &amp; EXPLORE</div><h1>Archive</h1><p class="muted">A private-by-design library for conversations and quotes you intentionally save.</p></div><div class="profile"><img id="avatar" alt=""><span id="username"></span></div></div>
+  <div class="server-picker panel"><label for="guild-select">Servers with NEXUS</label><select id="guild-select"><option value="">Loading your servers…</option></select><div id="guild-status" class="status-line"></div></div>
+  <div id="dashboard-content">
+    <aside class="dashboard-sidebar" aria-label="Archives navigation">
+      <div class="sidebar-server"><span class="server-avatar" id="server-avatar">A</span><span><strong id="sidebar-server-name">Your server</strong><small>Archives dashboard</small></span></div>
+      <div class="sidebar-label">GENERAL</div><nav class="tabs"><button class="tab active" data-tab="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</button></nav>
+      <div class="sidebar-label">MODULE SETTINGS</div><nav class="tabs"><button class="tab" data-tab="identity"><span class="nav-icon" aria-hidden="true">◈</span>Appearance</button></nav>
+      <div class="sidebar-label">ARCHIVE</div><nav class="tabs">
+        <button class="tab" data-tab="settings"><span class="nav-icon" aria-hidden="true">⚙</span>Settings</button>
+        <button class="tab" data-tab="conversations"><span class="nav-icon" aria-hidden="true">▤</span>Conversations</button>
+        <button class="tab" data-tab="quotes"><span class="nav-icon" aria-hidden="true">❞</span>Quotes</button>
+      </nav>
+      <div class="sidebar-footer">NEXUS <span>ARCHIVES</span></div>
+    </aside>
+    <div class="dashboard-main">
+      <section class="module-control panel">
+        <div><div class="eyebrow">MODULE ACCESS</div><h2>ARCHIVES</h2><p class="muted">Turn this module on to publish its commands in this server. When off, only the global NEXUS commands remain available.</p><div id="module-status" class="status-line">Loading module status…</div></div>
+        <label class="switch"><input id="archives-enabled" type="checkbox"><span></span> Enabled</label>
+      </section>
+      <section class="tab-panel overview-panel" id="tab-overview">
+        <div class="section-title"><div><div class="eyebrow">LIBRARY OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>Keep important discussions and memorable messages in one place.</p></div></div>
+        <div class="overview-cards">
+          <article class="overview-card"><span class="overview-icon">▤</span><div><strong>Conversations</strong><small id="conversation-count">0 saved conversations</small></div></article>
+          <article class="overview-card"><span class="overview-icon">❞</span><div><strong>Quotes</strong><small id="quote-count">0 saved quotes</small></div></article>
+          <article class="overview-card"><span class="overview-icon">⌖</span><div><strong>Archive destination</strong><small id="archive-destination-status">Not configured</small></div></article>
+        </div>
+        <div class="overview-note"><strong>How conversation archiving works</strong><p>Use <code>/archive conversation</code> with a first-message link and a last-message link. Give it a title to name the book/page. NEXUS saves the messages in your Book Catalog; add a cover here and recall it later with <code>/archive unshelve</code>.</p></div>
+        <div class="overview-note"><strong>How quoting works</strong><p>Use <code>/quote</code> to save text manually, or right-click a message and choose Apps → Quote message. Quotes are saved to this server's library and posted to the Archive channel.</p></div>
+      </section>
+      <section class="tab-panel hidden identity-panel" id="tab-identity">
+        <div class="section-title"><div><div class="eyebrow">MODULE APPEARANCE</div><h2>Archives appearance</h2><p>Choose the display name and avatar used on archive posts.</p></div></div>
+        <section class="identity-echo-panel">
+          <div class="identity-echo-field"><label for="archive-display-name">Display name</label><input id="archive-display-name" maxlength="80" placeholder="Archives"><small>Choose the name shown on archive posts. Leave blank to use the default Archives identity.</small></div>
+          <div class="identity-echo-field"><label for="archive-avatar-url">Avatar image URL</label><input id="archive-avatar-url" type="url" placeholder="https://…/image.jpg"><small>Paste a public HTTPS PNG, GIF, or JPEG image link. Animated GIFs are supported.</small></div>
+          <div class="identity-echo-field"><label for="archive-avatar-file">Upload downloaded image</label><input id="archive-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>PNG, GIF, or JPEG files. Maximum file size: 10 MB.</small><div class="identity-echo-row"><img id="archive-avatar-preview" alt="Archives profile picture preview" hidden><span id="archive-avatar-file-name">No new image selected</span></div></div>
+          <div class="identity-echo-actions"><button class="primary-button" id="save-identity" type="button">Save identity & access</button><span id="identity-status" class="identity-echo-status"></span></div>
+        </section>
+      </section>
+      <section class="tab-panel hidden" id="tab-settings">
+        <div class="section-title"><div><div class="eyebrow">ARCHIVE CONFIGURATION</div><h2>Settings</h2><p>Choose where saved material is delivered.</p></div></div>
+        <div class="panel controls" style="padding:20px">
+          <label class="wide-field">Archive destination channel<select id="archive-channel" data-nexus-resource-select data-resource-kind="channels" data-placeholder="Choose a text channel…"><option value="">Choose a text channel…</option></select><span class="hint">NEXUS needs View Channel, Send Messages, and Attach Files here. Consider using a private staff-only channel.</span></label>
+          <div class="overview-note"><strong>Conversation capture</strong><p>Only explicitly requested message ranges are archived. The bot does not continuously record channel conversations. The source channel must allow View Channel and Read Message History; the requester must have Manage Messages.</p></div>
+          <div class="actions"><button class="primary-button" id="save-settings" type="button">Save settings</button><span id="settings-status" class="save-status"></span></div>
+        </div>
+      </section>
+      <section class="tab-panel hidden" id="tab-conversations">
+        <div class="section-title"><div><div class="eyebrow">SAVED RECORDS</div><h2>Book Catalog</h2><p>Browse your saved conversations like a library. Find them later by title, channel, or message text.</p></div><button class="primary-button" id="refresh-library" type="button">Refresh</button></div>
+        <div class="archive-search"><input id="conversation-search" type="search" placeholder="Search books by title, channel, or message…" aria-label="Search conversation books"></div>
+        <div id="conversation-list" class="archive-list"><p class="hint">No conversations saved yet.</p></div>
+      </section>
+      <section class="tab-panel hidden" id="tab-quotes">
+        <div class="section-title"><div><div class="eyebrow">SAVED RECORDS</div><h2>Quotes</h2><p>Give memorable lines a title, keep their attribution, and find them again by title, text, or speaker.</p></div></div>
+        <div class="archive-search quote-search"><input id="quote-search" type="search" placeholder="Search quotes by title or words…" aria-label="Search quotes"><input id="quote-author-search" type="search" placeholder="Filter by who said it…" aria-label="Filter quotes by speaker"></div>
+        <div id="quote-list" class="archive-list"><p class="hint">No quotes saved yet.</p></div>
+      </section>
+    </div>
+  </div>
+</section>
+<div id="toast" role="status" aria-live="polite"></div>
+</main>
+<script src="/resource-selects.js?v=3"></script><script src="/archives.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS Community</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/nexus-fx.js?v=6"></script>
+<script defer src="/guide-data.js?v=3"></script>
+  <script defer src="/nexus-nav.js?v=6"></script>
+<link rel="stylesheet" href="/theme.css?v=4">
+<style>main{max-width:900px;margin:auto;padding:24px}main .panel{padding:18px;margin:14px 0}</style>
+<script defer src="/sparks.js?v=1"></script>
+</head>
+<body>
+<main>
+<a href="/">NEXUS</a>
+<h1>Community</h1>
+<p>Roadmap voting, introduction cards and server recaps. Choose what your server uses.</p>
+<p id="status" role="status">Loading…</p>
+<div id="dash" hidden>
+  <label>Server <select id="server"></select></label>
+  <section class="panel"><h2>Module</h2><label class="feature-row"><input id="module" type="checkbox"><span><strong>Community</strong><small>Master switch for the features below.</small></span></label></section>
+  <section class="panel"><h2>Features</h2><div id="features" class="feature-grid"></div></section>
+  <section class="panel"><h2>Public pages</h2><p><a id="hub">Server hub</a> · <a id="roadmap">Roadmap board</a></p></section>
+</div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  async function api(url, options) {
+    const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
+    const body = await r.text();
+    let data; try { data = JSON.parse(body); } catch { data = { detail: body }; }
+    if (!r.ok) throw Object.assign(new Error(data.detail || data.error || "Request failed."), { status: r.status });
+    return data;
+  }
+  const url = () => `/api/dashboard/guilds/${encodeURIComponent($("server").value)}/config`;
+  async function save(input, values, label) {
+    const wanted = input.checked; input.disabled = true; $("status").textContent = "Saving…";
+    try {
+      await api(url(), { method: "PATCH", body: JSON.stringify({ section: "modules", values }) });
+      $("status").textContent = label + (wanted ? " is on." : " is off.");
+    } catch (e) { input.checked = !wanted; $("status").textContent = e.message; }
+    input.disabled = false;
+  }
+  async function load() {
+    const id = $("server").value;
+    $("module").disabled = true; $("features").replaceChildren(); $("status").textContent = "Loading…";
+    $("hub").href = "/hub?guild_id=" + id; $("roadmap").href = "/roadmap?guild_id=" + id;
+    try {
+      const data = await api(url());
+      if (id !== $("server").value) return;
+      $("module").checked = !!data.modules?.community; $("module").disabled = false;
+      for (const f of (data.features || []).filter(f => f.module === "community")) {
+        const row = document.createElement("label"), input = document.createElement("input"), text = document.createElement("span");
+        row.className = "feature-row"; input.type = "checkbox"; input.checked = f.on;
+        text.append(Object.assign(document.createElement("strong"), { textContent: f.label }), Object.assign(document.createElement("small"), { textContent: f.help }));
+        input.onchange = () => save(input, { features: { [f.key]: input.checked } }, f.label);
+        row.append(input, text); $("features").append(row);
+      }
+      $("status").textContent = "";
+    } catch (e) { $("status").textContent = e.message; }
+  }
+  $("module").onchange = () => save($("module"), { community: $("module").checked }, "Community");
+  $("server").onchange = load;
+  api("/api/dashboard/guilds").then(data => {
+    if (!data.guilds.length) { $("status").textContent = "No servers you can manage were found."; return; }
+    $("server").replaceChildren(...data.guilds.map(g => new Option(g.name, g.id)));
+    $("dash").hidden = false; load();
+  }).catch(e => {
+    $("status").textContent = e.status === 401 ? "Sign in to manage your server. " : e.message;
+    if (e.status === 401) $("status").append(Object.assign(document.createElement("a"), { href: "/auth/discord/login", textContent: "Sign in with Discord" }));
+  });
+})();
+</script>
+</body>
+</html>

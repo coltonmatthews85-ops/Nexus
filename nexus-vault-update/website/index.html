@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b050f">
+<meta name="description" content="NEXUS is one Discord bot made of independent modules: server management, an assistant, games and archives. Switch on only what your server needs.">
+<title>NEXUS — One invite. A whole orbit of tools.</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/nexus-fx.js?v=6"></script>
+<script defer src="/guide-data.js?v=3"></script>
+  <script defer src="/nexus-nav.js?v=6"></script>
+<style>
+/* ---------- landing-only composition (tokens come from nexus-ui.css) ---------- */
+.land-wrap{width:min(1200px,calc(100% - 48px));margin:0 auto}
+.site-topbar .land-links{display:flex;align-items:center;gap:4px;margin-left:18px}
+.site-topbar .land-links a{display:inline-flex;align-items:center;height:36px;padding:0 13px;border-radius:10px;color:var(--nv-muted)!important;font:600 13.5px "DM Sans",sans-serif!important;border:1px solid transparent;transition:color .2s,background .2s,border-color .2s}
+.site-topbar .land-links a:hover{color:#fff!important;background:rgba(123,92,255,.14);border-color:rgba(160,140,255,.25)}
+.site-topbar .top-actions .nx-palette-btn .nx-palette-label{display:inline}
+.site-topbar .top-actions .btn.primary{height:40px!important;min-height:40px!important;padding:0 18px!important;font-size:13px!important}
+
+/* hero */
+.hero{padding:70px 0 54px;position:relative}
+.hero-grid{display:grid;grid-template-columns:1.04fr .96fr;gap:36px;align-items:center}
+.hero h1{font-size:clamp(44px,5.8vw,72px);line-height:.96;letter-spacing:-.055em;margin:22px 0 22px;font-weight:700}
+.hero h1 em{font-style:normal;background:linear-gradient(120deg,#fff 10%,var(--nv-ice) 42%,var(--nv-iris) 85%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:nxShimmer 7s linear infinite}
+@keyframes nxShimmer{to{background-position:-220% 0}}
+.ln{display:block;overflow:hidden;padding-bottom:.08em}
+.ln>span{display:block;transform:translateY(112%);animation:lnRise 1s cubic-bezier(.2,.8,.2,1) .12s forwards}
+.ln:nth-child(2)>span{animation-delay:.26s}
+@keyframes lnRise{to{transform:none}}
+.hero .lead{max-width:540px;color:var(--nv-muted);font-size:17.5px;line-height:1.7;margin:0 0 30px;animation:fu .9s cubic-bezier(.2,.8,.2,1) .5s both}
+.hero .pill{animation:fu .9s cubic-bezier(.2,.8,.2,1) both}
+.hero .cta{display:flex;flex-wrap:wrap;gap:12px;animation:fu .9s cubic-bezier(.2,.8,.2,1) .64s both}
+.hero .cta .btn{min-height:48px!important;padding:0 22px!important;font-size:14px!important}
+.hero .cta .btn.lead-link{background:transparent!important;border-color:transparent!important;color:var(--nv-ice)!important;box-shadow:none!important;padding:0 14px!important}
+.hero .cta .btn.lead-link:hover{background:rgba(142,177,210,.1)!important;color:#fff!important;transform:translateX(3px)!important}
+@keyframes fu{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:42px;padding-top:24px;border-top:1px solid var(--nv-line);animation:fu .9s cubic-bezier(.2,.8,.2,1) .78s both}
+.stats>div{position:relative;padding-left:14px}
+.stats>div::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:99px;background:linear-gradient(var(--nv-iris),var(--nv-ice));opacity:.65;transition:transform .3s var(--nv-ease)}
+.stats>div:hover::before{transform:scaleY(1.25)}
+.stats b{display:inline-block;transition:transform .35s var(--nv-ease)}
+.stats>div:hover b{transform:translateY(-2px) scale(1.06)}
+.stats b{display:block;font:700 32px/1 "Space Grotesk",sans-serif;letter-spacing:-.04em;background:linear-gradient(120deg,#fff,var(--nv-ice));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.stats span{display:block;margin-top:6px;font-size:12.5px;color:var(--nv-muted);letter-spacing:.02em}
+
+/* orbit stage */
+.hero-stage{position:relative;width:100%;max-width:590px;aspect-ratio:1;margin-left:auto;perspective:1100px;animation:fu 1.1s cubic-bezier(.2,.8,.2,1) .15s both}
+.hero-stage::before{content:"";position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle,rgba(123,92,255,.28),transparent 65%);filter:blur(18px);animation:nxPulse 6s ease-in-out infinite}
+.orbit-svg{position:relative;width:100%;height:100%;overflow:visible;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s ease-out;transform-style:preserve-3d}
+.orbit-svg .ring{fill:none;stroke:var(--nv-ice);stroke-opacity:.22;stroke-width:1.2}
+.orbit-svg .ring.dash{stroke-dasharray:2 9;stroke-linecap:round;stroke-width:2}
+.orbit-svg .rot{transform-origin:320px 320px;animation:nxOrbit var(--t,50s) linear infinite}
+.orbit-svg .rot.rev{animation-direction:reverse}
+@keyframes nxOrbit{to{transform:rotate(360deg)}}
+.orbit-svg .dot{fill:var(--nv-ice);filter:drop-shadow(0 0 6px rgba(142,177,210,.9))}
+.orbit-svg .dot.iris{fill:#8faed8;filter:drop-shadow(0 0 8px rgba(123,92,255,.95))}
+.orb-node{cursor:pointer}
+.orb-node .orb-disc{fill:#142b49;stroke:rgba(160,140,255,.45);stroke-width:1.5;transition:fill .25s,stroke .25s,filter .25s}
+.orb-node:hover .orb-disc,.orb-node.active .orb-disc{fill:#203b5c;stroke:var(--nv-ice);filter:drop-shadow(0 0 16px rgba(123,92,255,.9))}
+.orb-node .orb-glyph{fill:#f0f4fb;font:600 26px "Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;text-anchor:middle;transform-box:fill-box;transform-origin:center;transition:transform .8s var(--nv-ease)}
+.orb-node:hover .orb-glyph{transform:rotate(360deg) scale(1.08)}
+.orb-node.active .orb-glyph{animation:nxSpinOnce .8s var(--nv-ease) both}
+.orb-node .orb-label{fill:#d5e2f3;font:600 13px "Space Grotesk",sans-serif;text-anchor:middle;letter-spacing:.02em}
+.orb-node .orb-sub{fill:#8faed8;font:600 9.5px "Space Grotesk",sans-serif;text-anchor:middle;letter-spacing:.16em}
+.orb-ping{fill:none;stroke:var(--nv-iris);stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:orbPing 3.2s ease-out infinite;opacity:0}
+@keyframes orbPing{0%{opacity:.75;transform:scale(1)}100%{opacity:0;transform:scale(1.9)}}
+.orb-core-mark{fill:none;stroke:url(#coreGrad);stroke-width:6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 10px rgba(123,92,255,.55))}
+.orb-core-node{fill:#f0f4fb;transform-box:fill-box;transform-origin:center;animation:coreTw 3.6s ease-in-out infinite}
+.orb-core-node:nth-child(2n){animation-delay:.8s}
+@keyframes coreTw{50%{opacity:.55;transform:scale(1.28)}}
+.orb-core-ring{fill:none;stroke:var(--nv-iris);stroke-width:1.5;transform-origin:320px 320px;animation:nxPulse 3.6s ease-in-out infinite}
+.orb-hint{position:absolute;left:50%;bottom:2%;transform:translateX(-50%);font:600 11px "Space Grotesk",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--nv-faint);white-space:nowrap}
+
+/* marquee */
+.marq{border-top:1px solid var(--nv-line);border-bottom:1px solid var(--nv-line);overflow:hidden;padding:20px 0;margin:18px 0 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.marq .track{display:flex;width:max-content;animation:mq 36s linear infinite}
+.marq:hover .track{animation-play-state:paused}
+.marq .track span{font:600 clamp(20px,2.7vw,29px) "Space Grotesk",sans-serif;letter-spacing:-.02em;color:#857fa9;white-space:nowrap;transition:color .2s;display:inline-flex;align-items:center}
+.marq .track span:hover{color:#fff}
+.marq .track span::after{content:"✦";display:inline-block;margin:0 34px;color:var(--nv-iris);font-size:.62em;vertical-align:middle;animation:nxSpinOnce 6s linear infinite}
+@keyframes mq{to{transform:translateX(-50%)}}
+
+/* sections */
+.land-section{padding:86px 0}
+.land-head{display:flex;justify-content:space-between;align-items:flex-end;gap:30px;flex-wrap:wrap;margin-bottom:38px}
+.land-head h2{font-size:clamp(32px,4.4vw,52px);line-height:1.02;letter-spacing:-.045em;margin-top:12px;font-weight:700}
+.land-head h2 em{font-style:normal;background:linear-gradient(120deg,#fff 5%,var(--nv-ice) 36%,var(--nv-iris) 52%,#fff 68%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:nxShimmer 8s linear infinite}
+.land-head p{max-width:430px;color:var(--nv-muted);margin:0;font-size:15px;line-height:1.7}
+
+/* interactive module explorer with big even tabs */
+.explorer{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(0,1.35fr);gap:20px;align-items:stretch}
+.explorer-tabs{display:grid;grid-auto-rows:1fr;gap:12px;align-content:stretch}
+.exp-tab{position:relative;display:flex!important;align-items:center;gap:14px;width:100%;min-height:88px;height:auto!important;padding:16px 18px!important;border-radius:16px!important;border:1px solid var(--nv-line)!important;background:rgba(13,9,40,.6)!important;color:#c3bce6!important;text-align:left;cursor:pointer;overflow:hidden;box-shadow:none!important;transition:background .3s var(--nv-ease),border-color .3s var(--nv-ease),transform .3s var(--nv-ease),box-shadow .3s var(--nv-ease)!important}
+.exp-tab::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:99px;background:linear-gradient(var(--nv-iris),var(--nv-ice));transform:scaleY(0);transition:transform .34s var(--nv-ease)}
+.exp-tab:hover{background:rgba(123,92,255,.13)!important;border-color:rgba(160,140,255,.35)!important;color:#fff!important;transform:translateX(4px)!important}
+.exp-tab.active{background:linear-gradient(100deg,rgba(106,76,240,.42),rgba(55,23,153,.16) 72%,rgba(13,9,40,.6))!important;border-color:rgba(160,140,255,.55)!important;color:#fff!important;box-shadow:0 18px 42px -26px rgba(123,92,255,1)!important;transform:none!important}
+.exp-tab.active::before{transform:scaleY(1)}
+.exp-tab .nav-icon{flex:0 0 40px!important;width:40px!important;height:40px!important;min-width:40px!important;border-radius:12px!important;font-size:19px!important;background:rgba(123,92,255,.16);color:#d5ccff!important}
+.exp-tab:hover .nav-icon{transform:rotate(360deg) scale(1.08);background:rgba(123,92,255,.34)}
+.exp-tab.active .nav-icon{animation:nxSpinOnce .85s var(--nv-ease) both;background:var(--nv-grad);color:#fff!important;box-shadow:0 0 20px -4px rgba(123,92,255,.9)}
+.exp-tab.active:hover .nav-icon{animation:none;transform:rotate(360deg) scale(1.08)}
+.exp-tab-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.exp-tab-copy small{font:700 10px "Space Grotesk",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--nv-ice)}
+.exp-tab-copy strong{font:700 17px "Space Grotesk",sans-serif;letter-spacing:-.02em}
+.exp-tab-copy span{font-size:12.5px;color:var(--nv-muted);line-height:1.45}
+.exp-tab .exp-arrow{color:var(--nv-faint);font-size:15px;transition:transform .3s var(--nv-ease),color .3s}
+.exp-tab:hover .exp-arrow,.exp-tab.active .exp-arrow{transform:translateX(4px);color:#fff}
+.exp-tab.active .exp-arrow{animation:nxNudge 1.8s ease-in-out infinite}
+.exp-tab.active::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,rgba(123,92,255,.28),transparent 68%);pointer-events:none;animation:nxPulse 5s ease-in-out infinite}
+
+.explorer-panel{position:relative;border:1px solid var(--nv-line);border-radius:22px;background:var(--nv-glass);box-shadow:var(--nv-shadow);padding:28px;overflow:hidden;min-height:420px}
+.explorer-panel::before{content:"";position:absolute;inset:-40% -20% auto auto;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(123,92,255,.22),transparent 65%);pointer-events:none}
+.explorer-panel.swap{animation:nxIn .42s var(--nv-ease) both}
+.explorer-panel .exp-body{position:relative;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:26px;align-items:center}
+.exp-tag{display:inline-flex;align-items:center;gap:8px;font:700 10.5px "Space Grotesk",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--nv-ice)}
+.exp-body h3{font-size:clamp(26px,3vw,36px);letter-spacing:-.04em;margin:12px 0 12px;line-height:1.05}
+.exp-body p{color:var(--nv-muted);font-size:15px;line-height:1.7;margin:0 0 18px}
+.exp-points{display:grid;gap:9px;margin:0 0 22px;padding:0;list-style:none}
+.exp-points li{display:flex;align-items:flex-start;gap:10px;font-size:13.5px;color:#ddd7f6}
+.exp-points li i{flex:0 0 20px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:rgba(123,92,255,.18);border:1px solid rgba(160,140,255,.35);color:var(--nv-ice);font-style:normal;font-size:11px;margin-top:1px}
+.exp-chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:22px}
+.exp-chips span{padding:5px 11px;font-size:12px;border-radius:99px;background:rgba(123,92,255,.12);border:1px solid rgba(160,140,255,.25);color:#d8d1f8}
+.exp-cta{display:flex;gap:10px;flex-wrap:wrap}
+.exp-mock{border:1px solid var(--nv-line);border-radius:18px;background:linear-gradient(165deg,rgba(27,19,74,.9),rgba(9,6,30,.95));padding:16px;box-shadow:0 24px 60px -30px #000;animation:nxFloat 7s ease-in-out infinite}
+.mock-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;font:700 10px "Space Grotesk",sans-serif;letter-spacing:.15em;text-transform:uppercase;color:var(--nv-faint)}
+.mock-head b{display:inline-flex;align-items:center;gap:6px;color:var(--nv-mint);font-weight:700}
+.mock-head b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--nv-mint);box-shadow:0 0 8px var(--nv-mint)}
+.mock-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:11px;background:rgba(7,5,26,.55);border:1px solid rgba(64,52,142,.4);margin-bottom:8px;font-size:12.5px;color:#ded9f6}
+.mock-row:last-child{margin-bottom:0}
+.mock-dot{display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;border-radius:8px;background:rgba(123,92,255,.2);color:#d7ceff;font-size:12px;transition:transform .7s var(--nv-ease)}
+.exp-mock:hover .mock-dot{transform:rotate(360deg)}
+.mock-row em{margin-left:auto;font-style:normal;font-size:10.5px;font-weight:700;color:var(--nv-mint);letter-spacing:.04em}
+.mock-row em.warn{color:var(--nv-amber)}
+.mock-bubble{padding:10px 12px;border-radius:14px;font-size:12.5px;line-height:1.55;margin-bottom:8px;max-width:92%}
+.mock-bubble.user{background:rgba(123,92,255,.24);border:1px solid rgba(160,140,255,.3);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+.mock-bubble.bot{background:rgba(142,177,210,.1);border:1px solid rgba(142,177,210,.25);color:#e3e9f7;border-bottom-left-radius:4px}
+.mock-boss{padding:12px;border-radius:14px;background:linear-gradient(135deg,rgba(123,92,255,.32),rgba(55,23,153,.18));border:1px solid rgba(160,140,255,.35);margin-bottom:9px}
+.mock-boss strong{display:block;font:700 15px "Space Grotesk",sans-serif;margin-bottom:4px}
+.mock-boss small{color:var(--nv-muted);font-size:11.5px}
+.mock-bar{height:7px;border-radius:99px;background:rgba(7,5,26,.7);margin-top:9px;overflow:hidden}
+.mock-bar i{display:block;height:100%;width:72%;border-radius:99px;background:linear-gradient(90deg,var(--nv-mint),var(--nv-ice))}
+.mock-book{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;background:rgba(7,5,26,.55);border:1px solid rgba(64,52,142,.45)}
+.mock-cover{flex:0 0 54px;width:54px;height:72px;border-radius:4px 9px 9px 4px;background:linear-gradient(145deg,#4a3fb0,#20334b 60%,#111a29);box-shadow:4px 4px 0 #0b050f,6px 6px 0 #3b2f86;display:grid;place-items:center;color:#d8d1ff;font-size:18px}
+.mock-book strong{display:block;font-size:13px;margin-bottom:3px}
+.mock-book small{color:var(--nv-muted);font-size:11.5px;line-height:1.45;display:block}
+
+/* flow: steps + interactive command deck */
+.flow-grid{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:26px;align-items:stretch}
+.steps{display:grid;grid-auto-rows:1fr;gap:14px;align-content:stretch}
+.step{position:relative;display:flex;align-items:center;gap:16px;height:100%;padding:20px 22px;border:1px solid var(--nv-line);border-radius:18px;background:var(--nv-glass);overflow:hidden;transition:border-color .28s,transform .28s var(--nv-ease),box-shadow .28s var(--nv-ease)}
+.step::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:99px;background:linear-gradient(var(--nv-iris),var(--nv-ice));transform:scaleY(0);transition:transform .34s var(--nv-ease)}
+.step:hover::before{transform:scaleY(1)}
+.step:hover{box-shadow:0 18px 42px -26px rgba(123,92,255,.9)}
+.step:hover{border-color:rgba(123,92,255,.55);transform:translateY(-3px)}
+.step-num{flex:0 0 46px;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:rgba(123,92,255,.16);border:1px solid rgba(160,140,255,.32);font:700 15px "Space Grotesk",sans-serif;color:#dcd4ff;transition:transform .75s var(--nv-ease),background .3s,color .3s}
+.step:hover .step-num{transform:rotate(360deg);background:var(--nv-grad);color:#fff;box-shadow:0 0 20px -4px rgba(123,92,255,.9)}
+.step h3{font-size:18px;margin:2px 0 6px;letter-spacing:-.02em}
+.step p{margin:0;color:var(--nv-muted);font-size:13.5px;line-height:1.65}
+.terminal{position:relative;border:1px solid var(--nv-line);border-radius:20px;background:linear-gradient(170deg,rgba(16,11,50,.96),rgba(6,4,22,.98));box-shadow:var(--nv-shadow);overflow:hidden;display:flex;flex-direction:column}
+.terminal::before{content:"";position:absolute;inset:-40% -20% auto auto;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(123,92,255,.16),transparent 68%);pointer-events:none}
+.term-bar{display:flex;align-items:center;gap:8px;padding:13px 16px;border-bottom:1px solid rgba(64,52,142,.45);font:600 12px ui-monospace,Consolas,monospace;color:var(--nv-muted)}
+.term-bar i{width:10px;height:10px;border-radius:50%;background:#3d3290}
+.term-bar i:nth-child(1){background:#ff8fa8}.term-bar i:nth-child(2){background:#f0c879}.term-bar i:nth-child(3){background:#7fd1ae}
+.term-bar span{margin-left:8px}
+.term-cmds{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 4px}
+.term-cmds button{min-height:34px!important;height:auto!important;padding:0 12px!important;border-radius:9px!important;border:1px solid rgba(160,140,255,.28)!important;background:rgba(123,92,255,.1)!important;color:#d9d2ff!important;font:600 12px ui-monospace,Consolas,monospace!important;box-shadow:none!important;transition:background .2s,transform .2s,border-color .2s!important}
+.term-cmds button::after{display:none!important}
+.term-cmds button:hover{background:rgba(123,92,255,.26)!important;border-color:rgba(160,140,255,.6)!important;transform:translateY(-1px)!important}
+.term-cmds button.active{background:var(--nv-grad)!important;border-color:rgba(170,150,255,.55)!important;color:#fff!important}
+.term-out{flex:1;padding:14px 18px 20px;font:500 13px/1.75 ui-monospace,SFMono-Regular,Consolas,monospace;min-height:220px}
+.t-cmd{color:var(--nv-ice)}
+.t-cmd::before{content:"› ";color:var(--nv-iris)}
+.t-line{color:#ddd8f7;animation:nxIn .3s ease both}
+.t-line.dim{color:var(--nv-muted)}
+.t-line.ok{color:var(--nv-mint)}
+.t-cursor{display:inline-block;width:8px;height:15px;vertical-align:-2px;background:var(--nv-ice);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* cta band */
+.band-wrap{padding:20px 0 90px}
+.band{text-align:center;padding:72px 26px;border-radius:28px;border:1px solid transparent;background:radial-gradient(620px 260px at 50% 0,rgba(123,92,255,.34),transparent 70%) padding-box,linear-gradient(170deg,rgba(22,15,64,.92),rgba(8,6,28,.96)) padding-box,conic-gradient(from var(--a,0deg),transparent 52%,var(--nv-iris),var(--nv-ice),transparent) border-box;animation:ang 8s linear infinite,nxIn .7s var(--nv-ease) both}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes ang{to{--a:360deg}}
+.band h2{font-size:clamp(32px,5vw,56px);line-height:1.02;letter-spacing:-.05em;margin-bottom:14px}
+.band h2 em{font-style:normal;background:linear-gradient(120deg,#fff,var(--nv-ice) 50%,var(--nv-iris));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.band p{color:var(--nv-muted);max-width:480px;margin:0 auto 28px;font-size:15.5px;line-height:1.7}
+.band .cta{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.band .btn{min-height:48px!important;padding:0 24px!important}
+.land-foot{padding:34px 0 46px;color:var(--nv-muted);font-size:12.5px;border-top:1px solid var(--nv-line)}
+.land-foot .land-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px) minmax(0,1fr);align-items:center;gap:20px 28px}
+.land-foot .land-wrap>div{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.land-foot .land-wrap>small{max-width:420px;opacity:.8;line-height:1.65;text-align:center;justify-self:center}
+.land-foot .land-wrap>span{justify-self:end;white-space:nowrap}
+
+/* scroll reveal */
+html.js .rv{opacity:0;transform:translateY(34px) scale(.985);transition:opacity .75s,transform .85s cubic-bezier(.2,.8,.2,1);transition-delay:var(--sd,0s)}
+html.js .rv.in{opacity:1;transform:none}
+
+@media(max-width:1040px){
+  .hero-grid{grid-template-columns:1fr;gap:20px}
+  .hero-stage{max-width:470px;margin:0 auto}
+  .explorer{grid-template-columns:1fr}
+  .explorer-tabs{grid-auto-rows:auto;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flow-grid{grid-template-columns:1fr}
+}
+@media(max-width:780px){
+  .site-topbar .land-links{display:none}
+  .land-foot .land-wrap{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .land-foot .land-wrap>div{align-items:center}
+  .land-foot .land-wrap>span{justify-self:center}
+  .stats{gap:12px}
+  .hero{padding:42px 0 36px}
+  .hero h1{font-size:clamp(40px,11.5vw,58px)}
+  .hero .lead{font-size:15.5px}
+  .stats{gap:22px;margin-top:30px}
+  .explorer-tabs{grid-template-columns:1fr}
+  .explorer-panel{padding:20px}
+  .explorer-panel .exp-body{grid-template-columns:1fr;gap:18px}
+  .exp-mock{animation:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .ln>span{transform:none!important}
+  .hero .lead,.hero .pill,.hero .cta,.stats,.hero-stage{animation:none!important}
+  html.js .rv{opacity:1!important;transform:none!important}
+  .orbit-svg .rot{animation:none!important}
+  .marq .track{animation:none!important}
+  .band{animation:none!important}
+  .explorer-panel.swap,.exp-mock{animation:none!important}
+}
+</style>
+<script>document.documentElement.classList.add("js")</script>
+  <link rel="stylesheet" href="/preview-blue.css?v=1">
+<link rel="stylesheet" href="/motion.css?v=1">
+<link rel="stylesheet" href="/theme.css?v=4">
+<script defer src="/sparks.js?v=1"></script>
+</head>
+<body>
+<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
+<header class="topbar site-topbar" data-nx-simple>
+  <a class="brand" href="/" aria-label="NEXUS home"><img src="/logo.svg" alt="">NEXUS</a>
+  <nav class="land-links" aria-label="Primary">
+    <a href="#modules">Modules</a>
+    <a href="#flow">How it works</a>
+    <a href="/server-management">Dashboard</a>
+  </nav>
+  <div class="top-actions">
+    <a class="btn primary" href="https://discord.com/oauth2/authorize?client_id=1578591755048063149&scope=bot%20applications.commands&permissions=8">Add to Discord</a>
+  </div>
+</header>
+
+<main>
+<section class="hero"><div class="land-wrap hero-grid">
+  <div>
+    <span class="pill"><i></i> Open beta · 5 modules, 1 bot</span>
+    <h1><span class="ln"><span>One invite.</span></span><span class="ln"><span>A whole <em>orbit</em> of tools.</span></span></h1>
+    <p class="lead">NEXUS is one Discord bot built from independent modules — a full server control deck, an assistant that answers to its name, boss raids with a workshop, a library for what matters, and community tools your members use together. Switch on what your community needs. Leave the rest dark.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://discord.com/oauth2/authorize?client_id=1578591755048063149&scope=bot%20applications.commands&permissions=8">Add to Discord</a>
+      <a class="btn" href="/server-management">Open dashboard</a>
+      <a class="btn lead-link" href="#modules">Explore modules ↓</a>
+    </div>
+    <div class="stats">
+      <div><b data-n="5">5</b><span>independent modules</span></div>
+      <div><b data-n="1">1</b><span>bot to invite</span></div>
+      <div><b data-n="0" data-from="60">0</b><span>clutter by default</span></div>
+    </div>
+  </div>
+  <div class="hero-stage" id="stage">
+    <svg class="orbit-svg" id="orbit" viewBox="0 0 640 640" role="img" aria-label="NEXUS orbit map: Server Management, Echo, Games and Archive around the NEXUS core">
+      <defs>
+        <linearGradient id="coreGrad" x1="233" y1="233" x2="407" y2="407" gradientUnits="userSpaceOnUse"><stop stop-color="#f4f7fc"/><stop offset=".55" stop-color="#8faed8"/><stop offset="1" stop-color="#4d71b8"/></linearGradient>
+        <radialGradient id="discGrad" cx=".5" cy=".35" r=".7"><stop stop-color="#33209e"/><stop offset="1" stop-color="#142b49"/></radialGradient>
+        <filter id="softGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      </defs>
+
+      <!-- rotating orbit rings + satellites -->
+      <g class="rot" style="--t:70s"><circle class="ring dash" cx="320" cy="320" r="262"/></g>
+      <g class="rot rev" style="--t:52s"><circle class="ring" cx="320" cy="320" r="214"/><circle class="dot iris" cx="320" cy="106" r="5" filter="url(#softGlow)"/></g>
+      <g class="rot" style="--t:38s"><circle class="ring dash" cx="320" cy="320" r="168" stroke-opacity=".34"/><circle class="dot" cx="488" cy="320" r="4.5" filter="url(#softGlow)"/><circle class="dot iris" cx="152" cy="320" r="3.5" filter="url(#softGlow)"/></g>
+      <g class="rot rev" style="--t:28s"><circle class="ring" cx="320" cy="320" r="116" stroke-opacity=".28"/><circle class="dot" cx="320" cy="204" r="4" filter="url(#softGlow)"/></g>
+
+      <!-- NEXUS core mark -->
+      <circle class="orb-core-ring" cx="320" cy="320" r="96"/>
+      <g transform="translate(233 233) scale(.68)" filter="url(#softGlow)">
+        <g class="orb-core-mark">
+          <path d="M43 205V51l170 154V51"/>
+          <path d="M43 51l170 154M43 205L128 51l85 154M43 128l85-77 85 77-85 77z" opacity=".9"/>
+          <path d="M43 128l85 0 85-77M128 51v154" opacity=".62"/>
+        </g>
+        <g fill="#f4f7fc">
+          <circle class="orb-core-node" cx="43" cy="51" r="5.5"/><circle class="orb-core-node" cx="43" cy="128" r="5.5"/><circle class="orb-core-node" cx="43" cy="205" r="5.5"/>
+          <circle class="orb-core-node" cx="128" cy="51" r="5.5"/><circle class="orb-core-node" cx="213" cy="51" r="5.5"/><circle class="orb-core-node" cx="213" cy="128" r="5.5"/><circle class="orb-core-node" cx="213" cy="205" r="5.5"/><circle class="orb-core-node" cx="128" cy="205" r="5.5"/>
+          <circle class="orb-core-node" cx="128" cy="128" r="6.5" fill="#b4a5ff"/>
+        </g>
+      </g>
+
+      <!-- five clickable module nodes -->
+      <g class="orb-node" data-mod="sm" tabindex="0" role="button" aria-label="Server Management">
+        <circle class="orb-ping" cx="320" cy="106" r="36"/>
+        <circle class="orb-disc" cx="320" cy="106" r="34" fill="url(#discGrad)"/>
+        <text class="orb-glyph" x="320" y="115">⌘</text>
+        <text class="orb-label" x="320" y="48">Server Management</text>
+        <text class="orb-sub" x="320" y="30">MANAGE</text>
+      </g>
+      <g class="orb-node" data-mod="echo" tabindex="0" role="button" aria-label="Echo">
+        <circle class="orb-ping" cx="534" cy="320" r="36" style="animation-delay:.8s"/>
+        <circle class="orb-disc" cx="534" cy="320" r="34" fill="url(#discGrad)"/>
+        <text class="orb-glyph" x="534" y="329">◉</text>
+        <text class="orb-label" x="534" y="378">Echo</text>
+        <text class="orb-sub" x="534" y="396">ASSISTANT</text>
+      </g>
+      <g class="orb-node" data-mod="games" tabindex="0" role="button" aria-label="Games and Raid Workshop">
+        <circle class="orb-ping" cx="320" cy="534" r="36" style="animation-delay:1.6s"/>
+        <circle class="orb-disc" cx="320" cy="534" r="34" fill="url(#discGrad)"/>
+        <text class="orb-glyph" x="320" y="543">◇</text>
+        <text class="orb-label" x="320" y="592">Games</text>
+        <text class="orb-sub" x="320" y="610">RAIDS · WORKSHOP</text>
+      </g>
+      <g class="orb-node" data-mod="community" tabindex="0" role="button" aria-label="Community">
+        <circle class="orb-ping" cx="471" cy="471" r="36" style="animation-delay:3.2s"/>
+        <circle class="orb-disc" cx="471" cy="471" r="34" fill="url(#discGrad)"/>
+        <text class="orb-glyph" x="471" y="480">✚</text>
+        <text class="orb-label" x="471" y="529">Community</text>
+        <text class="orb-sub" x="471" y="547">TOGETHER</text>
+      </g>
+      <g class="orb-node" data-mod="archive" tabindex="0" role="button" aria-label="Archive">
+        <circle class="orb-ping" cx="106" cy="320" r="36" style="animation-delay:2.4s"/>
+        <circle class="orb-disc" cx="106" cy="320" r="34" fill="url(#discGrad)"/>
+        <text class="orb-glyph" x="106" y="329">▤</text>
+        <text class="orb-label" x="106" y="378">Archive</text>
+        <text class="orb-sub" x="106" y="396">LIBRARY</text>
+      </g>
+    </svg>
+    <div class="orb-hint">Tap a module to explore</div>
+  </div>
+</div></section>
+
+<div class="marq" aria-hidden="true"><div class="track"><span>Server Management</span><span>Echo</span><span>Games</span><span>Raid Workshop</span><span>Archive</span><span>Community</span><span>AutoMod</span><span>Tickets</span><span>Welcome Cards</span><span>Boss Raids</span><span>Verification</span><span>Logging</span></div></div>
+
+<section class="land-section" id="try"><div class="land-wrap" style="max-width:620px;text-align:center">
+  <div class="eyebrow">✦ Try it right here · practice fight, nothing is saved</div>
+  <h2>Think you can beat it?</h2>
+  <div id="demo-boss" style="font-size:72px" aria-hidden="true">👹</div>
+  <p id="demo-hp" role="status"></p>
+  <p id="demo-log" role="status">Pick a move. The boss hits back.</p>
+  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+    <button class="btn primary" data-move="hit" type="button">✨ Pulse</button>
+    <button class="btn" data-move="big" type="button">🌟 Surge</button>
+    <button class="btn" data-move="heal" type="button">💚 Mend</button>
+    <a class="btn" href="/guide">How raids work</a>
+  </div>
+</div></section>
+<script>
+(() => {
+  let boss, you, mends, wait;
+  const $ = id => document.getElementById(id), roll = (a, b) => a + Math.floor(Math.random() * (b - a));
+  const show = () => { $("demo-hp").textContent = `Boss ${boss} HP · You ${you} HP · Mends ${mends}` + (wait ? " · Surge recharging" : ""); };
+  const reset = () => { boss = 160; you = 100; mends = 2; wait = 0; $("demo-boss").textContent = "👹"; show(); };
+  document.querySelectorAll("#try [data-move]").forEach(b => b.addEventListener("click", () => {
+    if (boss <= 0 || you <= 0) { reset(); $("demo-log").textContent = "New fight!"; return; }
+    const move = b.dataset.move;
+    if (move === "big" && wait) { $("demo-log").textContent = "Surge is still recharging."; return; }
+    if (move === "heal" && !mends) { $("demo-log").textContent = "No Mends left."; return; }
+    let dealt = 0;
+    if (move === "heal") { mends--; you = Math.min(100, you + 40); } else dealt = move === "big" ? roll(36, 56) : roll(18, 30);
+    wait = move === "big" ? 2 : Math.max(0, wait - 1);
+    boss = Math.max(0, boss - dealt);
+    const taken = boss ? roll(12, 26) : 0; you = Math.max(0, you - taken);
+    $("demo-boss").animate?.([{ transform: "translateX(-12px)" }, { transform: "translateX(10px)" }, { transform: "none" }], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300 });
+    $("demo-log").textContent = !boss ? "You won! Press any move to go again." : !you ? "Knocked out. Press any move to retry." : `You dealt ${dealt}. The boss dealt ${taken}.`;
+    if (!boss) { $("demo-boss").textContent = "🏆"; const r = $("demo-boss").getBoundingClientRect(); window.nxBurst?.(r.x + r.width / 2, r.y + r.height / 2, 60); }
+    show();
+  }));
+  reset();
+})();
+</script>
+
+<section class="land-section" id="modules"><div class="land-wrap">
+  <div class="land-head rv">
+    <div><div class="eyebrow">✦ The ecosystem</div><h2>Five modules.<br><em>One command deck.</em></h2></div>
+    <p>Every module has its own dashboard, its own settings and its own commands. Pick one on the left — or tap a node on the orbit map above.</p>
+  </div>
+  <div class="explorer rv">
+    <div class="explorer-tabs" role="tablist" aria-label="NEXUS modules">
+      <button class="exp-tab active" role="tab" aria-selected="true" data-mod="sm" type="button">
+        <span class="nav-icon" aria-hidden="true">⌘</span>
+        <span class="exp-tab-copy"><small>01 · Manage</small><strong>Server Management</strong><span>Moderation, AutoMod, welcome, tickets, logging.</span></span>
+        <span class="exp-arrow" aria-hidden="true">→</span>
+      </button>
+      <button class="exp-tab" role="tab" aria-selected="false" data-mod="echo" type="button">
+        <span class="nav-icon" aria-hidden="true">◉</span>
+        <span class="exp-tab-copy"><small>02 · Manage</small><strong>Echo</strong><span>A name-first assistant with custom starters.</span></span>
+        <span class="exp-arrow" aria-hidden="true">→</span>
+      </button>
+      <button class="exp-tab" role="tab" aria-selected="false" data-mod="games" type="button">
+        <span class="nav-icon" aria-hidden="true">◇</span>
+        <span class="exp-tab-copy"><small>03 · Play &amp; Explore</small><strong>Games &amp; Raid Workshop</strong><span>Boss raids, crates, loot and a connected builder.</span></span>
+        <span class="exp-arrow" aria-hidden="true">→</span>
+      </button>
+      <button class="exp-tab" role="tab" aria-selected="false" data-mod="archive" type="button">
+        <span class="nav-icon" aria-hidden="true">▤</span>
+        <span class="exp-tab-copy"><small>04 · Play &amp; Explore</small><strong>Archive</strong><span>Keep conversations, quotes and knowledge.</span></span>
+        <span class="exp-arrow" aria-hidden="true">→</span>
+      </button>
+      <button class="exp-tab" role="tab" aria-selected="false" data-mod="community" type="button">
+        <span class="nav-icon" aria-hidden="true">✚</span>
+        <span class="exp-tab-copy"><small>05 · Together</small><strong>Community</strong><span>Roadmap, intro cards and server recaps.</span></span>
+        <span class="exp-arrow" aria-hidden="true">→</span>
+      </button>
+    </div>
+    <div class="explorer-panel" id="explorer-panel" role="tabpanel" aria-live="polite"></div>
+  </div>
+</div></section>
+
+<section class="land-section" id="flow" style="padding-top:20px"><div class="land-wrap">
+  <div class="land-head rv">
+    <div><div class="eyebrow">✦ How it works</div><h2>Live in three steps.<br><em>Driven from one console.</em></h2></div>
+    <p>No second bot, no stack of invites. The same app serves the website, the dashboards and every slash command.</p>
+  </div>
+  <div class="flow-grid">
+    <div class="steps rv">
+      <div class="step"><div class="step-num">01</div><div><h3>Invite NEXUS once</h3><p>Add the single bot to your server, then type <code>/help</code> any time to open the directory of every module.</p></div></div>
+      <div class="step"><div class="step-num">02</div><div><h3>Sign in with Discord</h3><p>Open the dashboard and choose any server where you have Manage Server permission. Sessions stay encrypted.</p></div></div>
+      <div class="step"><div class="step-num">03</div><div><h3>Switch modules on</h3><p>Enable only what you want. Turning a module off removes its slash commands from your server — cleanly, any time.</p></div></div>
+    </div>
+    <div class="terminal rv" aria-label="Interactive command preview">
+      <div class="term-bar"><i></i><i></i><i></i><span>Discord · #general — try a command</span></div>
+      <div class="term-cmds" id="term-cmds">
+        <button type="button" data-cmd="/help" class="active">/help</button>
+        <button type="button" data-cmd="/raid">/raid</button>
+        <button type="button" data-cmd="/archive conversation">/archive conversation</button>
+        <button type="button" data-cmd="/quote">/quote</button>
+      </div>
+      <div class="term-out" id="term-out" aria-live="polite"></div>
+    </div>
+  </div>
+</div></section>
+
+<div class="band-wrap"><div class="land-wrap">
+  <div class="band rv">
+    <h2>One directory.<br><em>A connected ecosystem.</em></h2>
+    <p>Start with the tools you need today. Add more whenever your community grows.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://discord.com/oauth2/authorize?client_id=1578591755048063149&scope=bot%20applications.commands&permissions=8">Add to Discord</a>
+      <a class="btn" href="/auth/discord/login">Connect Discord</a>
+    </div>
+  </div>
+</div></div>
+</main>
+
+<footer class="land-foot"><div class="land-wrap">
+  <div><a class="brand" href="/" style="font-size:13px"><img src="/logo.svg" alt="" style="width:28px;height:28px">NEXUS</a><small>NEXUS is an independent third-party service and is not affiliated with Discord.</small></div>
+  <span>© <span id="year"></span> NEXUS</span>
+</div></footer>
+
+<script>
+(() => {
+  const R = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const $ = (q, r = document) => r.querySelector(q);
+  const $$ = (q, r = document) => [...r.querySelectorAll(q)];
+  $("#year").textContent = new Date().getFullYear();
+
+  /* marquee loop */
+  const track = $(".track"); if (track) track.innerHTML += track.innerHTML;
+
+  /* reveal on scroll */
+  $$(".rv").forEach((e, i) => { e.style.setProperty("--sd", (i % 4) * .08 + "s"); });
+  if ("IntersectionObserver" in window && !R) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; e.target.classList.add("in"); io.unobserve(e.target); const b = e.target.querySelector("b[data-n]"); if (b) count(b); }), { threshold: .12 });
+    $$(".rv").forEach(e => io.observe(e));
+  } else { $$(".rv").forEach(e => e.classList.add("in")); $$("b[data-n]").forEach(count); }
+  function count(b) {
+    const to = +b.dataset.n, from = +(b.dataset.from || 0);
+    if (R || from === to || b.dataset.counted) { b.textContent = to; return; }
+    b.dataset.counted = "1";
+    const t0 = performance.now();
+    (function f(t) { const p = Math.min(1, (t - t0) / 1300), e = 1 - Math.pow(1 - p, 3); b.textContent = Math.round(from + (to - from) * e); if (p < 1) requestAnimationFrame(f); })(t0);
+  }
+
+  /* orbit stage pointer tilt */
+  const stage = $("#stage"), orbit = $("#orbit");
+  if (stage && orbit && !R) {
+    stage.addEventListener("pointermove", e => {
+      const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      orbit.style.setProperty("--ry", (x * 12).toFixed(2) + "deg");
+      orbit.style.setProperty("--rx", (-y * 9).toFixed(2) + "deg");
+    });
+    stage.addEventListener("pointerleave", () => { orbit.style.setProperty("--ry", "0deg"); orbit.style.setProperty("--rx", "0deg"); });
+  }
+
+  /* module explorer */
+  const MODULES = {
+    sm: {
+      tag: "01 · Manage · Server Management", title: "Run the whole server from one deck.",
+      text: "Everything a community needs to stay healthy — configured on the website, driven day-to-day from Discord. Detailed setup lives in the dashboard; quick actions stay in your chat.",
+      chips: ["AutoMod", "Security", "Verification", "Welcome cards", "Roles", "Tickets", "Voice rooms", "Logging", "Suggestions"],
+      points: ["Guided setup checklist and live permission readiness", "Interactive Discord panels: /nexus, /mod, /server, /community, /setup", "Custom appearance for every module identity"],
+      href: "/server-management", cta: "Open Server Management",
+      mock: `<div class="mock-head"><span>Setup checklist</span><b>Live</b></div>
+        <div class="mock-row"><span class="mock-dot">✓</span>Welcome message configured<em>Done</em></div>
+        <div class="mock-row"><span class="mock-dot">⬡</span>AutoMod filters<em class="warn">2 to review</em></div>
+        <div class="mock-row"><span class="mock-dot">▤</span>Ticket panel &amp; topics<em>Done</em></div>
+        <div class="mock-row"><span class="mock-dot">≡</span>Server log channel<em>Done</em></div>`
+    },
+    echo: {
+      tag: "02 · Manage · Echo", title: "An assistant that knows its name.",
+      text: "Echo listens for its configured name or a mention, then matches the longest starter phrase and answers with a server-aware guide, or a custom reply you wrote.",
+      chips: ["Name-first listening", "Custom starters", "Response overrides", "Server-aware guides", "Custom avatar", "Cooldown control"],
+      points: ["Toggle individual starters or add your own phrases", "Answers reference only the features enabled in this server", "Give Echo its own display name and webhook avatar"],
+      href: "/echo", cta: "Open Echo",
+      mock: `<div class="mock-head"><span># general · Echo</span><b>Listening</b></div>
+        <div class="mock-bubble user">Echo, can you explain the ticket system?</div>
+        <div class="mock-bubble bot">Tickets are on ✓ — open one from the panel in <strong>#support</strong>. A staff member will pick it up and transcripts are saved.</div>
+        <div class="mock-head" style="margin:12px 0 0"><span>Matched starter</span><b>tickets</b></div>`
+    },
+    games: {
+      tag: "03 · Play & Explore · Games", title: "Boss raids, loot, and your own workshop.",
+      text: "Run original raid encounters, build content in the Raid Workshop, find parties with Raid Finder, test builds in the simulator, and follow seasons, weekly gauntlets and shareable battle reports.",
+      chips: ["Boss raids", "Raid Finder", "Build simulator", "Battle reports", "Seasons", "Weekly Gauntlet", "Builder roles"],
+      points: ["Create and manage encounters, techniques, crates, loot and progression", "Find open parties, test builds without changing live progress, and view competition boards", "Shareable battle reports plus server-scoped seasons and weekly clear records"],
+      href: "/games", cta: "Open Games dashboard",
+      mock: `<div class="mock-head"><span>Live raid · Encounters</span><b>Lobby 1/3</b></div>
+        <div class="mock-boss"><strong>Mahoraga · 25,000 HP</strong><small>Technique: Ten Shadows · 30 min limit</small><div class="mock-bar"><i></i></div></div>
+        <div class="mock-row"><span class="mock-dot">▦</span>Starter Crate drop<em>50%</em></div>
+        <div class="mock-row"><span class="mock-dot">★</span>Rewards: 500 coins · 350 XP<em>Set</em></div>`
+    },
+    community: {
+      tag: "05 · Together · Community", title: "Let your members shape the server.",
+      text: "Members suggest and vote on ideas, introduce themselves, and look back on the month together. Each feature has its own switch.",
+      chips: ["Roadmap voting", "Intro cards", "Server Wrapped"],
+      points: ["Members vote while staff move ideas to Planned, In Progress and Done", "Intro cards appear on the website only if their owner opts in", "Recaps count activity and never store message text"],
+      href: "/community", cta: "Open Community",
+      mock: `<div class="mock-head"><span>Roadmap</span><b>Example</b></div>
+        <div class="mock-row"><span class="mock-dot">▲</span>Movie night<em>Planned</em></div>
+        <div class="mock-row"><span class="mock-dot">▲</span>New raid boss<em>In Progress</em></div>`
+    },
+    archive: {
+      tag: "04 · Play & Explore · Archive", title: "Keep what matters, find it by name.",
+      text: "Save a range of messages as a book page, or quote a single line with the context menu. Give it a title, add a cover, and recall it later from your server's library.",
+      chips: ["Conversation books", "Book covers", "Quotes", "Search by title", "Search by speaker", "Private by design"],
+      points: ["Only explicitly requested ranges are captured — never always-on recording", "Browse saved conversations like a shelf and search titles or text", "Quotes can be saved manually or from any message's Apps menu"],
+      href: "/archives", cta: "Open Archive",
+      mock: `<div class="mock-head"><span>Book Catalog</span><b>2 saved</b></div>
+        <div class="mock-book"><div class="mock-cover">▤</div><div><strong>Design talk · March</strong><small>42 messages · #design · cover added</small></div></div>
+        <div class="mock-row" style="margin-top:9px"><span class="mock-dot">❞</span>“Ship it with style.” — quoted<em>Saved</em></div>`
+    }
+  };
+  const panel = $("#explorer-panel");
+  let current = "sm";
+  function showModule(key, scroll) {
+    const m = MODULES[key]; if (!m) return;
+    current = key;
+    $$(".exp-tab").forEach(b => { const on = b.dataset.mod === key; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); });
+    $$(".orb-node").forEach(n => n.classList.toggle("active", n.dataset.mod === key));
+    panel.innerHTML = `<div class="exp-body">
+        <div>
+          <span class="exp-tag">${m.tag}</span>
+          <h3>${m.title}</h3>
+          <p>${m.text}</p>
+          <ul class="exp-points">${m.points.map(p => `<li><i>✦</i><span>${p}</span></li>`).join("")}</ul>
+          <div class="exp-chips">${m.chips.map(c => `<span>${c}</span>`).join("")}</div>
+          <div class="exp-cta"><a class="btn primary" href="${m.href}">${m.cta}</a></div>
+        </div>
+        <div class="exp-mock">${m.mock}</div>
+      </div>`;
+    panel.classList.remove("swap"); void panel.offsetWidth; panel.classList.add("swap");
+    if (scroll) $("#modules").scrollIntoView({ behavior: R ? "auto" : "smooth", block: "start" });
+  }
+  $$(".exp-tab").forEach(b => b.addEventListener("click", () => showModule(b.dataset.mod)));
+  $$(".orb-node").forEach(n => {
+    n.addEventListener("click", () => showModule(n.dataset.mod, true));
+    n.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showModule(n.dataset.mod, true); } });
+  });
+  showModule(current);
+
+  /* interactive command deck */
+  const TERM = {
+    "/help": [["NEXUS · Control Center", ""], ["Run /nexus for the interactive hub — moderation, setup, raids, archive.", "dim"], ["Or jump in: /mod · /server · /community · /setup · /raid · /archive", "dim"], ["Enable modules for this server on the NEXUS website.", "ok"]],
+    "/raid": [["Raid lobby opened — Mahoraga", ""], ["Join window: 60s · Party: 1/3 · Limit: 30 min", "dim"], ["Press Join / Start / Attack on the raid post — or use /raid.", "ok"]],
+    "/archive conversation": [["Conversation saved to Book Catalog", ""], ["Title: Design talk · 42 messages archived", "dim"], ["Add a cover on the website, recall with /archive list in Discord.", "ok"]],
+    "/quote": [["Quote saved to this server's library", ""], ["Posted to #archive · search it by title or speaker.", "ok"]]
+  };
+  const out = $("#term-out");
+  let termTimers = [];
+  function renderTerm(cmd) {
+    termTimers.forEach(clearTimeout); termTimers = [];
+    const lines = TERM[cmd] || [];
+    out.innerHTML = `<div class="t-cmd">${cmd.replace(/</g, "&lt;")}</div>`;
+    if (R) { out.insertAdjacentHTML("beforeend", lines.map(([t, c]) => `<div class="t-line ${c}">${t}</div>`).join("")); return; }
+    lines.forEach(([t, c], i) => {
+      const id = setTimeout(() => {
+        out.insertAdjacentHTML("beforeend", `<div class="t-line ${c}">${t}</div>`);
+        if (i === lines.length - 1) out.insertAdjacentHTML("beforeend", `<span class="t-cursor" aria-hidden="true"></span>`);
+      }, 220 + i * 420);
+      termTimers.push(id);
+    });
+    const last = setTimeout(() => { out.querySelectorAll(".t-cursor").forEach(c => c.remove()); }, 260 + lines.length * 420 + 1600);
+    termTimers.push(last);
+  }
+  $$("#term-cmds button").forEach(b => b.addEventListener("click", () => {
+    $$("#term-cmds button").forEach(x => x.classList.toggle("active", x === b));
+    renderTerm(b.dataset.cmd);
+  }));
+  renderTerm("/help");
+})();
+</script>
+</body>
+</html>

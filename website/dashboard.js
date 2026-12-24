@@ -215,8 +215,6 @@ function setModuleUi(enabled){
     : "SERVER MANAGEMENT is off in this server.";
 }
 function populate(data){
-  renderFeatures(data.features);
-  $("feature-status").textContent="";
   const am=data.automod||{},tk=data.tickets||{},wl=data.welcome||{};
   const serverName=data.guild?.name||"Your server";
   const identity=data.server_management_identity||{};
@@ -619,35 +617,6 @@ $("wl-enabled").addEventListener("change",()=>saveModuleToggle("welcome","wl-ena
 $("lg-enabled").addEventListener("change",()=>saveModuleToggle("logs","lg-enabled"));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openTab(button.dataset.go)));
 document.querySelectorAll(".save").forEach(button=>button.addEventListener("click",()=>save(button.dataset.save)));
-const MODULE_NAMES={games:"Games",community:"Community",server_management:"Server Management"};
-function renderFeatures(list){
-  const box=$("feature-switches");
-  box.replaceChildren(...(list||[]).filter(f=>f.module!=="community").map(feature=>{
-    const row=document.createElement("label"),input=document.createElement("input"),text=document.createElement("span"),title=document.createElement("strong"),help=document.createElement("small");
-    row.className="feature-row";
-    input.type="checkbox";
-    input.checked=feature.on;
-    title.textContent=feature.label;
-    help.textContent=feature.help+" Module: "+MODULE_NAMES[feature.module]+(feature.module_on?".":" (module is off).");
-    text.append(title,help);
-    row.append(input,text);
-    input.addEventListener("change",async()=>{
-      const status=$("feature-status"),wanted=input.checked;
-      input.disabled=true;
-      status.textContent="Saving…";
-      try{
-        const result=await api(`/api/dashboard/guilds/${encodeURIComponent(selectedGuild)}/config`,{method:"PATCH",body:JSON.stringify({section:"modules",values:{features:{[feature.key]:wanted}}})});
-        status.textContent=feature.label+(wanted?" is on.":" is off.");
-        renderFeatures(result.features);
-      }catch(error){
-        input.checked=!wanted;
-        input.disabled=false;
-        status.textContent=error.message;
-      }
-    });
-    return row;
-  }));
-}
 $("module-server_management").addEventListener("change",async()=>{
   if(moduleToggleBusy)return;
   moduleToggleBusy=true;

@@ -211,8 +211,8 @@ function setModuleUi(enabled){
   document.querySelectorAll(".tab").forEach(el=>{el.disabled=false;});
   document.querySelectorAll(".tab-panel").forEach(el=>el.classList.toggle("module-disabled",!enabled));
   if($("module-status"))$("module-status").textContent=enabled
-    ? "SERVER MANAGEMENT is active. Its slash commands are available in this server."
-    : "SERVER MANAGEMENT is off. Only /help is available in this server.";
+    ? "SERVER MANAGEMENT is on in this server."
+    : "SERVER MANAGEMENT is off in this server.";
 }
 function populate(data){
   renderFeatures(data.features);

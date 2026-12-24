@@ -781,7 +781,7 @@ class RaidTechniqueSelect(discord.ui.Select):
                     label=str(name)[:100], value=str(name)[:100],
                     description=f"{damage} base damage" + (f" · {data.get('rarity')}" if data.get("rarity") else ""),
                 ))
-        super().__init__(placeholder="Choose your technique…", min_values=1, max_values=1, options=options, row=row)
+        super().__init__(placeholder="Choose your moveset…", min_values=1, max_values=1, options=options, row=row)
         self.hub = hub
 
     async def callback(self, interaction: discord.Interaction):

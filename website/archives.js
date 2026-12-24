@@ -99,7 +99,7 @@ async function loadConfig(){
   $("overview-server-title").textContent=currentConfig.guild?.name||"Your server";
   $("archives-enabled").checked=!!currentConfig.modules?.archives;
   const sync=currentConfig.module_sync||{};
-  $("module-status").textContent=sync.state==="pending"?"Settings saved. Discord is publishing Archives commands…":sync.state==="failed"?"Command publishing failed. Check the NEXUS logs.":$("archives-enabled").checked?"ARCHIVES is enabled. Its commands are available in this server.":"ARCHIVES is off. Enable it to publish its commands.";
+  $("module-status").textContent=sync.state==="pending"?"Settings saved. Discord is publishing Archives commands…":sync.state==="failed"?"Command publishing failed. Check the NEXUS logs.":$("archives-enabled").checked?"ARCHIVE is on in this server.":"ARCHIVE is off in this server.";
   $("archive-display-name").value=identity.display_name==="Archives"&&!identity.avatar_url?"":(identity.display_name||"");
   const savedAvatar=identity.avatar_url||"";
   $("archive-avatar-url").value=savedAvatar.startsWith("data:image/")?"":savedAvatar;
@@ -112,8 +112,11 @@ async function loadConfig(){
   window.NexusResourceSelect?.mount($("archive-channel"));window.NexusResourceSelect?.refresh($("archive-channel"));
   const chosen=channels.find(x=>x.id===cfg.archive_channel_id);
   $("archive-destination-status").textContent=chosen?"#"+chosen.name:"Not configured";
+  const tasks=[["Turn on Archive","Use the Enable button above.",!!currentConfig.modules?.archives,"overview"],["Choose the archive channel","Where saved material is delivered.",!!chosen,"settings"]];
+  $("setup-progress").textContent=tasks.filter(t=>t[2]).length+" / "+tasks.length+" ready";
+  $("setup-items").replaceChildren(...tasks.map(([title,help,ok,target])=>{const make=(tag,className,textContent="")=>Object.assign(document.createElement(tag),{className,textContent});const row=make("div","setup-check-item"+(ok?" complete":"")),copy=make("div","setup-check-copy"),go=make("button","setup-check-go","Open");copy.append(make("strong","",title),make("small","",help));go.type="button";go.onclick=()=>openTab(target);row.append(make("span","setup-check-mark",ok?"✓":"•"),copy,go);return row;}));
   renderLibrary(currentConfig);
-  $("guild-status").textContent="Settings loaded.";
+  $("guild-status").textContent="Connected to "+(currentConfig.guild?.name||"your server");
   $("dashboard-content").classList.remove("hidden");
 }
 $("guild-select").addEventListener("change",async()=>{selectedGuild=$("guild-select").value;if(selectedGuild)try{await loadConfig();}catch(e){toast(e.message);}});

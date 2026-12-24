@@ -18,36 +18,24 @@
 <script defer src="/sparks.js?v=1"></script>
 </head>
 <body>
-<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
 <main class="shell">
-<section id="welcome" class="welcome">
-  <div class="eyebrow">NEXUS / PLAY &amp; EXPLORE</div><h1>Keep what<br><span>matters.</span></h1>
-  <p>Save conversations, preserve quotes, and build a searchable record of important moments in your server.</p>
-  <p class="subtle">Redirecting to Discord for secure sign-in. Your server list only includes communities where NEXUS is present and you have Manage Server access.</p>
-</section>
+<section id="welcome" class="welcome"><div class="eyebrow">NEXUS / ARCHIVE</div><h1>Your server.<br><span>Your library.</span></h1><p>Save conversations and quotes, and build a searchable record of your server.</p><p class="subtle">Redirecting to Discord for secure sign-in.</p></section>
 <section id="app" class="hidden">
-  <div class="page-heading"><div><div class="eyebrow">NEXUS / PLAY &amp; EXPLORE</div><h1>Archive</h1><p class="muted">A private-by-design library for conversations and quotes you intentionally save.</p></div><div class="profile"><img id="avatar" alt=""><span id="username"></span></div></div>
+  <div class="page-heading"><div><div class="eyebrow">NEXUS / MANAGE</div><h1>Archive</h1><p class="muted">A private-by-design library for conversations and quotes you intentionally save.</p></div><div class="profile"><img id="avatar" alt=""><span id="username"></span></div></div>
   <div class="server-picker panel"><label for="guild-select">Servers with NEXUS</label><select id="guild-select"><option value="">Loading your servers…</option></select><div id="guild-status" class="status-line"></div></div>
   <div id="dashboard-content">
-    <aside class="dashboard-sidebar" aria-label="Archives navigation">
-      <div class="sidebar-server"><span class="server-avatar" id="server-avatar">A</span><span><strong id="sidebar-server-name">Your server</strong><small>Archives dashboard</small></span></div>
-      <div class="sidebar-label">GENERAL</div><nav class="tabs"><button class="tab active" data-tab="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</button></nav>
-      <div class="sidebar-label">MODULE SETTINGS</div><nav class="tabs"><button class="tab" data-tab="identity"><span class="nav-icon" aria-hidden="true">◈</span>Appearance</button></nav>
-      <div class="sidebar-label">ARCHIVE</div><nav class="tabs">
-        <button class="tab" data-tab="settings"><span class="nav-icon" aria-hidden="true">⚙</span>Settings</button>
-        <button class="tab" data-tab="conversations"><span class="nav-icon" aria-hidden="true">▤</span>Conversations</button>
-        <button class="tab" data-tab="quotes"><span class="nav-icon" aria-hidden="true">❞</span>Quotes</button>
-      </nav>
-      <div class="sidebar-footer">NEXUS <span>ARCHIVES</span></div>
-    </aside>
-    <div class="dashboard-main">
-      <section class="module-control panel">
-        <div><div class="eyebrow">MODULE ACCESS</div><h2>ARCHIVES</h2><p class="muted">Turn this module on to publish its commands in this server. When off, only the global NEXUS commands remain available.</p><div id="module-status" class="status-line">Loading module status…</div></div>
-        <label class="switch"><input id="archives-enabled" type="checkbox"><span></span> Enabled</label>
-      </section>
-      <section class="tab-panel overview-panel" id="tab-overview">
-        <div class="section-title"><div><div class="eyebrow">LIBRARY OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>Keep important discussions and memorable messages in one place.</p></div></div>
+    <aside class="dashboard-sidebar" aria-label="Archive dashboard navigation">
+<div class="sidebar-server"><span class="server-avatar" id="server-avatar">N</span><span><strong id="sidebar-server-name">Your server</strong><small>Archive dashboard</small></span></div>
+<div class="sidebar-label">GENERAL</div><nav class="tabs" aria-label="General"><button type="button" class="tab active" data-tab="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</button><button type="button" class="tab" data-tab="identity"><span class="nav-icon" aria-hidden="true">◈</span>Appearance</button></nav>
+<div class="sidebar-label">ARCHIVE</div><nav class="tabs" aria-label="Archive"><button type="button" class="tab" data-tab="settings"><span class="nav-icon" aria-hidden="true">⚙</span>Settings</button><button type="button" class="tab" data-tab="conversations"><span class="nav-icon" aria-hidden="true">▤</span>Conversations</button><button type="button" class="tab" data-tab="quotes"><span class="nav-icon" aria-hidden="true">❞</span>Quotes</button></nav>
+<div class="sidebar-footer">NEXUS <span>ARCHIVE</span></div>
+</aside>
+<div class="dashboard-main">
+      <section class="module-control panel"><div><div class="eyebrow">MODULE ACCESS</div><h2>ARCHIVE</h2><p class="muted">Turn this module on to use Archive in this server.</p><div id="module-status" class="status-line" role="status">Loading module status…</div></div><label class="switch"><input id="archives-enabled" type="checkbox"><span></span> Enabled</label></section>
+<section class="tab-panel overview-panel" id="tab-overview">
+        <div class="section-title"><div><div class="eyebrow">SERVER OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>Keep important discussions and memorable messages in one place.</p></div></div>
+<section class="setup-checklist"><div class="setup-checklist-heading"><div><div class="eyebrow">GETTING STARTED</div><h3>Archive setup checklist</h3><p>Next steps based on this server's current settings.</p></div><span id="setup-progress" class="setup-progress">Checking…</span></div><div id="setup-items" class="setup-checklist-items" aria-live="polite"></div></section>
         <div class="overview-cards">
           <article class="overview-card"><span class="overview-icon">▤</span><div><strong>Conversations</strong><small id="conversation-count">0 saved conversations</small></div></article>
           <article class="overview-card"><span class="overview-icon">❞</span><div><strong>Quotes</strong><small id="quote-count">0 saved quotes</small></div></article>
@@ -88,7 +76,7 @@
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
 </main>
-<script src="/resource-selects.js?v=3"></script><script src="/archives.js"></script>
+<script src="/resource-selects.js?v=3"></script><script src="/archives.js?v=2"></script>
 
 </body>
 </html>

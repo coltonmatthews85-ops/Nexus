@@ -18,7 +18,6 @@
 <script defer src="/sparks.js?v=1"></script>
 </head>
 <body>
-<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
   <header class="topbar">
     <a class="brand" href="/"><img src="/logo.svg" alt=""> <span>NEXUS</span></a>
     <div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div>
@@ -74,19 +73,18 @@
             <button class="tab" data-tab="activity"><span class="nav-icon" aria-hidden="true">⌁</span>API activity</button>
             <button class="tab" data-tab="commands"><span class="nav-icon" aria-hidden="true">⌘</span>Commands</button>
           </nav>
-          <div class="sidebar-footer">NEXUS <span>SERVER CONTROL</span></div>
+          <div class="sidebar-footer">NEXUS <span>SERVER MANAGEMENT</span></div>
         </aside>
         <div class="dashboard-main">
         <section class="module-control panel">
           <div><div class="eyebrow">MODULE ACCESS</div><h2>SERVER MANAGEMENT</h2>
-            <p class="muted">Turn this module on to publish its slash commands in this server. When off, only <code>/help</code> remains available.</p>
+            <p class="muted">Turn this module on to use Server Management in this server.</p>
             <div id="module-status" class="status-line">Loading module status…</div>
           </div>
           <label class="switch"><input id="module-server_management" type="checkbox"><span></span> Enabled</label>
         </section>
         <section class="panel">
           <div class="eyebrow">FEATURE SWITCHES</div><h2>Turn features on or off</h2>
-          <p><a href="/community">Community features have their own page →</a></p>
           <p class="muted">A switched-off feature has no Discord command and nothing on your public pages. Its saved data is kept.</p>
           <div id="feature-status" class="status-line" role="status"></div>
           <div id="feature-switches" class="feature-grid"></div>
@@ -293,6 +291,6 @@
     </section>
     <div id="toast" role="status" aria-live="polite"></div>
   </main>
-  <script src="/resource-selects.js"></script><script src="/dashboard.js?v=10"></script>
+  <script src="/resource-selects.js"></script><script src="/dashboard.js?v=11"></script>
 </body>
 </html>

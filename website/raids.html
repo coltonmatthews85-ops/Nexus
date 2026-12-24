@@ -21,46 +21,39 @@
 <script defer src="/sparks.js?v=1"></script>
 </head>
 <body>
-<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
 <header class="topbar">
   <a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a>
   <div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div>
 </header>
-<main class="wrap rw-shell">
-  <div class="rw-top">
-    <div>
-      <div class="pill">NEXUS / GAMES</div>
-      <h1>Raid Workshop</h1>
-      <p class="rw-sub">Build everything a raid needs — techniques, loot, encounters, and progression — in one connected place.</p>
-    </div>
-    <div class="rw-top-actions"><a class="rw-btn" href="/games">Games dashboard</a></div>
-  </div>
+<main class="shell rw-shell">
+  <div class="page-heading"><div><div class="eyebrow">NEXUS / MANAGE</div><h1>Raid Workshop</h1><p class="muted">Build techniques, loot, encounters, and progression in one place.</p></div><div class="profile"><img id="avatar" alt=""><span id="username"></span></div></div>
 
-  <div class="panel rw-server-panel">
-    <div class="rw-server-grid">
-      <label class="rw-field">
-        <span class="rw-label">Discord server</span>
-        <select id="guild" data-nexus-resource-select data-resource-kind="servers" data-placeholder="Choose a server…" aria-label="Discord server"></select>
-      </label>
-      <div class="rw-server-status">
-        <div class="pill">WORKSHOP STATUS</div>
-        <p id="status" class="rw-sub">Checking your Discord sign-in…</p>
-      </div>
-    </div>
+  <div class="server-picker panel">
+    <label for="guild">Servers with NEXUS</label>
+    <select id="guild" data-nexus-resource-select data-resource-kind="servers" data-placeholder="Choose a server…"></select>
+    <p id="status" class="status-line" role="status">Checking your Discord sign-in…</p>
   </div>
 
   <div id="rw-fatal" class="rw-panel rw-fatal rw-hidden" role="alert"></div>
 
   <div id="rw-workshop" class="rw-layout rw-hidden">
-    <aside class="rw-sidebar" aria-label="Raid Workshop navigation">
-      <div class="pill rw-side-title">RAID WORKSHOP</div>
+    <aside class="dashboard-sidebar" aria-label="Raid Workshop navigation">
+      <div class="sidebar-label">RAID WORKSHOP</div>
       <nav class="rw-nav" id="rw-nav"></nav>
       <div class="rw-role" id="rw-role"></div>
+      <div class="sidebar-footer">NEXUS <span>RAID WORKSHOP</span></div>
     </aside>
-    <div class="rw-content" id="rw-content"></div>
+    <div class="dashboard-main rw-content" id="rw-content"></div>
   </div>
 </main>
 <div id="rw-modal-root"></div>
 <div id="rw-toast" class="rw-toast" role="status" aria-live="polite"></div>
+<script>
+fetch("/api/dashboard/me", { credentials: "same-origin" }).then(r => r.ok ? r.json() : null).then(me => {
+  if (!me?.user) return;
+  document.getElementById("username").textContent = me.user.global_name || me.user.username;
+  if (me.user.avatar_url) document.getElementById("avatar").src = me.user.avatar_url;
+}).catch(() => {});
+</script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-"""Technique effects. To add one: a row in EFFECTS, a branch in apply(), and the same key in raids.js."""
+"""Moveset effects. To add one: a row in EFFECTS, a branch in apply(), and the same key in raids.js."""
 from __future__ import annotations
 
 import random

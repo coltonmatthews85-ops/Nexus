@@ -8,11 +8,11 @@
   <link rel="stylesheet" href="/nexus-ui.css?v=3">
   <script defer src="/motion.js"></script>
   <script defer src="/nexus-fx.js?v=6"></script>
-  <script defer src="/guide-data.js?v=3"></script>
+  <script defer src="/guide-data.js?v=4"></script>
   <script defer src="/nexus-nav.js?v=6"></script>
   <link rel="stylesheet" href="/preview-blue.css?v=1">
   <link rel="stylesheet" href="/motion.css?v=1">
-  <link rel="stylesheet" href="/theme.css?v=4">
+  <link rel="stylesheet" href="/theme.css?v=5">
   <script defer src="/sparks.js?v=1"></script>
 </head>
 <body>
@@ -64,12 +64,6 @@
             </div>
             <label class="switch"><input id="module-community" type="checkbox"><span></span> Enabled</label>
           </section>
-          <section class="panel">
-            <div class="eyebrow">FEATURE SWITCHES</div><h2>Turn features on or off</h2>
-            <p class="muted">A switched-off feature has no Discord command and nothing on your public pages. Its saved data is kept.</p>
-            <div id="feature-status" class="status-line" role="status"></div>
-            <div id="feature-switches" class="feature-grid"></div>
-          </section>
           <section class="tab-panel" id="tab-overview">
             <div class="section-title"><div><div class="eyebrow">SERVER OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>See what is switched on for this community.</p></div></div>
             <section class="setup-checklist" aria-labelledby="setup-title">
@@ -94,9 +88,9 @@
             <div class="section-title"><div><div class="eyebrow">NEXUS TOOLKIT</div><h2>Discord commands</h2><p>Set things up here. Members take part in Discord.</p></div></div>
             <div class="overview-cards">
               <article class="overview-card"><div><strong>/community</strong><small>Suggestions, polls, announcements and staff review.</small></div></article>
-              <article class="overview-card"><div><strong>/roadmap</strong><small>Suggest, vote on and follow server plans. Needs Roadmap Board.</small></div></article>
-              <article class="overview-card"><div><strong>/intro</strong><small>Your introduction card. Needs Intro Cards.</small></div></article>
-              <article class="overview-card"><div><strong>/wrapped</strong><small>Server recaps. Needs Server Wrapped.</small></div></article>
+              <article class="overview-card"><div><strong>/roadmap</strong><small>Suggest, vote on and follow server plans.</small></div></article>
+              <article class="overview-card"><div><strong>/intro</strong><small>Your introduction card.</small></div></article>
+              <article class="overview-card"><div><strong>/wrapped</strong><small>Server recaps.</small></div></article>
             </div>
           </section>
         </div>
@@ -124,17 +118,14 @@
   }
   const configUrl = id => "/api/dashboard/guilds/" + encodeURIComponent(id) + "/config";
   const patch = (id, section, values) => api(configUrl(id), { method: "PATCH", body: JSON.stringify({ section, values }) });
-  const communityFeatures = list => (list || []).filter(f => f.module === "community");
   function openTab(name) {
     if (!$("tab-" + name)) name = "overview";
     document.querySelectorAll(".tab[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + name));
   }
   function renderChecklist() {
-    const on = state.features.filter(f => f.on).length;
     const tasks = [
       { title: "Turn on Community", description: "Use the Enable button above.", done: state.module, doneText: "Module is enabled.", tab: "overview" },
-      { title: "Choose your features", description: "Turn on at least one feature switch.", done: on > 0, doneText: on + " of " + state.features.length + " features are on.", tab: "overview" },
       { title: "Set the suggestion channel", description: "Choose where member suggestions are posted.", done: !!state.channel, doneText: "Suggestion channel is configured.", tab: "suggestions" }
     ];
     $("setup-progress").textContent = tasks.filter(t => t.done).length + " / " + tasks.length + " ready";
@@ -154,31 +145,6 @@
     $("module-status").textContent = sync.state === "pending" ? "Saved. Discord is still updating commands…" :
       sync.state === "failed" ? "Discord could not update commands: " + (sync.error || "unknown error") :
       state.module ? "COMMUNITY is on in this server." : "COMMUNITY is off in this server.";
-  }
-  function renderFeatures() {
-    $("feature-switches").replaceChildren(...state.features.map(f => {
-      const row = el("label", { className: "feature-row" });
-      const input = el("input", { type: "checkbox", checked: f.on });
-      const text = el("span");
-      text.append(el("strong", { textContent: f.label }), el("small", { textContent: f.help }));
-      input.onchange = async () => {
-        const id = $("guild-select").value, mine = request, wanted = input.checked;
-        input.disabled = true; $("feature-status").textContent = "Saving…";
-        try {
-          const result = await patch(id, "modules", { features: { [f.key]: wanted } });
-          if (mine !== request) return;
-          if (result.features) state.features = communityFeatures(result.features); else f.on = wanted;
-          renderFeatures(); renderChecklist();
-          $("feature-status").textContent = f.label + (wanted ? " is on." : " is off.");
-          toast($("feature-status").textContent);
-        } catch (e) {
-          if (mine !== request) return;
-          input.checked = !wanted; input.disabled = false;
-          $("feature-status").textContent = "Not saved — " + e.message; toast(e.message);
-        }
-      };
-      row.append(input, text); return row;
-    }));
   }
   $("module-community").onchange = async () => {
     const id = $("guild-select").value, mine = request, toggle = $("module-community"), wanted = toggle.checked;
@@ -219,11 +185,11 @@
     const select = $("guild-select"), id = select.value, mine = ++request;
     const name = select.selectedOptions[0]?.textContent || "Your server";
     $("dashboard-content").classList.add("hidden"); $("guild-status").textContent = "Loading server settings…";
-    for (const s of ["feature-status", "suggestions-status", "copy-status"]) $(s).textContent = "";
+    for (const s of ["suggestions-status", "copy-status"]) $(s).textContent = "";
     try {
       const data = await api(configUrl(id));
       if (mine !== request) return;
-      state = { module: !!data.modules?.community, features: communityFeatures(data.features),
+      state = { module: !!data.modules?.community,
         channel: String(data.community?.suggestion_channel_id || "") };
       for (const target of ["sidebar-server-name", "overview-server-title"]) $(target).textContent = name;
       $("server-avatar").textContent = name.slice(0, 1).toUpperCase();
@@ -232,7 +198,7 @@
       const channels = (data.channels || []).filter(c => c.type === "text");
       $("cm-suggestion_channel_id").replaceChildren(new Option("Select a channel", ""), ...channels.map(c => new Option(c.name, c.id)));
       $("cm-suggestion_channel_id").value = state.channel;
-      renderModule(data.module_sync); renderFeatures(); renderChecklist();
+      renderModule(data.module_sync); renderChecklist();
       $("guild-status").textContent = "Connected to " + name;
       $("dashboard-content").classList.remove("hidden");
     } catch (e) {

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS Raid Arena</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<style>
+main{max-width:900px;margin:auto;padding:16px}
+.meter{height:14px;border-radius:9px;background:#141c2b;border:1px solid #376794;overflow:hidden}
+.meter i{display:block;height:100%;background:#4fbf8b;transition:width .5s}
+.meter.low i{background:#e0605a}
+#stage{position:relative;text-align:center;padding:18px 0}
+#boss{width:130px;height:130px;margin:0 auto 12px;border:3px solid #8eb1d2;background:#1b2a42;clip-path:polygon(50% 0,100% 30%,82% 100%,18% 100%,0 30%);display:grid;place-items:center;font-size:56px}
+#boss[data-phase="2"]{background:#3a2a55}#boss[data-phase="3"]{background:#5a2230}
+.hit{animation:hit .4s}@keyframes hit{25%{transform:translateX(-9px)}60%{transform:translateX(8px)}}
+#pop{position:absolute;top:30px;left:58%;font:700 30px sans-serif;color:#ffd166;opacity:0}
+#pop.go{animation:pop 1s}@keyframes pop{0%{opacity:1}100%{opacity:0;transform:translateY(-40px)}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.card{border:1px solid #376794;border-radius:12px;padding:10px;overflow-wrap:anywhere}.card.you{border-width:3px}
+#bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:sticky;bottom:0;padding:8px 0;background:var(--nv-bg,#0b0712)}
+#bar button{min-height:58px;border:1px solid #376794;border-radius:10px;background:#1b2a42;color:#fff;cursor:pointer}
+#bar button:disabled{opacity:.4;cursor:default}
+@media(prefers-reduced-motion:reduce){.hit,#pop.go{animation:none}.meter i{transition:none}}
+</style>
+<link rel="stylesheet" href="/theme.css?v=5">
+<script defer src="/sparks.js?v=1"></script>
+</head>
+<body>
+<main>
+<a href="/">NEXUS</a>
+<h1 id="title">Raid Arena</h1>
+<p id="state" role="status">Loading…</p>
+<div id="fight" hidden>
+  <div id="stage"><div id="boss" aria-hidden="true">👹</div><span id="pop" aria-hidden="true"></span>
+    <div class="meter" id="bossMeter"><i></i></div><strong id="bossHp"></strong></div>
+  <div class="grid" id="party"></div>
+  <p id="msg" role="status"></p>
+  <label>Moveset <select id="tech"><option value="">None</option></select></label>
+  <div id="bar"></div>
+  <h2>Damage ranking</h2><ol id="rank"></ol>
+  <h2>Battle log</h2><ul id="log"></ul>
+</div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), id = new URLSearchParams(location.search).get("guild_id") || "";
+  const el = (parent, tag, text = "") => { const n = document.createElement(tag); n.textContent = text; parent.append(n); return n; };
+  let last = null, busy = false;
+  const meter = (node, value, max) => { node.firstElementChild.style.width = Math.max(0, value / max * 100) + "%"; node.classList.toggle("low", value / max <= .25); };
+  function flash(node, name) { node.classList.remove(name); void node.offsetWidth; node.classList.add(name); }
+  function draw(s) {
+    if (s.status === "none") {
+      $("fight").hidden = true; $("state").textContent = "No raid right now. Open one with /raid in Discord. ";
+      if (s.report_id) el($("state"), "a", "See the last battle report").href = `/raid-report?guild_id=${id}&report_id=${encodeURIComponent(s.report_id)}`;
+      return;
+    }
+    $("fight").hidden = false; $("title").textContent = s.boss;
+    const me = s.party.find(p => p.you);
+    $("state").textContent = s.status === "lobby" ? "Lobby open. Join in Discord; a Raid Manager starts the fight."
+      : `Round ${s.round} · Phase ${s.phase}` + (me ? "" : " · Spectating");
+    if (!s.signed_in) el($("state"), "a", " Sign in to fight").href = "/auth/discord/login";
+    if (last !== null && s.hp < last) { $("pop").textContent = "-" + (last - s.hp); flash($("pop"), "go"); flash($("boss"), "hit"); }
+    last = s.hp; $("boss").dataset.phase = s.phase; meter($("bossMeter"), s.hp, s.max_hp);
+    $("bossHp").textContent = `${s.hp.toLocaleString()} / ${s.max_hp.toLocaleString()} HP`;
+    $("party").replaceChildren();
+    for (const p of s.party) {
+      const card = el($("party"), "div"); card.className = "card" + (p.you ? " you" : "");
+      el(card, "strong", p.name + (p.hp <= 0 ? " 💀" : p.acted ? " ✅" : " ⏳"));
+      const m = el(card, "div"); m.className = "meter"; el(m, "i"); meter(m, p.hp, p.max); el(card, "span", `${p.hp} / ${p.max} HP`);
+    }
+    $("rank").replaceChildren(); [...s.party].sort((a, b) => b.damage - a.damage).forEach(p => el($("rank"), "li", `${p.name}: ${p.damage}`));
+    $("log").replaceChildren(); s.log.forEach(line => el($("log"), "li", line));
+    const ready = s.status === "active" && me && me.hp > 0 && !me.acted && !busy && s.you;
+    $("bar").replaceChildren();
+    for (const move of s.you ? s.moves : []) {
+      const left = s.you.kit[move.key], wait = move.key === "surge" && s.round < s.you.surge_ready;
+      const button = el($("bar"), "button", `${move.icon} ${move.label}` + (left !== undefined ? ` ×${left}` : wait ? " ⌛" : ""));
+      button.disabled = !ready || left === 0 || wait; button.onclick = () => act(move.key);
+    }
+    const names = s.you ? s.you.techniques : [], select = $("tech");
+    if (select.options.length !== names.length + 1) {
+      select.length = 1; names.forEach(n => el(select, "option", n).value = n);
+    }
+  }
+  async function load() {
+    try {
+      const r = await fetch("/api/arena/" + id), data = await r.json();
+      if (!r.ok) throw new Error(data.detail);
+      draw(data);
+    } catch (e) { $("state").textContent = e.message || "The arena could not be loaded."; }
+  }
+  async function act(action) {
+    busy = true; [...$("bar").children].forEach(b => b.disabled = true);
+    try {
+      const technique = action === "pulse" || action === "surge" ? $("tech").value || null : null;
+      const r = await fetch("/api/arena/" + id, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, technique }) });
+      const data = await r.json(); $("msg").textContent = data.message || data.detail || "";
+    } catch { $("msg").textContent = "That move did not go through."; }
+    busy = false; load();
+  }
+  if (!/^\d{5,25}$/.test(id)) { $("state").textContent = "Open the arena from the button on a raid battle in Discord."; return; }
+  load(); setInterval(() => { if (!document.hidden && !busy) load(); }, 2000);
+})();
+</script>
+</body>
+</html>

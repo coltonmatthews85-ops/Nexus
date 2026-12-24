@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b050f">
+<title>NEXUS · Raid Workshop</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/motion.js"></script>
+<script defer src="/resource-selects.js?v=3"></script>
+<script defer src="/nexus-fx.js?v=6"></script>
+<script defer src="/guide-data.js?v=4"></script>
+  <script defer src="/nexus-nav.js?v=6"></script>
+<script defer src="/raids.js?v=22"></script>
+  <link rel="stylesheet" href="/preview-blue.css?v=1">
+<link rel="stylesheet" href="/motion.css?v=1">
+<link rel="stylesheet" href="/theme.css?v=5">
+<script defer src="/sparks.js?v=1"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a>
+  <div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div>
+</header>
+<main class="shell rw-shell">
+  <div class="page-heading"><div><div class="eyebrow">NEXUS / MANAGE</div><h1>Raid Workshop</h1><p class="muted">Build movesets, loot, encounters, and progression in one place.</p></div><div class="profile"><img id="avatar" alt=""><span id="username"></span></div></div>
+
+  <div class="server-picker panel">
+    <label for="guild">Servers with NEXUS</label>
+    <select id="guild" data-nexus-resource-select data-resource-kind="servers" data-placeholder="Choose a server…"></select>
+    <p id="status" class="status-line" role="status">Checking your Discord sign-in…</p>
+  </div>
+
+  <div id="rw-fatal" class="rw-panel rw-fatal rw-hidden" role="alert"></div>
+
+  <div id="rw-workshop" class="rw-layout rw-hidden">
+    <aside class="dashboard-sidebar" aria-label="Raid Workshop navigation">
+      <div class="sidebar-label">RAID WORKSHOP</div>
+      <nav class="rw-nav" id="rw-nav"></nav>
+      <div class="rw-role" id="rw-role"></div>
+      <div class="sidebar-footer">NEXUS <span>RAID WORKSHOP</span></div>
+    </aside>
+    <div class="dashboard-main rw-content" id="rw-content"></div>
+  </div>
+</main>
+<div id="rw-modal-root"></div>
+<div id="rw-toast" class="rw-toast" role="status" aria-live="polite"></div>
+<script>
+fetch("/api/dashboard/me", { credentials: "same-origin" }).then(r => r.ok ? r.json() : null).then(me => {
+  if (!me?.user) return;
+  document.getElementById("username").textContent = me.user.global_name || me.user.username;
+  if (me.user.avatar_url) document.getElementById("avatar").src = me.user.avatar_url;
+}).catch(() => {});
+</script>
+</body>
+</html>

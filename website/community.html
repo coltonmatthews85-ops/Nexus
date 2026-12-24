@@ -53,14 +53,13 @@
           <div class="sidebar-label">OPERATIONS</div>
           <nav class="tabs" aria-label="Operations">
             <button type="button" class="tab" data-tab="commands"><span class="nav-icon" aria-hidden="true">⌘</span>Commands</button>
-            <button type="button" class="tab" id="server-management-link"><span class="nav-icon" aria-hidden="true">⚙</span>Server Management</button>
           </nav>
           <div class="sidebar-footer">NEXUS <span>COMMUNITY</span></div>
         </aside>
         <div class="dashboard-main">
           <section class="module-control panel">
             <div><div class="eyebrow">MODULE ACCESS</div><h2>COMMUNITY</h2>
-              <p class="muted">Master switch for every community feature in this server.</p>
+              <p class="muted">Turn this module on to use Community in this server.</p>
               <div id="module-status" class="status-line" role="status"></div>
             </div>
             <label class="switch"><input id="module-community" type="checkbox"><span></span> Enabled</label>
@@ -154,7 +153,7 @@
     toggle.checked = state.module; toggle.disabled = sync.state === "pending";
     $("module-status").textContent = sync.state === "pending" ? "Saved. Discord is still updating commands…" :
       sync.state === "failed" ? "Discord could not update commands: " + (sync.error || "unknown error") :
-      state.module ? "COMMUNITY is active in this server." : "COMMUNITY is off in this server.";
+      state.module ? "COMMUNITY is on in this server." : "COMMUNITY is off in this server.";
   }
   function renderFeatures() {
     $("feature-switches").replaceChildren(...state.features.map(f => {
@@ -260,7 +259,6 @@
     } catch (e) { $("signin-status").textContent = $("guild-status").textContent = e.message; }
   }
   document.querySelectorAll(".tab[data-tab]").forEach(b => b.onclick = () => openTab(b.dataset.tab));
-  $("server-management-link").onclick = () => location.assign("/server-management");
   document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
     const url = $(b.dataset.copy).href;
     try { await navigator.clipboard.writeText(url); $("copy-status").textContent = "Link copied."; }

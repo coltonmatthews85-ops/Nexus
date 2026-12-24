@@ -18,7 +18,7 @@ from bot.raid_battle import AttackView, PHASE_POWER, phase, round_event, BattleV
 log = logging.getLogger('nexus.games')
 
 def resolve_unlocked_technique(techniques, unlocked, requested):
-    """Resolve a requested technique only when the player has earned it."""
+    """Resolve a requested moveset only when the player has earned it."""
     if not requested:
         return None, None, "default"
     if not isinstance(techniques, dict):

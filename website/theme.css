@@ -1,0 +1,50 @@
+/* NEXUS theme: loaded last on every page. Change the colours here. */
+:root{
+  --t-bg:#110e24;--t-surface:#1c1839;--t-raised:#27214d;--t-line:#453b7a;
+  --t-text:#f4f1ff;--t-muted:#bbb3df;--t-accent:#9d8cff;--t-mint:#57dcc4;--t-rose:#ff8fbc;
+  --nv-void:#0b0919;--nv-bg:var(--t-bg);--nv-surface:var(--t-surface);--nv-surface-2:var(--t-raised);--nv-surface-3:#342c63;
+  --nv-line:var(--t-line);--nv-line-2:#6658b0;--nv-text:var(--t-text);--nv-muted:var(--t-muted);--nv-faint:#968dc0;
+  --nv-iris:var(--t-accent);--nv-violet:#7c68ee;--nv-indigo:#4b3f9e;--nv-ice:#c3b9ff;--nv-mint:var(--t-mint);
+  --nv-grad:linear-gradient(135deg,#6d55e8,#a4489f);--nv-grad-hover:linear-gradient(135deg,#7d66f5,#bb55af);
+  --bg:var(--t-bg);--panel:var(--t-surface);--panel2:var(--t-raised);--text:var(--t-text);--muted:var(--t-muted);
+  --line:var(--t-line);--accent:var(--t-accent);--cyan:var(--t-mint);--violet:#7c68ee;--blue:#4b3f9e;
+  color-scheme:dark;
+}
+html{background:var(--t-bg)}
+/* dropdowns, fields, checkboxes: one look everywhere */
+select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]){
+  background-color:var(--t-surface)!important;color:var(--t-text)!important;border:1px solid var(--t-line)!important;
+  border-radius:10px!important;padding:10px 12px;min-height:42px;font:inherit}
+select{appearance:none;padding-right:38px!important;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239d8cff' stroke-width='2'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 13px center!important}
+select[multiple]{background-image:none!important}
+option{background:var(--t-surface);color:var(--t-text)}
+input[type=checkbox],input[type=radio]{accent-color:var(--t-accent);width:18px;height:18px;cursor:pointer}
+.nxp-panel{background:var(--t-surface)!important;border:1px solid var(--t-line)!important;border-radius:12px!important}
+.nxp-option:hover,.nxp-option[aria-selected=true]{background:var(--t-raised)!important}
+button,.btn{border-radius:10px}
+:focus-visible{outline:3px solid var(--t-mint)!important;outline-offset:2px}
+.panel,article.card{border-radius:14px}
+#bar button{background:var(--t-raised);border-color:var(--t-line)}
+#boss{background:var(--t-raised);border-color:var(--t-accent)}
+.feature-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.feature-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--t-line);border-radius:12px;padding:12px;cursor:pointer}
+.feature-row strong,.feature-row small{display:block}.feature-row small{color:var(--t-muted)}
+
+/* The Nexus look: everything is a node on a connected grid. */
+body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:.35;
+  background:linear-gradient(var(--t-line) 1px,transparent 1px) 0 0/64px 64px,linear-gradient(90deg,var(--t-line) 1px,transparent 1px) 0 0/64px 64px;
+  -webkit-mask-image:radial-gradient(ellipse at 50% 0,#000 0,transparent 70%);mask-image:radial-gradient(ellipse at 50% 0,#000 0,transparent 70%)}
+.panel,article.card,details{position:relative;border:1px solid var(--t-line);border-radius:18px}
+.panel::before,article.card::before{content:"";position:absolute;top:-5px;left:22px;width:9px;height:9px;border-radius:50%;
+  background:var(--t-mint);box-shadow:30px 0 0 -2px var(--t-accent),52px 0 0 -3px var(--t-rose)}
+h1{letter-spacing:-.03em}
+main h1::after{content:"";display:block;width:180px;height:11px;margin-top:8px;
+  background:radial-gradient(circle,var(--t-mint) 4px,transparent 5px) 0 0/11px 11px no-repeat,
+             radial-gradient(circle,var(--t-accent) 4px,transparent 5px) 50% 0/11px 11px no-repeat,
+             radial-gradient(circle,var(--t-rose) 4px,transparent 5px) 100% 0/11px 11px no-repeat,
+             linear-gradient(var(--t-line),var(--t-line)) center/100% 2px no-repeat}
+.panel,article.card{transition:border-color .2s,transform .2s}
+.panel:hover,article.card:hover{border-color:var(--t-accent)}
+@media(prefers-reduced-motion:reduce){.panel,article.card{transition:none}}

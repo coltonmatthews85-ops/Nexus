@@ -11,7 +11,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="/nexus-ui.css?v=3">
 <script defer src="/nexus-fx.js?v=6"></script>
-<script defer src="/nexus-nav.js?v=3"></script>
+<script defer src="/guide-data.js?v=3"></script>
+  <script defer src="/nexus-nav.js?v=6"></script>
 <style>
 /* ---------- landing-only composition (tokens come from nexus-ui.css) ---------- */
 .land-wrap{width:min(1200px,calc(100% - 48px));margin:0 auto}
@@ -235,6 +236,8 @@ html.js .rv.in{opacity:1;transform:none}
 <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="/preview-blue.css?v=1">
 <link rel="stylesheet" href="/motion.css?v=1">
+<link rel="stylesheet" href="/theme.css?v=4">
+<script defer src="/sparks.js?v=1"></script>
 </head>
 <body>
 <div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
@@ -253,16 +256,16 @@ html.js .rv.in{opacity:1;transform:none}
 <main>
 <section class="hero"><div class="land-wrap hero-grid">
   <div>
-    <span class="pill"><i></i> Open beta · 4 modules, 1 bot</span>
+    <span class="pill"><i></i> Open beta · 5 modules, 1 bot</span>
     <h1><span class="ln"><span>One invite.</span></span><span class="ln"><span>A whole <em>orbit</em> of tools.</span></span></h1>
-    <p class="lead">NEXUS is one Discord bot built from independent modules — a full server control deck, an assistant that answers to its name, boss raids with a workshop, and a library for what matters. Switch on what your community needs. Leave the rest dark.</p>
+    <p class="lead">NEXUS is one Discord bot built from independent modules — a full server control deck, an assistant that answers to its name, boss raids with a workshop, a library for what matters, and community tools your members use together. Switch on what your community needs. Leave the rest dark.</p>
     <div class="cta">
       <a class="btn primary" href="https://discord.com/oauth2/authorize?client_id=1578591755048063149&scope=bot%20applications.commands&permissions=8">Add to Discord</a>
       <a class="btn" href="/server-management">Open dashboard</a>
       <a class="btn lead-link" href="#modules">Explore modules ↓</a>
     </div>
     <div class="stats">
-      <div><b data-n="4">4</b><span>independent modules</span></div>
+      <div><b data-n="5">5</b><span>independent modules</span></div>
       <div><b data-n="1">1</b><span>bot to invite</span></div>
       <div><b data-n="0" data-from="60">0</b><span>clutter by default</span></div>
     </div>
@@ -296,7 +299,7 @@ html.js .rv.in{opacity:1;transform:none}
         </g>
       </g>
 
-      <!-- four clickable module nodes -->
+      <!-- five clickable module nodes -->
       <g class="orb-node" data-mod="sm" tabindex="0" role="button" aria-label="Server Management">
         <circle class="orb-ping" cx="320" cy="106" r="36"/>
         <circle class="orb-disc" cx="320" cy="106" r="34" fill="url(#discGrad)"/>
@@ -318,6 +321,13 @@ html.js .rv.in{opacity:1;transform:none}
         <text class="orb-label" x="320" y="592">Games</text>
         <text class="orb-sub" x="320" y="610">RAIDS · WORKSHOP</text>
       </g>
+      <g class="orb-node" data-mod="community" tabindex="0" role="button" aria-label="Community">
+        <circle class="orb-ping" cx="471" cy="471" r="36" style="animation-delay:3.2s"/>
+        <circle class="orb-disc" cx="471" cy="471" r="34" fill="url(#discGrad)"/>
+        <text class="orb-glyph" x="471" y="480">✚</text>
+        <text class="orb-label" x="471" y="529">Community</text>
+        <text class="orb-sub" x="471" y="547">TOGETHER</text>
+      </g>
       <g class="orb-node" data-mod="archive" tabindex="0" role="button" aria-label="Archive">
         <circle class="orb-ping" cx="106" cy="320" r="36" style="animation-delay:2.4s"/>
         <circle class="orb-disc" cx="106" cy="320" r="34" fill="url(#discGrad)"/>
@@ -330,11 +340,49 @@ html.js .rv.in{opacity:1;transform:none}
   </div>
 </div></section>
 
-<div class="marq" aria-hidden="true"><div class="track"><span>Server Management</span><span>Echo</span><span>Games</span><span>Raid Workshop</span><span>Archive</span><span>AutoMod</span><span>Tickets</span><span>Welcome Cards</span><span>Boss Raids</span><span>Verification</span><span>Logging</span></div></div>
+<div class="marq" aria-hidden="true"><div class="track"><span>Server Management</span><span>Echo</span><span>Games</span><span>Raid Workshop</span><span>Archive</span><span>Community</span><span>AutoMod</span><span>Tickets</span><span>Welcome Cards</span><span>Boss Raids</span><span>Verification</span><span>Logging</span></div></div>
+
+<section class="land-section" id="try"><div class="land-wrap" style="max-width:620px;text-align:center">
+  <div class="eyebrow">✦ Try it right here · practice fight, nothing is saved</div>
+  <h2>Think you can beat it?</h2>
+  <div id="demo-boss" style="font-size:72px" aria-hidden="true">👹</div>
+  <p id="demo-hp" role="status"></p>
+  <p id="demo-log" role="status">Pick a move. The boss hits back.</p>
+  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+    <button class="btn primary" data-move="hit" type="button">✨ Pulse</button>
+    <button class="btn" data-move="big" type="button">🌟 Surge</button>
+    <button class="btn" data-move="heal" type="button">💚 Mend</button>
+    <a class="btn" href="/guide">How raids work</a>
+  </div>
+</div></section>
+<script>
+(() => {
+  let boss, you, mends, wait;
+  const $ = id => document.getElementById(id), roll = (a, b) => a + Math.floor(Math.random() * (b - a));
+  const show = () => { $("demo-hp").textContent = `Boss ${boss} HP · You ${you} HP · Mends ${mends}` + (wait ? " · Surge recharging" : ""); };
+  const reset = () => { boss = 160; you = 100; mends = 2; wait = 0; $("demo-boss").textContent = "👹"; show(); };
+  document.querySelectorAll("#try [data-move]").forEach(b => b.addEventListener("click", () => {
+    if (boss <= 0 || you <= 0) { reset(); $("demo-log").textContent = "New fight!"; return; }
+    const move = b.dataset.move;
+    if (move === "big" && wait) { $("demo-log").textContent = "Surge is still recharging."; return; }
+    if (move === "heal" && !mends) { $("demo-log").textContent = "No Mends left."; return; }
+    let dealt = 0;
+    if (move === "heal") { mends--; you = Math.min(100, you + 40); } else dealt = move === "big" ? roll(36, 56) : roll(18, 30);
+    wait = move === "big" ? 2 : Math.max(0, wait - 1);
+    boss = Math.max(0, boss - dealt);
+    const taken = boss ? roll(12, 26) : 0; you = Math.max(0, you - taken);
+    $("demo-boss").animate?.([{ transform: "translateX(-12px)" }, { transform: "translateX(10px)" }, { transform: "none" }], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300 });
+    $("demo-log").textContent = !boss ? "You won! Press any move to go again." : !you ? "Knocked out. Press any move to retry." : `You dealt ${dealt}. The boss dealt ${taken}.`;
+    if (!boss) { $("demo-boss").textContent = "🏆"; const r = $("demo-boss").getBoundingClientRect(); window.nxBurst?.(r.x + r.width / 2, r.y + r.height / 2, 60); }
+    show();
+  }));
+  reset();
+})();
+</script>
 
 <section class="land-section" id="modules"><div class="land-wrap">
   <div class="land-head rv">
-    <div><div class="eyebrow">✦ The ecosystem</div><h2>Four modules.<br><em>One command deck.</em></h2></div>
+    <div><div class="eyebrow">✦ The ecosystem</div><h2>Five modules.<br><em>One command deck.</em></h2></div>
     <p>Every module has its own dashboard, its own settings and its own commands. Pick one on the left — or tap a node on the orbit map above.</p>
   </div>
   <div class="explorer rv">
@@ -357,6 +405,11 @@ html.js .rv.in{opacity:1;transform:none}
       <button class="exp-tab" role="tab" aria-selected="false" data-mod="archive" type="button">
         <span class="nav-icon" aria-hidden="true">▤</span>
         <span class="exp-tab-copy"><small>04 · Play &amp; Explore</small><strong>Archive</strong><span>Keep conversations, quotes and knowledge.</span></span>
+        <span class="exp-arrow" aria-hidden="true">→</span>
+      </button>
+      <button class="exp-tab" role="tab" aria-selected="false" data-mod="community" type="button">
+        <span class="nav-icon" aria-hidden="true">✚</span>
+        <span class="exp-tab-copy"><small>05 · Together</small><strong>Community</strong><span>Roadmap, intro cards and server recaps.</span></span>
         <span class="exp-arrow" aria-hidden="true">→</span>
       </button>
     </div>
@@ -475,6 +528,16 @@ html.js .rv.in{opacity:1;transform:none}
         <div class="mock-boss"><strong>Mahoraga · 25,000 HP</strong><small>Technique: Ten Shadows · 30 min limit</small><div class="mock-bar"><i></i></div></div>
         <div class="mock-row"><span class="mock-dot">▦</span>Starter Crate drop<em>50%</em></div>
         <div class="mock-row"><span class="mock-dot">★</span>Rewards: 500 coins · 350 XP<em>Set</em></div>`
+    },
+    community: {
+      tag: "05 · Together · Community", title: "Let your members shape the server.",
+      text: "Members suggest and vote on ideas, introduce themselves, and look back on the month together. Each feature has its own switch.",
+      chips: ["Roadmap voting", "Intro cards", "Server Wrapped"],
+      points: ["Members vote while staff move ideas to Planned, In Progress and Done", "Intro cards appear on the website only if their owner opts in", "Recaps count activity and never store message text"],
+      href: "/community", cta: "Open Community",
+      mock: `<div class="mock-head"><span>Roadmap</span><b>Example</b></div>
+        <div class="mock-row"><span class="mock-dot">▲</span>Movie night<em>Planned</em></div>
+        <div class="mock-row"><span class="mock-dot">▲</span>New raid boss<em>In Progress</em></div>`
     },
     archive: {
       tag: "04 · Play & Explore · Archive", title: "Keep what matters, find it by name.",

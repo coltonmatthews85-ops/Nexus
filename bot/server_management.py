@@ -21,6 +21,7 @@ import aiohttp
 from aiohttp import web
 import discord
 from discord import app_commands
+from bot import features
 from PIL import Image, ImageDraw, ImageFile, ImageFont, ImageOps
 from discord.ext import commands, tasks
 import urllib.request
@@ -196,7 +197,7 @@ def _cloud_load() -> dict | None:
 def default_guild_config() -> dict:
     return {
         # Modules are opt-in. No module slash commands are published until enabled on the NEXUS site.
-        'enabled_modules': {'server_management': False, 'echo': False, 'archives': False, 'games': False},
+        'enabled_modules': {'server_management': False, 'echo': False, 'archives': False, 'games': False, 'community': False},
         'echo': {
             'enabled': False,
             'identity': {'display_name': 'Echo', 'avatar_url': None},
@@ -1324,6 +1325,9 @@ async def background_scheduler():
                     await send_module_message(channel, embed=embed, allowed_mentions=discord.AllowedMentions.none())
                 except (discord.Forbidden, discord.HTTPException) as exc:
                     print(f'Scheduled event delivery failed in {guild.id}: {exc}', flush=True)
+            past = cfg.setdefault('past_events', [])
+            past.insert(0, event)
+            del past[50:]
             changed = True
         if len(pending) != len(cfg.get('scheduled_events', [])):
             cfg['scheduled_events'] = pending
@@ -4938,6 +4942,7 @@ async def _server_management_command_check(interaction: discord.Interaction) -> 
     enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('server_management', False)
     if not enabled:
         raise app_commands.CheckFailure('SERVER MANAGEMENT is disabled for this server. Enable it from the NEXUS website.')
+    features.check(gcfg(interaction.guild_id), interaction)
     return True
 
 
@@ -4947,6 +4952,7 @@ async def _games_command_check(interaction: discord.Interaction) -> bool:
     enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('games', False)
     if not enabled:
         raise app_commands.CheckFailure('GAMES is disabled for this server. Enable it from the NEXUS website.')
+    features.check(gcfg(interaction.guild_id), interaction)
     return True
 
 
@@ -4956,6 +4962,15 @@ async def _archives_command_check(interaction: discord.Interaction) -> bool:
     enabled = gcfg(interaction.guild_id).get('enabled_modules', {}).get('archives', False)
     if not enabled:
         raise app_commands.CheckFailure('ARCHIVES is disabled for this server. Enable it from the NEXUS website.')
+    return True
+
+
+async def _community_command_check(interaction: discord.Interaction) -> bool:
+    if interaction.guild_id is None:
+        return False
+    if not gcfg(interaction.guild_id).get('enabled_modules', {}).get('community', False):
+        raise app_commands.CheckFailure('COMMUNITY is disabled for this server. Enable it from the NEXUS website.')
+    features.check(gcfg(interaction.guild_id), interaction)
     return True
 
 
@@ -4979,12 +4994,15 @@ async def sync_guild_module_commands(guild: discord.Guild) -> int:
             ('server_management', _server_management_command_check),
             ('games', _games_command_check),
             ('archives', _archives_command_check),
+            ('community', _community_command_check),
         )
         published_templates = 0
         for module_key, check in module_checks:
             if not modules.get(module_key, False):
                 continue
             for template in hub.templates_for(module_key):
+                if not features.command_on(gcfg(guild.id), template.name):
+                    continue
                 command = copy.deepcopy(template)
                 add_module_check(command, check)
                 bot.tree.add_command(command, guild=guild)
@@ -5204,6 +5222,7 @@ async def api_guild_config(request: web.Request):
         'guild': {'id': str(guild.id), 'name': guild.name},
         'bot_permissions': bot_permissions,
         'modules': copy.deepcopy(cfg.get('enabled_modules', {'server_management': False})),
+        'features': features.listing(cfg),
         'echo': copy.deepcopy(cfg.get('echo', {})),
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
@@ -5390,12 +5409,70 @@ async def _finish_module_toggle(guild: discord.Guild, enabled: bool, previous: b
             )
 
 
+async def _toggle_community(guild: discord.Guild, cfg: dict, enabled) -> web.Response:
+    if not isinstance(enabled, bool):
+        raise web.HTTPBadRequest(text='community must be true or false')
+    if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
+        raise web.HTTPConflict(text='A module command update is already in progress.')
+    modules = cfg.setdefault('enabled_modules', {})
+    previous = bool(modules.get('community', False))
+    modules['community'] = enabled
+    try:
+        await _save_dashboard_config()
+    except Exception:
+        modules['community'] = previous
+        raise
+
+    async def finish():
+        try:
+            count = await sync_guild_module_commands(guild)
+            _module_sync_status[guild.id] = {'state': 'complete', 'enabled': enabled, 'commands_synced': count, 'error': None}
+        except Exception as exc:
+            modules['community'] = previous
+            save_config(config)
+            _module_sync_status[guild.id] = {'state': 'failed', 'enabled': previous, 'commands_synced': None, 'error': str(exc)[:300]}
+
+    _module_sync_status[guild.id] = {'state': 'pending', 'enabled': enabled, 'commands_synced': None, 'error': None}
+    _module_sync_tasks[guild.id] = asyncio.create_task(finish())
+    return web.json_response({'ok': True, 'modules': copy.deepcopy(modules), 'sync_pending': True})
+
+
+async def _toggle_features(guild: discord.Guild, cfg: dict, changes) -> web.Response:
+    if not isinstance(changes, dict) or not changes or any(
+            key not in features.FEATURES or not isinstance(value, bool) for key, value in changes.items()):
+        raise web.HTTPBadRequest(text='Choose a listed feature and true or false.')
+    if changes.get('lockdown') is False and cfg.get('lockdown_active'):
+        raise web.HTTPConflict(text='End the active lockdown before switching Lockdown off.')
+    if guild.id in _module_sync_tasks and not _module_sync_tasks[guild.id].done():
+        raise web.HTTPConflict(text='Discord commands are still updating. Try again in a moment.')
+    previous = dict(cfg.get('features', {}))
+    cfg['features'] = {**previous, **changes}
+    try:
+        await _save_dashboard_config()
+    except Exception:
+        cfg['features'] = previous
+        raise
+
+    async def publish():
+        try:
+            await sync_guild_module_commands(guild)
+        except Exception as exc:
+            print(f'NEXUS feature command sync failed for {guild.id}: {exc}', flush=True)
+
+    _module_sync_tasks[guild.id] = asyncio.create_task(publish())
+    return web.json_response({'ok': True, 'features': features.listing(cfg)})
+
+
 async def api_update_modules(request: web.Request):
     guild, cfg = await _api_guild(request)
     try:
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
+    if isinstance(payload, dict) and set(payload) == {'community'}:
+        return await _toggle_community(guild, cfg, payload['community'])
+    if isinstance(payload, dict) and set(payload) == {'features'}:
+        return await _toggle_features(guild, cfg, payload['features'])
     if not isinstance(payload, dict) or set(payload) != {'server_management'}:
         raise web.HTTPBadRequest(text='Expected the server_management module setting')
     enabled = payload.get('server_management')
@@ -5661,6 +5738,10 @@ async def api_update_games(request: web.Request):
             value = payload[field]
             if not isinstance(value, expected) or len(value) > 500:
                 raise web.HTTPBadRequest(text=f'Invalid {field} builder data.')
+            if field == 'custom_techniques':
+                known = cfg.get('custom_techniques', {})
+                if any(key not in known and not (isinstance(item, dict) and item.get('statement') and item.get('rules')) for key, item in value.items()):
+                    raise web.HTTPBadRequest(text='A new technique needs a battle cry and a signature move.')
             if expected is dict:
                 if any(not isinstance(item_key, str) or not item_key.strip() or len(item_key) > 80 or not isinstance(item_value, dict) for item_key, item_value in value.items()):
                     raise web.HTTPBadRequest(text=f'Every {field} entry must have a short name/ID and an object value.')

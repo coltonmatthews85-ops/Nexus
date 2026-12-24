@@ -942,6 +942,7 @@ class NexusHubView(discord.ui.View):
         refresh.callback = do_refresh
         self.add_item(refresh)
         self.add_item(_link_button("Dashboard", _site("/server-management"), row=1, emoji="🌐"))
+        self.add_item(_link_button("How do I…?", _site("/guide"), row=1, emoji="❓"))
         if _enabled(hub.management, interaction.guild).get("games"):
             self.add_item(_link_button("Raid Workshop", _site("/raids"), row=1, emoji="🛠"))
         if _enabled(hub.management, interaction.guild).get("archives"):
@@ -1070,7 +1071,10 @@ class Hub:
     # -- publishing ---------------------------------------------------------
     def templates_for(self, module_key: str) -> list:
         if module_key == "server_management":
-            return [self.commands[k] for k in ("mod", "server", "community", "setup") if k in self.commands]
+            return [self.commands[k] for k in ("mod", "server", "community", "setup") if k in self.commands] + [
+                command for command in map(self.index.get, ("calendar", "custom", "form", "lockdown")) if command is not None]
+        if module_key == "community":
+            return [command for command in map(self.index.get, ("roadmap", "intro", "wrapped")) if command is not None]
         if module_key == "games":
             return [
                 self.commands[key]

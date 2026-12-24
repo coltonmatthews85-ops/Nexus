@@ -12,29 +12,30 @@
   <script defer src="/nexus-nav.js?v=6"></script>
   <link rel="stylesheet" href="/preview-blue.css?v=1">
   <link rel="stylesheet" href="/motion.css?v=1">
+  <link rel="stylesheet" href="/theme.css?v=4">
   <script defer src="/sparks.js?v=1"></script>
-  <style>.hidden{display:none!important}</style>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/"><img src="/logo.svg" alt=""> <span>NEXUS</span></a>
-    <div class="top-actions"><a href="/">Home</a></div>
+    <div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div>
   </header>
   <main class="shell">
     <section id="welcome" class="welcome">
       <div class="eyebrow">NEXUS / COMMUNITY</div>
       <h1>Your community.<br><span>Your choice.</span></h1>
       <p>Roadmap voting, introduction cards and server recaps. Choose what your server uses.</p>
-      <p id="signin-status" class="subtle" role="status">Loading your servers…</p>
-      <p><a id="signin-link" class="hidden" href="/auth/discord/login">Sign in with Discord</a></p>
+      <p class="subtle">Redirecting to Discord for secure sign-in.</p>
+      <p id="signin-status" class="subtle" role="status"></p>
     </section>
     <section id="app" class="hidden">
       <div class="page-heading">
         <div><div class="eyebrow">NEXUS / MANAGE</div><h1>Community</h1><p class="muted">Choose a server you manage to configure its community features and public pages.</p></div>
+        <div class="profile"><img id="avatar" alt=""><span id="username"></span></div>
       </div>
       <div class="server-picker panel">
         <label for="guild-select">Servers with NEXUS</label>
-        <select id="guild-select"></select>
+        <select id="guild-select"><option value="">Loading your servers…</option></select>
         <div id="guild-status" class="status-line" role="status"></div>
       </div>
       <div id="dashboard-content" class="hidden">
@@ -43,11 +44,17 @@
           <div class="sidebar-label">GENERAL</div>
           <nav class="tabs" aria-label="General">
             <button type="button" class="tab active" data-tab="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</button>
-            <button type="button" class="tab" data-tab="features"><span class="nav-icon" aria-hidden="true">✦</span>Features</button>
             <button type="button" class="tab" data-tab="pages"><span class="nav-icon" aria-hidden="true">▤</span>Public pages</button>
           </nav>
-          <div class="sidebar-label">MORE</div>
-          <nav class="tabs" aria-label="More"><a class="tab" href="/server-management"><span class="nav-icon" aria-hidden="true">⚙</span>Server Management</a></nav>
+          <div class="sidebar-label">MEMBERS</div>
+          <nav class="tabs" aria-label="Members">
+            <button type="button" class="tab" data-tab="suggestions"><span class="nav-icon" aria-hidden="true">✦</span>Suggestions</button>
+          </nav>
+          <div class="sidebar-label">OPERATIONS</div>
+          <nav class="tabs" aria-label="Operations">
+            <button type="button" class="tab" data-tab="commands"><span class="nav-icon" aria-hidden="true">⌘</span>Commands</button>
+            <button type="button" class="tab" id="server-management-link"><span class="nav-icon" aria-hidden="true">⚙</span>Server Management</button>
+          </nav>
           <div class="sidebar-footer">NEXUS <span>COMMUNITY</span></div>
         </aside>
         <div class="dashboard-main">
@@ -58,17 +65,18 @@
             </div>
             <label class="switch"><input id="module-community" type="checkbox"><span></span> Enabled</label>
           </section>
+          <section class="panel">
+            <div class="eyebrow">FEATURE SWITCHES</div><h2>Turn features on or off</h2>
+            <p class="muted">A switched-off feature has no Discord command and nothing on your public pages. Its saved data is kept.</p>
+            <div id="feature-status" class="status-line" role="status"></div>
+            <div id="feature-switches" class="feature-grid"></div>
+          </section>
           <section class="tab-panel" id="tab-overview">
             <div class="section-title"><div><div class="eyebrow">SERVER OVERVIEW</div><h2 id="overview-server-title">Your server</h2><p>See what is switched on for this community.</p></div></div>
             <section class="setup-checklist" aria-labelledby="setup-title">
               <div class="setup-checklist-heading"><div><div class="eyebrow">GETTING STARTED</div><h3 id="setup-title">Community setup checklist</h3><p>Next steps based on this server's current settings.</p></div><span id="setup-progress" class="setup-progress">Checking…</span></div>
               <div id="setup-items" class="setup-checklist-items" aria-live="polite"></div>
             </section>
-          </section>
-          <section class="tab-panel hidden" id="tab-features">
-            <div class="section-title"><div><div class="eyebrow">FEATURE SWITCHES</div><h2>Turn features on or off</h2><p>Changes save as soon as you flip a switch.</p></div></div>
-            <div id="feature-status" class="status-line" role="status"></div>
-            <div id="feature-switches" class="feature-grid"></div>
           </section>
           <section class="tab-panel hidden" id="tab-pages">
             <div class="section-title"><div><div class="eyebrow">SHARE</div><h2>Public pages</h2><p>Open these pages or copy their links to share with your members.</p></div></div>
@@ -78,118 +86,188 @@
               <article class="overview-card"><div><strong>Roadmap board</strong><small>Where members view and vote on the roadmap.</small><p><a id="roadmap-link" target="_blank" rel="noopener">Open</a> · <button type="button" class="quiet" data-copy="roadmap-link">Copy link</button></p></div></article>
             </div>
           </section>
+          <section class="tab-panel hidden" id="tab-suggestions">
+            <div class="section-title"><div><div class="eyebrow">PARTICIPATION</div><h2>Suggestions</h2><p>Choose the channel where member suggestions are posted.</p></div></div>
+            <div class="settings-grid controls"><label>Suggestion channel<select id="cm-suggestion_channel_id"></select></label></div>
+            <div class="actions"><button type="button" class="primary-button save" id="save-suggestions">Save Community settings</button><span class="save-status" id="suggestions-status" role="status"></span></div>
+          </section>
+          <section class="tab-panel hidden" id="tab-commands">
+            <div class="section-title"><div><div class="eyebrow">NEXUS TOOLKIT</div><h2>Discord commands</h2><p>Set things up here. Members take part in Discord.</p></div></div>
+            <div class="overview-cards">
+              <article class="overview-card"><div><strong>/community</strong><small>Suggestions, polls, announcements and staff review.</small></div></article>
+              <article class="overview-card"><div><strong>/roadmap</strong><small>Suggest, vote on and follow server plans. Needs Roadmap Board.</small></div></article>
+              <article class="overview-card"><div><strong>/intro</strong><small>Your introduction card. Needs Intro Cards.</small></div></article>
+              <article class="overview-card"><div><strong>/wrapped</strong><small>Server recaps. Needs Server Wrapped.</small></div></article>
+            </div>
+          </section>
         </div>
       </div>
     </section>
+    <div id="toast" role="status" aria-live="polite"></div>
   </main>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const el = (tag, props) => Object.assign(document.createElement(tag), props);
-  let state = null, request = 0;
-  async function api(url, options) {
-    const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
-    const body = await r.text();
-    let data; try { data = JSON.parse(body); } catch { data = { detail: body }; }
-    if (!r.ok) throw Object.assign(new Error(data.detail || data.error || "Request failed."), { status: r.status });
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  let state = null, request = 0, toastTimer;
+  function toast(message) {
+    $("toast").textContent = message; $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500);
+  }
+  async function api(url, options = {}) {
+    const r = await fetch(url, { credentials: "same-origin", ...options, headers: { "Content-Type": "application/json" } });
+    if (r.status === 401) { window.location.replace("/auth/discord/login"); throw new Error("Your sign-in expired."); }
+    const raw = (await r.text()).replace(/("suggestion_channel_id"\s*:\s*)(\d+)/g, '$1"$2"');
+    let data; try { data = raw ? JSON.parse(raw) : {}; } catch { data = { detail: raw.slice(0, 240) }; }
+    if (!r.ok) throw new Error(data.detail || data.error || ("Request failed (" + r.status + ")"));
     return data;
   }
-  const configUrl = id => `/api/dashboard/guilds/${encodeURIComponent(id)}/config`;
-  function showSignIn(message) {
-    $("app").classList.add("hidden"); $("welcome").classList.remove("hidden");
-    $("signin-status").textContent = message; $("signin-link").classList.remove("hidden");
-  }
-  function showTab(name) {
+  const configUrl = id => "/api/dashboard/guilds/" + encodeURIComponent(id) + "/config";
+  const patch = (id, section, values) => api(configUrl(id), { method: "PATCH", body: JSON.stringify({ section, values }) });
+  const communityFeatures = list => (list || []).filter(f => f.module === "community");
+  function openTab(name) {
     if (!$("tab-" + name)) name = "overview";
-    document.querySelectorAll("button.tab[data-tab]").forEach(b => {
-      const on = b.dataset.tab === name; b.classList.toggle("active", on);
-      b.setAttribute("aria-current", on ? "page" : "false");
-    });
+    document.querySelectorAll(".tab[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + name));
-    history.replaceState(null, "", location.pathname + location.search + "#" + name);
   }
-  function renderOverview() {
+  function renderChecklist() {
     const on = state.features.filter(f => f.on).length;
-    $("module-status").textContent = state.module ? "Community is on." : "Community is off. Feature choices apply once you turn it on.";
-    const checks = [
-      { done: state.module, title: "Turn on the Community module", help: "Use the switch above.", tab: null },
-      { done: on > 0, title: "Choose at least one feature", help: `${on} of ${state.features.length} features are on.`, tab: "features" }
+    const tasks = [
+      { title: "Turn on Community", description: "Use the Enable button above.", done: state.module, doneText: "Module is enabled.", tab: "overview" },
+      { title: "Choose your features", description: "Turn on at least one feature switch.", done: on > 0, doneText: on + " of " + state.features.length + " features are on.", tab: "overview" },
+      { title: "Set the suggestion channel", description: "Choose where member suggestions are posted.", done: !!state.channel, doneText: "Suggestion channel is configured.", tab: "suggestions" }
     ];
-    $("setup-progress").textContent = `${checks.filter(c => c.done).length} of ${checks.length} complete`;
-    $("setup-items").replaceChildren(...checks.map(c => {
-      const row = el("div", { className: "overview-note" });
-      row.append(el("strong", { textContent: (c.done ? "✓ " : "○ ") + c.title }), el("p", { textContent: c.help }));
-      if (c.tab) { const go = el("button", { type: "button", className: "quiet", textContent: "Open features" }); go.onclick = () => showTab(c.tab); row.append(go); }
+    $("setup-progress").textContent = tasks.filter(t => t.done).length + " / " + tasks.length + " ready";
+    $("setup-items").replaceChildren(...tasks.map(task => {
+      const row = el("div", { className: "setup-check-item" + (task.done ? " complete" : "") });
+      const copy = el("div", { className: "setup-check-copy" });
+      copy.append(el("strong", { textContent: task.title }), el("small", { textContent: task.done ? task.doneText : task.description }));
+      const go = el("button", { type: "button", className: "setup-check-go", textContent: "Open" });
+      go.onclick = () => openTab(task.tab);
+      row.append(el("span", { className: "setup-check-mark", textContent: task.done ? "✓" : "•" }), copy, go);
       return row;
     }));
   }
-  async function save(input, values, label, statusId, apply) {
-    const id = $("guild-select").value, mine = request, wanted = input.checked;
-    input.disabled = true; $(statusId).textContent = "Saving…";
-    try {
-      await api(configUrl(id), { method: "PATCH", body: JSON.stringify({ section: "modules", values }) });
-      if (mine !== request) return;
-      apply(wanted); renderOverview(); $(statusId).textContent = label + (wanted ? " is on." : " is off.");
-    } catch (e) {
-      if (mine !== request) return;
-      input.checked = !wanted;
-      if (e.status === 401) { input.disabled = false; return showSignIn("Your session ended. Sign in again."); }
-      $(statusId).textContent = e.message;
-    }
-    input.disabled = false;
+  function renderModule(sync = {}) {
+    const toggle = $("module-community");
+    toggle.checked = state.module; toggle.disabled = sync.state === "pending";
+    $("module-status").textContent = sync.state === "pending" ? "Saved. Discord is still updating commands…" :
+      sync.state === "failed" ? "Discord could not update commands: " + (sync.error || "unknown error") :
+      state.module ? "COMMUNITY is active in this server." : "COMMUNITY is off in this server.";
   }
   function renderFeatures() {
     $("feature-switches").replaceChildren(...state.features.map(f => {
       const row = el("label", { className: "feature-row" });
       const input = el("input", { type: "checkbox", checked: f.on });
-      const copy = el("span");
-      copy.append(el("strong", { textContent: f.label }), el("small", { textContent: f.help }));
-      input.onchange = () => save(input, { features: { [f.key]: input.checked } }, f.label, "feature-status", v => f.on = v);
-      row.append(input, copy); return row;
+      const text = el("span");
+      text.append(el("strong", { textContent: f.label }), el("small", { textContent: f.help }));
+      input.onchange = async () => {
+        const id = $("guild-select").value, mine = request, wanted = input.checked;
+        input.disabled = true; $("feature-status").textContent = "Saving…";
+        try {
+          const result = await patch(id, "modules", { features: { [f.key]: wanted } });
+          if (mine !== request) return;
+          if (result.features) state.features = communityFeatures(result.features); else f.on = wanted;
+          renderFeatures(); renderChecklist();
+          $("feature-status").textContent = f.label + (wanted ? " is on." : " is off.");
+          toast($("feature-status").textContent);
+        } catch (e) {
+          if (mine !== request) return;
+          input.checked = !wanted; input.disabled = false;
+          $("feature-status").textContent = "Not saved — " + e.message; toast(e.message);
+        }
+      };
+      row.append(input, text); return row;
     }));
-    if (!state.features.length) $("feature-status").textContent = "No community features are available for this server.";
   }
-  async function loadGuild() {
-    const select = $("guild-select"), id = select.value, mine = ++request;
-    const name = select.selectedOptions[0]?.textContent || "Your server";
-    $("dashboard-content").classList.add("hidden"); $("guild-status").textContent = "Loading settings…";
-    $("feature-status").textContent = ""; $("copy-status").textContent = "";
+  $("module-community").onchange = async () => {
+    const id = $("guild-select").value, mine = request, toggle = $("module-community"), wanted = toggle.checked;
+    toggle.disabled = true; $("module-status").textContent = "Updating Discord commands…";
     try {
-      const data = await api(configUrl(id)); if (mine !== request) return;
-      state = { module: !!data.modules?.community, features: (data.features || []).filter(f => f.module === "community") };
-      for (const target of ["sidebar-server-name", "overview-server-title"]) $(target).textContent = name;
-      $("server-avatar").textContent = name.trim().charAt(0).toUpperCase() || "N";
-      $("hub-link").href = "/hub?guild_id=" + encodeURIComponent(id);
-      $("roadmap-link").href = "/roadmap?guild_id=" + encodeURIComponent(id);
-      $("module-community").checked = state.module; $("module-community").disabled = false;
-      renderFeatures(); renderOverview();
-      history.replaceState(null, "", "?guild_id=" + encodeURIComponent(id) + location.hash);
-      $("guild-status").textContent = ""; $("dashboard-content").classList.remove("hidden");
+      await patch(id, "modules", { community: wanted });
+      if (mine !== request) return;
+      state.module = wanted; renderModule({ state: "pending" }); renderChecklist();
+      toast(wanted ? "Community enabled." : "Community disabled.");
+      let sync = { state: "pending" };
+      for (let attempt = 0; attempt < 75 && sync.state === "pending"; attempt++) {
+        await wait(800);
+        const fresh = await api(configUrl(id));
+        if (mine !== request) return;
+        sync = fresh.module_sync || {}; state.module = !!fresh.modules?.community;
+      }
+      renderModule(sync); toggle.disabled = false; renderChecklist();
     } catch (e) {
       if (mine !== request) return;
-      if (e.status === 401) return showSignIn("Your session ended. Sign in again.");
-      $("guild-status").textContent = e.message;
+      renderModule(); $("module-status").textContent = "Not saved — " + e.message; toast(e.message);
+    }
+  };
+  $("save-suggestions").onclick = async () => {
+    const id = $("guild-select").value, mine = request, button = $("save-suggestions");
+    const channel = $("cm-suggestion_channel_id").value;
+    button.disabled = true; $("suggestions-status").textContent = "Saving…";
+    try {
+      await patch(id, "community", { suggestion_channel_id: channel || null });
+      if (mine !== request) return;
+      state.channel = channel; renderChecklist();
+      $("suggestions-status").textContent = "Saved"; toast("Community settings saved.");
+    } catch (e) {
+      if (mine !== request) return;
+      $("suggestions-status").textContent = "Not saved — " + e.message; toast(e.message);
+    } finally { button.disabled = false; }
+  };
+  async function selectGuild() {
+    const select = $("guild-select"), id = select.value, mine = ++request;
+    const name = select.selectedOptions[0]?.textContent || "Your server";
+    $("dashboard-content").classList.add("hidden"); $("guild-status").textContent = "Loading server settings…";
+    for (const s of ["feature-status", "suggestions-status", "copy-status"]) $(s).textContent = "";
+    try {
+      const data = await api(configUrl(id));
+      if (mine !== request) return;
+      state = { module: !!data.modules?.community, features: communityFeatures(data.features),
+        channel: String(data.community?.suggestion_channel_id || "") };
+      for (const target of ["sidebar-server-name", "overview-server-title"]) $(target).textContent = name;
+      $("server-avatar").textContent = name.slice(0, 1).toUpperCase();
+      $("hub-link").href = "/hub?guild_id=" + encodeURIComponent(id);
+      $("roadmap-link").href = "/roadmap?guild_id=" + encodeURIComponent(id);
+      const channels = (data.channels || []).filter(c => c.type === "text");
+      $("cm-suggestion_channel_id").replaceChildren(new Option("Select a channel", ""), ...channels.map(c => new Option(c.name, c.id)));
+      $("cm-suggestion_channel_id").value = state.channel;
+      renderModule(data.module_sync); renderFeatures(); renderChecklist();
+      $("guild-status").textContent = "Connected to " + name;
+      $("dashboard-content").classList.remove("hidden");
+    } catch (e) {
+      if (mine !== request) return;
+      $("guild-status").textContent = e.message; toast(e.message);
     }
   }
-  document.querySelectorAll("button.tab[data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  async function init() {
+    try {
+      const me = await api("/api/dashboard/me");
+      $("welcome").classList.add("hidden"); $("app").classList.remove("hidden"); $("logout").classList.remove("hidden");
+      $("username").textContent = me.user.global_name || me.user.username;
+      $("avatar").src = me.user.avatar_url || "";
+      const { guilds } = await api("/api/dashboard/guilds");
+      const select = $("guild-select");
+      if (!guilds.length) {
+        select.replaceChildren(new Option("No servers found", ""));
+        $("guild-status").textContent = "NEXUS is not installed in any server you manage yet."; return;
+      }
+      select.replaceChildren(...guilds.map(g => new Option(g.name, g.id)));
+      const wanted = new URLSearchParams(location.search).get("guild_id");
+      if (guilds.some(g => String(g.id) === wanted)) select.value = wanted;
+      select.onchange = selectGuild; await selectGuild();
+    } catch (e) { $("signin-status").textContent = $("guild-status").textContent = e.message; }
+  }
+  document.querySelectorAll(".tab[data-tab]").forEach(b => b.onclick = () => openTab(b.dataset.tab));
+  $("server-management-link").onclick = () => location.assign("/server-management");
   document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
     const url = $(b.dataset.copy).href;
     try { await navigator.clipboard.writeText(url); $("copy-status").textContent = "Link copied."; }
     catch { $("copy-status").textContent = "Copy this link: " + url; }
   });
-  $("module-community").onchange = e => save(e.target, { community: e.target.checked }, "Community", "module-status", v => state.module = v);
-  $("guild-select").onchange = loadGuild; showTab(location.hash.slice(1));
-  api("/api/dashboard/guilds").then(data => {
-    if (!data.guilds.length) { $("signin-status").textContent = "No servers you can manage were found."; return; }
-    const select = $("guild-select");
-    select.replaceChildren(...data.guilds.map(g => new Option(g.name, g.id)));
-    const wanted = new URLSearchParams(location.search).get("guild_id");
-    if (data.guilds.some(g => String(g.id) === wanted)) select.value = wanted;
-    $("welcome").classList.add("hidden"); $("app").classList.remove("hidden"); loadGuild();
-  }).catch(e => {
-    if (e.status === 401) showSignIn("Sign in to manage your server.");
-    else $("signin-status").textContent = e.message;
-  });
+  $("logout").onclick = async () => { await fetch("/auth/discord/logout", { method: "POST", credentials: "same-origin" }); location.assign("/"); };
+  init();
 })();
 </script>
 </body>

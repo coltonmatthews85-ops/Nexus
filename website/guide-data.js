@@ -2,7 +2,6 @@
    [id, question, module, command to type, steps, extra search words] */
 window.NEXUS_GUIDE = [
   ["start","How do I set up NEXUS?","Start here","/nexus",["Open the dashboard and pick your server.","Switch on only the modules you want.","In Discord, type /nexus. Everything else starts there."],"begin new install help"],
-  ["switches","How do I turn a feature on or off?","Start here","",["Open Server Management, then Feature switches. Community has its own page.","Tick the box. Discord updates its command list shortly after."],"toggle enable disable hide command missing"],
   ["party","How do I find people for a boss?","Games","/raid-finder post",["Pick a boss, date, time and your time zone.","Others press Join on the post.","The party is reminded 15 minutes before."],"lfg group team schedule"],
   ["pings","How do I get told about raids?","Games","/raid-finder alerts",["Staff pick a ping role once with /raid-finder pingrole.","Run alerts to add or remove that role."],"notification role ping"],
   ["fight","How do I fight a boss?","Games","/raid",["Join the lobby and wait for it to start.","Press the moves on the battle message, one per round.","Click the battle title for the full-screen arena."],"attack potion heal arena battle"],

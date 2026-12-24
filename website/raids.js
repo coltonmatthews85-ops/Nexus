@@ -49,13 +49,13 @@
     bosses: 'bosses', enemies: 'enemies', progression: 'progression', rewards: 'bosses',
   };
   const SECTION_META = {
-    techniques: { title: 'Techniques', singular: 'technique', desc: 'A fighting style players can use in raids. Techniques hold abilities and synergies.' },
-    abilities: { title: 'Abilities', singular: 'ability', desc: 'Individual moves — attacks, heals, or passive bonuses — attached to a technique.' },
-    synergies: { title: 'Synergies', singular: 'synergy', desc: 'Bonus combinations that trigger when techniques or abilities are used together.' },
+    techniques: { title: 'Movesets', singular: 'technique', desc: 'A fighting style players can use in raids. Techniques hold abilities and synergies.' },
+    abilities: { title: 'Abilities', singular: 'ability', desc: 'Individual moves — attacks, heals, or passive bonuses — attached to a moveset.' },
+    synergies: { title: 'Synergies', singular: 'synergy', desc: 'Bonus combinations that trigger when movesets or abilities are used together.' },
     crates: { title: 'Crates', singular: 'crate', desc: 'Reward crates that bosses can drop. Add items, set how likely each one is, and how many are given.' },
     items: { title: 'Items', singular: 'item', desc: 'Rewards players receive from crates and raids.' },
     accessories: { title: 'Accessories', singular: 'accessory', desc: 'Equipment with stats and passive bonuses that players can earn.' },
-    bosses: { title: 'Bosses', singular: 'boss', desc: 'Raid bosses. A boss is a complete encounter: health, technique, time limit, and rewards.' },
+    bosses: { title: 'Bosses', singular: 'boss', desc: 'Raid bosses. A boss is a complete encounter: health, moveset, time limit, and rewards.' },
     enemies: { title: 'Enemies', singular: 'enemy', desc: 'Regular enemies, elites, and mini-bosses you can attach to encounters.' },
     progression: { title: 'Progression tracks', singular: 'progression track', desc: 'Levels, upgrade paths, unlock requirements, and milestone rewards.' },
     rewards: { title: 'Boss rewards', singular: 'reward', desc: 'What players receive for defeating each boss: coins, XP, unlocks, and crate drops.' },
@@ -1192,7 +1192,7 @@
     const grid = el('div', { class: 'rw-form-grid' });
     grid.append(fText('Boss name', 'The name shown to players in the raid and on the raid board.', 'name', record.name || '', { placeholder: 'e.g. The Calamity', maxlength: 80 }));
     grid.append(fNumber('Maximum HP', 'How much health the boss has. Higher values make the fight last longer.', 'hp', record.hp ?? 10000, { min: 100 }));
-    const techniqueSelect = optionList(Object.keys(state.lib.techniques), record.technique || '', 'Choose a technique…');
+    const techniqueSelect = optionList(Object.keys(state.lib.techniques), record.technique || '', 'Choose a moveset…');
     techniqueSelect.dataset.field = 'technique';
     grid.append(field('Raid technique', techniqueSelect, 'The technique the boss uses when it counterattacks players.', ''));
     grid.append(fNumber('Time limit (minutes)', 'How long players have to defeat the boss once the raid starts.', 'duration_minutes', record.duration_minutes ?? 30, { min: 2, max: 720 }));

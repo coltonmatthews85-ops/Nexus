@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220"><title>Build & Loot Simulator · NEXUS</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/motion.js"></script><script defer src="/nexus-fx.js?v=6"></script>
+<style>
+.sim-shell{width:min(1120px,calc(100% - 36px));margin:42px auto 90px}.sim-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:22px}.sim-head h1{font-size:clamp(32px,5vw,50px);letter-spacing:-.045em;margin:8px 0}.sim-muted{color:var(--nv-muted,#aab7ca);line-height:1.6}.sim-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:16px}.sim-panel{border:1px solid var(--nv-line,rgba(160,180,210,.2));border-radius:18px;padding:20px;background:var(--nv-glass,rgba(14,25,43,.78));min-width:0}.sim-panel h2{font-size:19px;margin:0 0 16px}.sim-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sim-field{display:grid;gap:6px}.sim-field label{font-size:12px;color:var(--nv-muted,#aab7ca)}.sim-field select,.sim-field input{width:100%;min-height:44px;padding:10px 12px;border-radius:11px;border:1px solid var(--nv-line,rgba(160,180,210,.2));background:rgba(8,16,30,.8);color:inherit;font:inherit}.sim-wide{grid-column:1/-1}.sim-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.sim-btn{min-height:44px;padding:10px 15px;border:1px solid var(--nv-line,rgba(160,180,210,.25));border-radius:11px;background:rgba(55,103,148,.2);color:inherit;font:600 13px inherit;cursor:pointer}.sim-result{display:grid;gap:12px}.sim-stat{padding:14px;border-radius:13px;background:rgba(55,103,148,.12);border:1px solid var(--nv-line,rgba(160,180,210,.15))}.sim-stat strong{display:block;font-size:26px;letter-spacing:-.03em}.sim-stat small{color:var(--nv-muted,#aab7ca)}.sim-log{display:grid;gap:8px;color:var(--nv-muted,#aab7ca);font-size:13px}.sim-log div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--nv-line,rgba(160,180,210,.12));padding-bottom:7px}.sim-state{padding:15px;border:1px solid var(--nv-line,rgba(160,180,210,.2));border-radius:13px;color:var(--nv-muted,#aab7ca);margin-bottom:14px}.sim-foot{font-size:12px;color:var(--nv-faint,#8795aa);margin-top:18px}
+@media(max-width:760px){.sim-layout{grid-template-columns:1fr}.sim-fields{grid-template-columns:1fr}.sim-wide{grid-column:auto}}
+@media(prefers-reduced-motion:no-preference){.sim-panel{animation:sim-in .32s ease both}@keyframes sim-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}}
+</style><link rel="stylesheet" href="/theme.css?v=5">
+<script defer src="/sparks.js?v=1"></script>
+</head>
+<body><header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/games">Games</a><a href="/raids">Raid Workshop</a></div></header>
+<main class="sim-shell"><div class="sim-head"><div><div class="pill">NEXUS / GAMES / LAB</div><h1>Build & Loot Simulator</h1><p id="sim-server" class="sim-muted">Sign in to load this server's raid library.</p></div><a href="/games">Games dashboard</a></div>
+<div id="sim-state" class="sim-state" role="status" aria-live="polite">Loading server content…</div>
+<div class="sim-layout"><section class="sim-panel"><h2>Test a build</h2><div class="sim-fields">
+<div class="sim-field sim-wide"><label for="sim-boss">Encounter</label><select id="sim-boss"></select></div>
+<div class="sim-field"><label for="sim-technique">Technique</label><select id="sim-technique"></select></div>
+<div class="sim-field"><label for="sim-ability">Ability</label><select id="sim-ability"></select></div>
+<div class="sim-field"><label for="sim-accessory">Accessory</label><select id="sim-accessory"></select></div>
+<div class="sim-field"><label for="sim-item">Item</label><select id="sim-item"></select></div>
+<div class="sim-field"><label for="sim-level">Player level</label><input id="sim-level" type="number" min="1" max="1000" value="1"></div>
+<div class="sim-field"><label for="sim-rounds">Test rounds</label><input id="sim-rounds" type="number" min="1" max="50" value="10"></div>
+</div><div class="sim-actions"><button id="sim-run" class="sim-btn" type="button">Run simulation</button><button id="sim-share" class="sim-btn" type="button">Copy build link</button></div></section>
+<aside class="sim-panel"><h2>Simulation results</h2><div class="sim-result"><div class="sim-stat"><strong id="sim-damage">—</strong><small>Estimated damage per round</small></div><div class="sim-stat"><strong id="sim-total">—</strong><small>Estimated total damage</small></div><div class="sim-stat"><strong id="sim-clear">—</strong><small>Estimated encounter time</small></div><div class="sim-log" id="sim-breakdown"><div>Choose a build and run the simulation.</div></div></div></aside></div>
+<p class="sim-foot">This is a planning estimate based on the server's configured content. It does not start a raid, award loot, spend currency, or change player inventory, stats, or progression. Results are estimates, not a promise of in-game outcomes.</p></main>
+<script>
+(()=>{"use strict";
+const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),guildId=params.get("guild_id")||"";
+let library={bosses:[],techniques:{},abilities:{},accessories:{},items:{}},guildName="this server";
+function state(message){$("sim-state").textContent=message;}
+async function api(url){const r=await fetch(url,{credentials:"same-origin",headers:{Accept:"application/json"}});if(r.status===401){location.href="/auth/discord/login?next="+encodeURIComponent(location.pathname+location.search);throw Error("Sign in required.");}const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.detail||"Could not load raid content.");return data;}
+function fill(id,items,placeholder){const select=$(id);select.replaceChildren();const first=document.createElement("option");first.value="";first.textContent=placeholder;select.append(first);items.forEach(([value,label])=>{const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o);});}
+function objectOptions(obj){return Object.entries(obj||{}).map(([k,v])=>[k,k]);}
+function num(v,fallback=0){const n=Number(v);return Number.isFinite(n)?n:fallback;}
+ function bossHealth(boss){return Math.max(1,num(boss.hp,num(boss.health,num(boss.max_health,10000))));}
+function selected(obj,id){return obj[$(id).value]||{};}
+function run(){
+ const boss=library.bosses.find(x=>String(x.name)=== $("sim-boss").value)||{},tech=selected(library.techniques,"sim-technique"),ability=selected(library.abilities,"sim-ability"),accessory=selected(library.accessories,"sim-accessory"),item=selected(library.items,"sim-item");
+ const level=Math.max(1,Math.min(1000,Math.floor(num($("sim-level").value,1)))),rounds=Math.max(1,Math.min(50,Math.floor(num($("sim-rounds").value,10))));
+ const statBonus=(x)=>num(x.damage)+num(x.stats&&x.stats.damage)+num(x.damage_bonus);
+ const base=Math.max(1,num(tech.damage, num(tech.base_damage,30))+statBonus(ability)+statBonus(accessory)+statBonus(item)+Math.max(0,level-1)*2);
+ const estimated=Math.round(base*rounds),hp=bossHealth(boss),clear=Math.ceil(hp/base);
+ $("sim-damage").textContent=base.toLocaleString();$("sim-total").textContent=estimated.toLocaleString();$("sim-clear").textContent=clear.toLocaleString()+" rounds";
+ const lines=[["Technique",num(tech.damage,num(tech.base_damage,30))],["Ability",statBonus(ability)],["Accessory",statBonus(accessory)],["Item",statBonus(item)],["Level bonus",Math.max(0,level-1)*2]];
+ $("sim-breakdown").replaceChildren();lines.forEach(([label,value])=>{const row=document.createElement("div"),a=document.createElement("span"),b=document.createElement("strong");a.textContent=label;b.textContent="+"+value.toLocaleString();row.append(a,b);$("sim-breakdown").append(row);});
+ $("sim-breakdown").append(Object.assign(document.createElement("p"),{textContent:"Target: "+(boss.name||"Training target")+" · "+hp.toLocaleString()+" HP. This simple estimate does not model cooldowns, defense, random effects, team buffs, or boss phases."}));
+}
+async function init(){
+ if(!/^\d{5,25}$/.test(guildId)){state("Open this page from a server's Games dashboard or the Raid Workshop so it can be locked to that server.");return;}
+ try{
+  await api("/api/dashboard/me");
+  const data=await api("/api/dashboard/guilds/"+encodeURIComponent(guildId)+"/config?workspace=simulator");
+  if(!data.modules?.games){throw Error("Games is not enabled for this server.");}
+  const lib=data.raid_library||{};library={bosses:Array.isArray(lib.bosses)?lib.bosses:[],techniques:lib.techniques||{},abilities:lib.abilities||{},accessories:lib.accessories||{},items:lib.items||{}};
+  guildName=data.guild?.name||"this server";$("sim-server").textContent="Read-only simulator for "+guildName+".";
+  fill("sim-boss",library.bosses.map(x=>[String(x.name),String(x.name)+" · "+bossHealth(x).toLocaleString()+" HP"]),"Choose an encounter");
+  fill("sim-technique",objectOptions(library.techniques),"Choose a technique");fill("sim-ability",objectOptions(library.abilities),"No ability selected");fill("sim-accessory",objectOptions(library.accessories),"No accessory");fill("sim-item",objectOptions(library.items),"No item");
+  state("Loaded "+library.bosses.length+" encounters and "+Object.keys(library.techniques).length+" techniques. Choose a build to simulate.");
+  $("sim-run").addEventListener("click",run);
+  $("sim-share").addEventListener("click",async()=>{const url=new URL(location.href);for(const id of ["sim-boss","sim-technique","sim-ability","sim-accessory","sim-item","sim-level","sim-rounds"])url.searchParams.set(id,$(id).value);try{await navigator.clipboard.writeText(url.toString());$("sim-share").textContent="Link copied";}catch{$("sim-share").textContent="Copy unavailable";}});
+  for(const id of ["sim-boss","sim-technique","sim-ability","sim-accessory","sim-item","sim-level","sim-rounds"])if(params.has(id))$(id).value=params.get(id);
+  run();
+ }catch(e){state(e.message||"Could not load this server's raid library.");}
+}
+init();
+})();
+</script></body></html>

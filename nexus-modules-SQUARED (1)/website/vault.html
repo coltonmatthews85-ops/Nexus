@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#376794">
+  <title>Technique Vault · NEXUS</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/nexus-ui.css?v=3">
+  <script defer src="/motion.js"></script>
+  <script defer src="/nexus-fx.js?v=6"></script>
+  <script defer src="/guide-data.js?v=4"></script>
+  <script defer src="/nexus-nav.js?v=6"></script>
+  <link rel="stylesheet" href="/preview-blue.css?v=1">
+  <link rel="stylesheet" href="/motion.css?v=1">
+  <link rel="stylesheet" href="/theme.css?v=5">
+  <script defer src="/sparks.js?v=1"></script>
+  <style>#dash .setup-check-item strong{flex:1}</style>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""> <span>NEXUS</span></a><div class="top-actions"><a href="/">Home</a><button id="logout" class="quiet hidden">Sign out</button></div></header>
+<main class="shell">
+  <div class="page-heading"><div><div class="eyebrow">NEXUS / MANAGE</div><h1>Technique Vault</h1><p class="muted">Keep your creations and carry them to any server you manage.</p></div><div class="profile"><img id="avatar" alt=""><span id="username"></span></div></div>
+  <p id="status" class="status-line" role="status">Loading…</p>
+  <div id="dash" hidden>
+    <div class="server-picker panel"><label for="server">Servers with NEXUS</label><select id="server"></select></div>
+    <div id="dashboard-content">
+      <aside class="dashboard-sidebar" aria-label="Technique Vault navigation">
+        <div class="sidebar-server"><span class="server-avatar" id="server-avatar">N</span><span><strong id="server-name">Your server</strong><small>Vault dashboard</small></span></div>
+<div class="sidebar-label">GENERAL</div><nav class="tabs" aria-label="General"><button type="button" class="tab active" data-tab="here"><span class="nav-icon" aria-hidden="true">⌂</span>This server</button><button type="button" class="tab" data-tab="saved"><span class="nav-icon" aria-hidden="true">▤</span>My vault</button><button type="button" class="tab" data-tab="borrow"><span class="nav-icon" aria-hidden="true">✦</span>Borrow a move</button></nav>
+        <div class="sidebar-footer">NEXUS <span>TECHNIQUE VAULT</span></div>
+      </aside>
+      <div class="dashboard-main">
+        <section class="tab-panel panel" id="tab-here"><h2>This server</h2><div id="here"></div></section>
+        <section class="tab-panel panel hidden" id="tab-saved"><h2>My vault</h2><div id="saved"></div></section>
+        <section class="tab-panel panel hidden" id="tab-borrow"><h2>Borrow a move</h2><p class="muted">Signature moves stay with their technique. Copy one, give it a new name, and add it to another.</p>
+          <div class="settings-grid controls"><label>From<select id="from"></select></label><label>Move<select id="move"></select></label><label>Into<select id="target"></select></label><label>New name<input id="rename" maxlength="60"></label></div>
+          <div class="actions"><button type="button" class="primary-button" id="borrow">Add move</button></div></section>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), url = () => "/api/vault/" + $("server").value;
+  let data;
+  async function call(path, options) {
+    const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || "Request failed.");
+    return body;
+  }
+  function list(box, items, label, action, extra) {
+    $(box).replaceChildren(...(items.length ? items.map(item => {
+      const row = document.createElement("div"); row.className = "setup-check-item";
+      row.append(Object.assign(document.createElement("strong"), { textContent: `${item.name} · ${item.moves.length} moves` }));
+      for (const [text, act] of [[label, action], ...(extra || [])]) row.append(Object.assign(document.createElement("button"), { textContent: text, type: "button", className: "setup-check-go", onclick: () => send({ action: act, name: item.name }) }));
+      return row;
+    }) : [Object.assign(document.createElement("p"), { textContent: "Nothing here yet." })]));
+  }
+  const all = () => [...data.server, ...data.vault];
+  function moves() {
+    const found = all().find(t => t.name === $("from").value);
+    $("move").replaceChildren(...(found?.moves || []).map((m, i) => new Option(m + (i ? "" : " (signature)"), i)));
+  }
+  function draw() {
+    list("here", data.server, "Save to vault", "save");
+    list("saved", data.vault, "Add to this server", "add", [["Delete", "remove"]]);
+    $("from").replaceChildren(...[...new Set(all().map(t => t.name))].map(n => new Option(n)));
+    $("target").replaceChildren(...data.server.map(t => new Option(t.name)));
+    moves();
+  }
+  async function send(body) {
+    $("status").textContent = "Saving…";
+    try { data = await call(url(), { method: "POST", body: JSON.stringify(body) }); draw(); $("status").textContent = "Done."; }
+    catch (e) { $("status").textContent = e.message; }
+  }
+  async function load() {
+    const name = $("server").selectedOptions[0]?.textContent || "Your server";
+    $("server-name").textContent = name; $("server-avatar").textContent = name.slice(0, 1).toUpperCase();
+    $("status").textContent = "Loading…";
+    try { data = await call(url()); draw(); $("status").textContent = ""; }
+    catch (e) { $("status").textContent = e.message; }
+  }
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".tab-panel").forEach(x => x.classList.toggle("hidden", x.id !== "tab-" + b.dataset.tab));
+  });
+  $("from").onchange = moves; $("server").onchange = load;
+  $("borrow").onclick = () => send({ action: "borrow", name: $("from").value, move: Number($("move").value), target: $("target").value, rename: $("rename").value });
+  call("/api/dashboard/guilds").then(d => { $("server").replaceChildren(...d.guilds.map(g => new Option(g.name, g.id))); $("dash").hidden = false; load(); })
+    .catch(e => { $("status").textContent = e.message + " "; $("status").append(Object.assign(document.createElement("a"), { href: "/auth/discord/login", textContent: "Sign in" })); });
+})();
+</script>
+<script>
+fetch("/api/dashboard/me", { credentials: "same-origin" }).then(r => r.ok ? r.json() : null).then(me => {
+  if (!me?.user) return;
+  document.getElementById("username").textContent = me.user.global_name || me.user.username;
+  if (me.user.avatar_url) document.getElementById("avatar").src = me.user.avatar_url;
+  const logout = document.getElementById("logout");
+  logout.classList.remove("hidden");
+  logout.onclick = async () => { await fetch("/auth/discord/logout", { method: "POST", credentials: "same-origin" }); location.assign("/"); };
+}).catch(() => {});
+</script>
+</body>
+</html>

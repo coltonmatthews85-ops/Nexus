@@ -30,6 +30,8 @@
 .rf-note{font-size:12px;color:var(--nv-faint,#8795aa);margin-top:20px}
 @media(prefers-reduced-motion:no-preference){.rf-card{animation:rf-in .35s ease both}@keyframes rf-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
 </style>
+<link rel="stylesheet" href="/theme.css?v=4">
+<script defer src="/sparks.js?v=1"></script>
 </head>
 <body>
 <header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/">Home</a><a href="/games">Games</a></div></header>
@@ -39,6 +41,7 @@
   <div id="rf-state" class="rf-state" role="status" aria-live="polite">Loading parties…</div>
   <section id="rf-grid" class="rf-grid" aria-label="Open raid parties"></section>
   <p class="rf-note">This board is read-only. Use the Join and Leave buttons on a listing in Discord, or <strong>/raid-finder join</strong>, <strong>/raid-finder leave</strong>, and <strong>/raid-finder post</strong>. Listings expire after 24 hours.</p>
+<h2>Weekly boss schedule</h2><p>Times are shown in your time zone.</p><ul id="rf-schedule"></ul>
 </main>
 <script>
 (() => {
@@ -58,7 +61,7 @@
     filtered.forEach(post=>{
       const card=document.createElement("article");card.className="rf-card";
       addText(card,"h2",post.boss_name||"Open raid");
-      addText(card,"p",post.when||"Time not specified","rf-muted");
+      addText(card,"p",post.starts_at?new Date(post.starts_at*1000).toLocaleString([],{dateStyle:"full",timeStyle:"short"}):post.when||"Time not set","rf-muted");
       const meta=document.createElement("div");meta.className="rf-meta";
       addText(meta,"div","Looking for: "+(post.roles_needed||"Any role"));
       addText(meta,"div","Party: "+post.player_count+" / "+post.max_players);
@@ -79,6 +82,7 @@
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.detail||"The party board could not be loaded.");
       posts=Array.isArray(data.posts)?data.posts:[];
+      $("rf-schedule").replaceChildren(...(data.schedule||[]).map(s=>Object.assign(document.createElement("li"),{textContent:s.boss_name+" · "+new Date(s.starts_at*1000).toLocaleString([],{weekday:"long",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})})));
       $("rf-server").textContent="Open parties for "+(data.guild_name||"this Discord server")+".";
       render();
     }catch(error){setState(error.message||"The party board could not be loaded.");}

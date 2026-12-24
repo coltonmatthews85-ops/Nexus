@@ -44,6 +44,16 @@ from . import server_management as management
 from . import echo
 from . import archives as archives_code
 from . import games as games_code
+from . import arena
+from . import vault
+from . import roadmap
+from . import community_hub
+from . import wrapped
+from . import custom_commands
+from . import staff_tools
+from . import features
+from . import raid_channels
+from .raid_schedule import public_schedule
 from . import raid_finder as raid_finder_code
 from . import nexus_hub
 from .raid_competitions import public_competitions
@@ -55,6 +65,12 @@ echo_module = echo.install(client, management)
 archives_module = archives_code.install(client, management)
 games_commands = games_code.install(client, management)
 raid_finder_group = raid_finder_code.install(client, management)
+SITE = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").rstrip("/")
+hub_groups, _send_reminders = community_hub.install(client, management, SITE)
+extra_groups = [roadmap.install(client, management, SITE), wrapped.install(client, management),
+                custom_commands.install(client, management), *hub_groups]
+staff_groups, _expire_lockdowns = staff_tools.install(client, management)
+raid_channels.install(client, management, SITE)
 management.configure_module_commands(
     management._module_command_templates + [
         copy.deepcopy(archives_module.group),
@@ -62,6 +78,7 @@ management.configure_module_commands(
         copy.deepcopy(archives_module.quote_context),
         *[copy.deepcopy(command) for command in games_commands if command is not None],
         copy.deepcopy(raid_finder_group),
+        *[copy.deepcopy(group) for group in [*extra_groups, *staff_groups]],
     ]
 )
 
@@ -648,6 +665,33 @@ async def health():
     return {"status": "ok", "service": "nexus"}
 
 
+for _page in ("hub", "roadmap", "community", "guide", "vault"):
+    app.add_api_route(f"/{_page}", lambda page=_page: FileResponse(WEBSITE / f"{page}.html"), include_in_schema=False)
+
+
+@app.get("/api/public/hub/{guild_id}", include_in_schema=False)
+async def public_server_hub(guild_id: str):
+    guild = client.get_guild(int(guild_id)) if guild_id.isdecimal() and len(guild_id) <= 25 else None
+    config = management.gcfg(guild.id) if guild else {}
+    if not any(community_hub.module_on(config, name) for name in ("server_management", "community")):
+        return JSONResponse({"detail": "No public page for this server."}, status_code=404)
+    return {"guild_name": guild.name, **community_hub.public_hub(config), "recaps": wrapped.public_recaps(config)}
+
+
+@app.get("/api/public/roadmap/{guild_id}", include_in_schema=False)
+async def public_roadmap(guild_id: str):
+    guild = client.get_guild(int(guild_id)) if guild_id.isdecimal() and len(guild_id) <= 25 else None
+    config = management.gcfg(guild.id) if guild else {}
+    if not community_hub.module_on(config, "community") or not features.on(config, "roadmap"):
+        return JSONResponse({"detail": "No public roadmap for this server."}, status_code=404)
+    return {"guild_name": guild.name, "items": roadmap.public_items(config)}
+
+
+vault.install(app, client, management, _session, _same_origin, _verify_guild_access)
+arena.install(app, client, management, _session, _same_origin)
+app.add_api_route("/arena", lambda: FileResponse(WEBSITE / "arena.html"), include_in_schema=False)
+
+
 @app.get("/auth/discord/login", include_in_schema=False)
 async def discord_login(request: Request):
     if not OAUTH_CLIENT_ID or not OAUTH_CLIENT_SECRET or _session_cipher() is None:
@@ -1128,10 +1172,11 @@ async def public_raid_finder(guild_id: str, request: Request):
         if guild is None:
             return JSONResponse({"detail": "Server not found."}, status_code=404)
         config = management.gcfg(int(guild_id))
-        if not config.get("enabled_modules", {}).get("games", False):
-            return JSONResponse({"detail": "Games is not enabled in this server."}, status_code=404)
+        if not config.get("enabled_modules", {}).get("games", False) or not features.on(config, "raid_finder"):
+            return JSONResponse({"detail": "Raid Finder is not enabled in this server."}, status_code=404)
         public_posts = public_raid_finder_posts(config.get("raid_finder_posts", []), now=time.time())
-        return {"guild_id": str(guild.id), "guild_name": guild.name, "posts": public_posts[:10]}
+        return {"guild_id": str(guild.id), "guild_name": guild.name, "schedule": public_schedule(config),
+            "posts": public_posts[:10]}
     except Exception:
         log.exception("Public Raid Finder board could not be loaded")
         return JSONResponse({"detail": "Raid Finder is temporarily unavailable."}, status_code=503)

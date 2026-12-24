@@ -1,6 +1,8 @@
 """Persistent fantasy raid hotbar and battle display."""
 from __future__ import annotations
 
+import random
+
 import discord
 
 MOVES = {
@@ -83,6 +85,8 @@ def battle_embed(raid: dict, names: dict) -> discord.Embed:
     hidden = len(raid.get("players", {})) - 12
     if hidden > 0:
         embed.add_field(name="More fighters", value=f"+{hidden}", inline=False)
+    if raid.get("domain"):
+        embed.add_field(name="🌌 Domain active", value=f"**{raid['domain']['name']}** · {raid['domain']['hits']} empowered hits left", inline=False)
     embed.add_field(name="Battle log", value="\n".join(raid.get("log", [])[-5:])[:1024] or "The fight begins.", inline=False)
     embed.set_footer(text="✅ acted · ⏳ your move · 💀 down")
     return embed
@@ -118,3 +122,55 @@ class BattleView(discord.ui.View):
 
         select.callback = chosen
         self.add_item(select)
+
+
+# Boss phases and surprise events. Change the numbers here.
+PHASE_POWER = {1: 1.0, 2: 1.25, 3: 1.5}
+EVENT_CHANCE = 0.25
+
+
+def phase(raid: dict) -> int:
+    ratio = int(raid.get("boss_hp", 0)) / max(1, int(raid.get("boss_max_hp", 1)))
+    return 1 if ratio > 2 / 3 else 2 if ratio > 1 / 3 else 3
+
+
+def round_event(raid: dict) -> str:
+    """Sometimes something happens between rounds. Returns the log line, or an empty string."""
+    if random.random() >= EVENT_CHANCE:
+        return ""
+    if random.random() < 0.5:
+        for player in raid["players"].values():
+            heal(player, 10)
+        return "🌧️ Healing rain restores 10 HP to the party."
+    raid["veil"] = True
+    return "💫 The boss stumbles and will miss its next attack."
+
+
+TUTORIAL = """📖 **Forge your own technique** (Raid Workshop → Techniques)
+**1. Base:** name it and set damage.
+**2. Battle cry:** words shown every time it's used.
+**3. Rules:** pick WHEN and THEN. Stack up to five.
+  • Chance 25 → Bonus damage 100 = a 25% critical
+  • Boss below 30 → Bonus damage 80 = a finisher
+  • You below 40 → Heal yourself 25 = second wind
+  • Every 3 uses → Freeze boss = a combo ender
+**4. Domain:** give it a name and chant. After enough uses it expands and powers up the whole party.
+Bosses can reward your technique so players unlock it."""
+
+
+class AttackView(discord.ui.View):
+    """The battle message stays clean: one button opens your private attack panel."""
+
+    def __init__(self, open_panel):
+        super().__init__(timeout=None)
+        button = discord.ui.Button(label="Open attack panel", emoji="⚔️", style=discord.ButtonStyle.danger,
+                                   custom_id="nexus:battle:panel")
+        button.callback = open_panel
+        self.add_item(button)
+        book = discord.ui.Button(emoji="📖", style=discord.ButtonStyle.secondary, custom_id="nexus:battle:book")
+
+        async def tutorial(interaction):
+            await interaction.response.send_message(TUTORIAL, ephemeral=True)
+
+        book.callback = tutorial
+        self.add_item(book)

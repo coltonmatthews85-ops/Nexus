@@ -74,8 +74,18 @@
     ['combination', 'Combination rules (JSON object)', {}],
   ];
 
+  const TECHNIQUE_EFFECTS = {
+    '': '💠 None: pure damage', lifesteal: '🩸 Lifesteal: heals you', burn: '🔥 Burn: boosts the next 3 hits',
+    crit: '⚡ Critical: chance of double damage', execute: '☠️ Execute: finishes weak bosses',
+    shield: '🛡️ Shield: guards you as you strike', party_heal: '🌿 Bloom: heals the party', stun: '❄️ Freeze: boss may miss',
+  };
+  const preset = (label, damage, effect, rarity) => ({ label, fields: { rarity, weight: '10', ce_bonus: '0', damage: String(damage), effect } });
   const TEMPLATES = {
     techniques: [
+      preset('🩸 Blood Pact', 30, 'lifesteal', 'Grade 1'), preset('🔥 Phoenix Flame', 28, 'burn', 'Grade 1'),
+      preset('⚡ Storm Step', 32, 'crit', 'Semi-Grade 1'), preset('☠️ Reaper’s Edge', 30, 'execute', 'Special Grade'),
+      preset('🛡️ Iron Vow', 24, 'shield', 'Grade 2'), preset('🌿 Verdant Bloom', 20, 'party_heal', 'Grade 2'),
+      preset('❄️ Frost Seal', 26, 'stun', 'Grade 1'),
       { label: 'Basic technique', fields: { rarity: 'Grade 1', weight: '15', ce_bonus: '0', damage: '30' } },
       { label: 'Heavy attack technique', fields: { rarity: 'Grade 1', weight: '8', ce_bonus: '0', damage: '55' } },
     ],
@@ -706,6 +716,51 @@
       synergies[synergyId] = base;
     }
   }
+  const RULE_WHEN = { '': '(not used)', always: 'Every hit', chance: 'Chance % of the time', boss_below: 'Boss below % health', me_below: 'You below % health', every: 'Every Nth use' };
+  const RULE_THEN = { damage: 'Bonus damage %', heal_self: 'Heal yourself (HP)', heal_party: 'Heal the party (HP)', shield: 'Shield yourself', freeze: 'Freeze the boss', burn: 'Burn (number of hits)' };
+  const DOMAIN_EFFECTS = { '': 'Power only', heal: 'Allies heal when they hit', shield: 'Allies are shielded when they hit' };
+  function choice(label, name, options, value) {
+    const select = el('select', { 'data-field': name });
+    for (const [key, text] of Object.entries(options)) select.append(el('option', { value: key, text }));
+    select.value = value || Object.keys(options)[0];
+    return field(label, select, '');
+  }
+  function forgeSection(record) {
+    const box = el('details', { class: 'rw-details' }), inner = el('div', { class: 'rw-details-body' });
+    box.append(el('summary', {}, '🌌 Forge: battle cry, your own rules and Domain Expansion'), inner);
+    box.open = Boolean(record.statement || (record.rules || []).length || (record.domain && record.domain.name));
+    const top = el('div', { class: 'rw-form-grid' });
+    top.append(fText('Battle cry', 'Shown in the battle log each time.', 'statement', record.statement || '', { maxlength: 120, placeholder: 'e.g. Shadows, answer me!' }));
+    inner.append(top);
+    for (let n = 0; n < 5; n++) {
+      const rule = (record.rules || [])[n] || {}, row = el('div', { class: 'rw-form-grid' });
+      row.append(choice('Rule ' + (n + 1) + ': when', 'r' + n + '-when', RULE_WHEN, rule.when),
+        fNumber('When number', '% or N', 'r' + n + '-value', rule.value ?? 25, { min: 0, max: 100 }),
+        choice('Then', 'r' + n + '-then', RULE_THEN, rule.then),
+        fNumber('How much', 'Damage %, HP or hits', 'r' + n + '-amount', rule.amount ?? 50, { min: 1, max: 500 }),
+        fText('Shout', 'Optional line when it triggers', 'r' + n + '-say', rule.say || '', { maxlength: 120 }));
+      inner.append(row);
+    }
+    const domain = record.domain || {}, grid = el('div', { class: 'rw-form-grid' });
+    grid.append(fText('Domain name', 'Leave empty for no Domain.', 'd-name', domain.name || '', { maxlength: 50, placeholder: 'e.g. Chimera Shadow Garden' }),
+      fText('Domain chant', 'Spoken as it expands.', 'd-statement', domain.statement || '', { maxlength: 120 }),
+      fNumber('Uses to charge', '1 to 10', 'd-charge', domain.charge ?? 3, { min: 1, max: 10 }),
+      fNumber('Lasts for hits', '1 to 20', 'd-hits', domain.hits ?? 4, { min: 1, max: 20 }),
+      fNumber('Bonus damage %', '0 to 300', 'd-power', domain.power ?? 50, { min: 0, max: 300 }),
+      choice('Domain effect', 'd-effect', DOMAIN_EFFECTS, domain.effect));
+    inner.append(grid);
+    return box;
+  }
+  function readForge(root, out) {
+    const text = name => String(readField(root, name) || '').trim();
+    out.statement = text('statement');
+    out.rules = [0, 1, 2, 3, 4].filter(n => text('r' + n + '-when')).map(n => ({
+      when: text('r' + n + '-when'), value: num(text('r' + n + '-value'), 25), then: text('r' + n + '-then'),
+      amount: num(text('r' + n + '-amount'), 20), say: text('r' + n + '-say') }));
+    if (text('d-name')) out.domain = { name: text('d-name'), statement: text('d-statement'), charge: num(text('d-charge'), 3),
+      hits: num(text('d-hits'), 4), power: num(text('d-power'), 50), effect: text('d-effect') };
+    else if (out.domain && out.domain.name) out.domain = null;
+  }
   function buildTechniqueEditor(body, editor) {
     const record = editor.record;
     const grid = el('div', { class: 'rw-form-grid' });
@@ -717,16 +772,20 @@
     grid.append(fText('Grade or rarity', 'How rare or powerful this technique is. Shown next to its name.', 'rarity', record.rarity ?? 'Grade 1', { maxlength: 25, placeholder: 'e.g. Grade 1' }));
     grid.append(fNumber('Drop weight', 'How likely this technique is to appear. Higher numbers are more common than lower ones.', 'weight', record.weight ?? 15, { min: 0, step: '0.1' }));
     grid.append(fNumber('Extra max CE', 'Extra CE this technique adds to a player’s maximum. Leave 0 if it does not add any.', 'ce_bonus', record.ce_bonus ?? 0, { min: 0 }));
+    const effectSelect = el('select', { 'data-field': 'effect' });
+    for (const [value, label] of Object.entries(TECHNIQUE_EFFECTS)) effectSelect.append(el('option', { value, text: label }));
+    effectSelect.value = record.effect || '';
+    grid.append(field('Special effect', effectSelect, 'What makes this technique fun in battle.', 'wide'));
     grid.append(fNumber('Base damage per attack', 'How much damage a player deals when attacking a raid boss with this technique. The bot rolls a little above or below this number.', 'damage', record.damage ?? record.base_damage ?? 30, { min: 5, max: 500 }));
     body.append(grid, buildTechniqueAbilitiesSection(editor), buildTechniqueSynergiesSection(editor));
+
+    body.append(forgeSection(record));
 
     const advanced = el('details', { class: 'rw-details' });
     advanced.append(el('summary', {}, 'Advanced options'));
     const advancedBody = el('div', { class: 'rw-details-body' });
     advancedBody.append(el('p', { class: 'rw-hint' }, 'Optional extras for experienced builders. Leave blank to keep defaults.'));
     const advancedGrid = el('div', { class: 'rw-form-grid' });
-    advancedGrid.append(fTextarea('Moves list (JSON)', 'Optional list of named moves stored with this technique.', 'adv-moves', JSON.stringify(Array.isArray(record.moves) ? record.moves : [], null, 2), { json: true, rows: 4 }));
-    advancedGrid.append(fTextarea('Domain (JSON)', 'Optional Domain data. Leave empty if the technique has no Domain.', 'adv-domain', record.domain === null || record.domain === undefined ? '' : JSON.stringify(record.domain, null, 2), { json: true, rows: 4 }));
     const idInput = el('input', { type: 'text', 'data-field': 'internal-id', value: editor.mode === 'edit' ? editor.key : '(created from the name when you save)', readonly: true });
     advancedGrid.append(field('Internal ID', idInput, 'Used by the bot and connected content.'));
     advancedBody.append(advancedGrid);
@@ -742,15 +801,11 @@
       recordOut.weight = Math.max(0, num(readField(root, 'weight'), 0));
       recordOut.ce_bonus = Math.max(0, num(readField(root, 'ce_bonus'), 0));
       recordOut.damage = clampInt(readField(root, 'damage'), 5, 500, 30);
-      const movesRaw = String(readField(root, 'adv-moves') || '').trim();
-      if (movesRaw) {
-        let parsed;
-        try { parsed = JSON.parse(movesRaw); } catch { throw new Error('Advanced moves must be valid JSON. Use a list such as [].'); }
-        if (!Array.isArray(parsed)) throw new Error('Advanced moves must be a JSON list, for example [].');
-        recordOut.moves = parsed;
+      recordOut.effect = String(readField(root, 'effect') || '');
+      readForge(root, recordOut);
+      if (editor.mode === 'new' && !(recordOut.statement && (recordOut.rules || []).length)) {
+        throw new Error('Make it yours: add a battle cry and at least one rule (its signature move) in the Forge.');
       }
-      const domainRaw = String(readField(root, 'adv-domain') || '').trim();
-      if (domainRaw) { try { recordOut.domain = JSON.parse(domainRaw); } catch { throw new Error('Advanced domain must be valid JSON, or leave it empty.'); } }
       const techniques = clone(state.lib.techniques);
       techniques[techniqueName] = recordOut;
       const abilities = clone(state.lib.abilities);
@@ -1255,7 +1310,7 @@
     switch (section) {
       case 'techniques': {
         const linked = Object.values(state.lib.abilities).filter(ability => ability && ability.technique === key).length;
-        lines.push((data.rarity || 'Grade 1') + ' · drop weight ' + num(data.weight, 0) + ' · base damage ' + num(data.damage ?? data.base_damage, 30) + ' · ' + linked + ' linked abilities');
+        lines.push((data.rarity || 'Grade 1') + ' · drop weight ' + num(data.weight, 0) + ' · base damage ' + num(data.damage ?? data.base_damage, 30) + ' · ' + (TECHNIQUE_EFFECTS[data.effect || ''] || '').split(':')[0] + ' · ' + linked + ' linked abilities');
         break;
       }
       case 'abilities':
@@ -1751,40 +1806,24 @@
     managers.body.append(field('Roles that are Raid Managers', managerSelect, 'Members with these roles become Raid Managers for this server.'));
     wireSave(managers.button, managers.status, () => ({ raid_manager_role_ids: readField(managers.body, 'raid_manager_role_ids') || [] }), 'Raid Manager roles saved.');
 
-    const access = makeCard('Builder access', 'Choose which roles can create and edit content in each workspace. Builders cannot delete content, edit boss rewards, or change server settings — those stay with server administrators.');
+    const access = makeCard('Builder role', 'One role does the building. Tick what it may create. Deleting, boss rewards and settings stay with administrators.');
     const accessRules = isObj(raid.builder_access) ? raid.builder_access : {};
-    const accessGrid = el('div', { class: 'rw-form-grid' });
-    const accessHints = {
-      combat: 'Roles that can create and edit techniques, abilities, and synergies.',
-      loot: 'Roles that can create and edit crates, items, and accessories.',
-      encounters: 'Roles that can create and edit bosses and enemies.',
-      progression: 'Roles that can create and edit progression tracks.',
-    };
+    const rules = Object.values(accessRules).filter(rule => isObj(rule) && Array.isArray(rule.role_ids));
+    const builderSelect = multiOptionList(roleOptions, [...new Set(rules.flatMap(rule => rule.role_ids.map(String)))].slice(0, 1), 'No builder role');
+    builderSelect.dataset.field = 'builder-role';
+    access.body.append(field('Builder role', builderSelect, 'Choose one role.', 'wide'));
+    const boxes = {};
     for (const workspace of ['combat', 'loot', 'encounters', 'progression']) {
-      let currentRoles = [];
-      const rule = accessRules[workspace];
-      if (isObj(rule) && Array.isArray(rule.role_ids)) {
-        currentRoles = rule.role_ids.map(String);
-      } else {
-        const seen = new Set();
-        for (const legacyKey of LEGACY_WORKSPACE_KEYS[workspace] || []) {
-          const legacyRule = accessRules[legacyKey];
-          if (isObj(legacyRule) && Array.isArray(legacyRule.role_ids)) for (const id of legacyRule.role_ids) seen.add(String(id));
-        }
-        currentRoles = [...seen];
-      }
-      const select = multiOptionList(roleOptions, currentRoles, 'No builder roles');
-      select.dataset.field = 'access-' + workspace;
-      accessGrid.append(field(WORKSPACES[workspace].label + ' builders', select, accessHints[workspace], 'wide'));
+      const box = el('input', { type: 'checkbox' });
+      box.checked = Boolean((accessRules[workspace]?.role_ids || []).length);
+      boxes[workspace] = box;
+      access.body.append(el('label', { class: 'feature-row' }, box, el('span', { text: WORKSPACES[workspace].label })));
     }
-    access.body.append(accessGrid);
     wireSave(access.button, access.status, () => {
-      const builderAccess = {};
-      for (const workspace of ['combat', 'loot', 'encounters', 'progression']) {
-        builderAccess[workspace] = { mode: 'roles', role_ids: readField(access.body, 'access-' + workspace) || [] };
-      }
-      return { builder_access: builderAccess };
-    }, 'Builder roles saved.');
+      const chosen = readField(access.body, 'builder-role') || [];
+      if (chosen.length > 1) throw new Error('Choose only one Builder role.');
+      return { builder_access: Object.fromEntries(Object.entries(boxes).map(([key, box]) => [key, { mode: 'roles', role_ids: box.checked ? chosen : [] }])) };
+    }, 'Builder role saved.');
 
     const settings = isObj(raid.raid_settings) ? raid.raid_settings : {};
     const schedule = makeCard('Raid schedule & party settings', 'Control automatic raid timing, lobby length, party size, and the default time limit.');

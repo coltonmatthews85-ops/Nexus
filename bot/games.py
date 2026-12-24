@@ -11,7 +11,9 @@ import discord
 from discord import app_commands
 
 from bot.raid_competitions import record_victory, raid_elapsed_seconds
-from bot.raid_battle import BattleView, apply_action, battle_embed
+from bot.wrapped import tally_raid
+from bot import features, raid_channels, technique_fx
+from bot.raid_battle import AttackView, PHASE_POWER, phase, round_event, BattleView, apply_action, battle_embed
 
 log = logging.getLogger('nexus.games')
 
@@ -271,6 +273,11 @@ def install(client: discord.Client, management):
             "channel_id": raid_channel.id, "created_at": time.time(),
         }
         await interaction.response.defer(ephemeral=True, thinking=True)
+        if features.on(cfg, "raid_channels"):
+            temporary = await raid_channels.open_channel(guild, cfg, raid_channel, raid["boss_name"])
+            if temporary is not None:
+                raid_channel = temporary
+                raid["channel_id"] = temporary.id
         raid_view = activity_view(guild.id)
         send_kwargs = {"embed": raid_embed(raid), "allowed_mentions": discord.AllowedMentions.none()}
         if raid_view is not None:
@@ -390,8 +397,9 @@ def install(client: discord.Client, management):
 
     async def update_panel(channel, guild, raid, *, done=False):
         """Edit the one battle screen in place; post it if it is missing."""
-        view = None if done else BattleView(resolve_turn, management.gcfg(guild.id).get("custom_techniques", {}))
+        view = None if done else AttackView(open_panel)
         embed = battle_embed(raid, panel_names(guild, raid))
+        embed.url = f"{base_url}/arena?guild_id={guild.id}"  # the title opens the web arena
         try:
             if raid.get("panel_id"):
                 try:
@@ -405,6 +413,21 @@ def install(client: discord.Client, management):
                 raid["panel_id"] = str(message.id)
         except (discord.Forbidden, discord.HTTPException):
             pass
+
+    async def open_panel(interaction: discord.Interaction):
+        raid = current_raid(interaction.guild)
+        player = (raid or {}).get("players", {}).get(str(interaction.user.id))
+        if not raid or raid.get("status") != "active" or player is None:
+            await interaction.response.send_message("Only fighters in an active raid have an attack panel.", ephemeral=True)
+            return
+        cfg = management.gcfg(interaction.guild.id)
+        library = cfg.get("custom_techniques", {})
+        unlocked = cfg.get("raid_player_stats", {}).get(str(interaction.user.id), {}).get("unlocked_techniques", [])
+        mine = {name: library[name] for name in unlocked if name in library}
+        lines = [f"**{discord.utils.escape_markdown(n)}** · {technique_fx.describe(t)}" for n, t in list(mine.items())[:10]]
+        await interaction.response.send_message(
+            (f"❤️ **{player['hp']} HP** · Boss **{raid['boss_hp']:,} HP**\nOne move per round.\n" + "\n".join(lines))[:2000],
+            view=BattleView(resolve_turn, mine), ephemeral=True)
 
     async def resolve_turn(interaction: discord.Interaction, action: str = "pulse", technique: str | None = None):
         guild = interaction.guild
@@ -459,6 +482,9 @@ def install(client: discord.Client, management):
         except ValueError as problem:
             await interaction.edit_original_response(content=str(problem))
             return
+        damage, effect_note = technique_fx.apply(raid, player, selected if technique else None, damage, technique_name or "")
+        if effect_note:
+            did += f" ({effect_note})"
         raid["boss_hp"] = max(0, int(raid["boss_hp"]) - damage)
         player["damage"] = int(player.get("damage", 0)) + damage
         player["acted_round"] = round_no
@@ -536,6 +562,7 @@ def install(client: discord.Client, management):
                 reports = []
                 management.gcfg(guild.id)["raid_battle_reports"] = reports
             reports.insert(0, report)
+            tally_raid(management.gcfg(guild.id), report)
             del reports[50:]
             record_victory(management.gcfg(guild.id), report)
             raid.setdefault("log", []).append(f"🏆 {who} landed the final blow!")
@@ -568,6 +595,7 @@ def install(client: discord.Client, management):
             target = random.choice(living)
             boss_damage = safe_int(raid.get("boss_damage", 25), 25, 5, 500)
             incoming = random.randint(max(5, boss_damage - 5), min(500, boss_damage + 10))
+            incoming = round(incoming * PHASE_POWER[phase(raid)])
             blocked = bool(target.pop("guard", False))
             if blocked:
                 incoming //= 2
@@ -606,6 +634,7 @@ def install(client: discord.Client, management):
                 reports = []
                 management.gcfg(guild.id)["raid_battle_reports"] = reports
             reports.insert(0, report)
+            tally_raid(management.gcfg(guild.id), report)
             del reports[50:]
             report_url = f"{base_url}/raid-report?guild_id={guild.id}&report_id={report_id}"
             await update_panel(interaction.channel, guild, raid, done=True)
@@ -624,11 +653,14 @@ def install(client: discord.Client, management):
             return
         if all(int(p.get("acted_round", -1)) == round_no or int(p.get("hp", 0)) <= 0 for p in raid["players"].values()):
             raid["round"] = round_no + 1
+            event = round_event(raid)
+            if event:
+                log.append(event)
         await update_panel(interaction.channel, guild, raid)
         await save_raid(guild, raid)
         items = player.get("kit", {"mend": 2, "veil": 1, "rally": 1})
         await interaction.edit_original_response(
-            content=f"{result}\n❤️ {player['hp']} HP · 💚 {items['potion']} · 🌫️ {items['mist']} · 📯 {items['horn']}")
+            content=f"{result}\n❤️ {player['hp']} HP · 💚 {items['mend']} · 🌫️ {items['veil']} · 📯 {items['rally']}")
 
     @raid_group.command(name="attack", description="Attack the raid boss.")
     @app_commands.describe(technique="Optional technique name from the server's Technique Library")
@@ -640,10 +672,12 @@ def install(client: discord.Client, management):
     async def register_battle_view():
         nonlocal registered
         if not registered:
+            client.add_view(AttackView(open_panel))
             client.add_view(BattleView(resolve_turn))
             registered = True
 
     client.add_listener(register_battle_view, "on_ready")
+    management.raid_turn = resolve_turn
 
     @raid_group.command(name="status", description="View the current raid party and boss health.")
     async def raid_status(interaction: discord.Interaction):

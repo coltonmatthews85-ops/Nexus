@@ -15,7 +15,10 @@
     { name: 'Echo', href: '/echo', desc: 'Your server’s assistant, starters and appearance', icon: '◉', group: 'Manage' },
     { name: 'Games', href: '/games', desc: 'Boss raids, module access and game settings', icon: '◇', group: 'Play & Explore' },
     { name: 'Raid Workshop', href: '/raids', desc: 'Techniques, loot, encounters, rewards and setup', icon: '✦', group: 'Play & Explore' },
+    { name: 'Technique Vault', href: '/vault', desc: 'Carry techniques between your servers', icon: '✧', group: 'Play & Explore' },
     { name: 'Archive', href: '/archives', desc: 'Conversations, quotes and saved knowledge', icon: '▤', group: 'Play & Explore' },
+    { name: 'Community', href: '/community', desc: 'Roadmap, intro cards and recaps', icon: '✚', group: 'Play & Explore' },
+    { name: 'Guide', href: '/guide', desc: 'Plain-language help for everything', icon: '?', group: 'Explore' },
     { name: 'Home', href: '/', desc: 'Back to the NEXUS front page', icon: '◈', group: 'Explore' },
   ];
   const INVITE = 'https://discord.com/oauth2/authorize?client_id=1578591755048063149&scope=bot%20applications.commands&permissions=8';
@@ -56,7 +59,8 @@
     { name: 'Sign out', desc: 'End this browser session', icon: '⏻', group: 'Actions', action: 'logout', keywords: 'log out exit' },
     { name: 'Scroll to top', desc: 'Jump back to the top of this page', icon: '↑', group: 'Actions', action: 'top', keywords: 'up' },
   ];
-  const ALL_ITEMS = [...MODULES.map(m => ({ ...m, keywords: (m.name + ' ' + m.desc + ' ' + m.group).toLowerCase() })), ...ACTION_ITEMS];
+  const ALL_ITEMS = [...MODULES.map(m => ({ ...m, keywords: (m.name + ' ' + m.desc + ' ' + m.group).toLowerCase() })), ...ACTION_ITEMS,
+    ...(window.NEXUS_GUIDE || []).map(g => ({ name: g[1], desc: g[3] || g[2], icon: '?', group: 'How do I…', href: '/guide#' + g[0], keywords: g.join(' ').toLowerCase() }))];
 
   const actions = document.querySelector('.top-actions') || bar;
   const trigger = document.createElement('button');

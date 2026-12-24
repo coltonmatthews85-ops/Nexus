@@ -15,15 +15,18 @@ const PAGES = {
   "/raid-finder": "/raid-finder.html",
   "/build-simulator": "/build-simulator.html",
   "/raid-competitions": "/raid-competitions.html",
+  "/arena": "/arena.html",
+  "/hub": "/hub.html",
+  "/guide": "/guide.html",
+  "/vault": "/vault.html",
+  "/community": "/community.html",
+  "/roadmap": "/roadmap.html",
 };
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-
-    // Retired page: send old bookmarks home.
-    if (path === "/community") return Response.redirect(url.origin + "/", 302);
 
     // 1) Pretty page URLs -> the matching .html file, returned directly (status 200).
     if ((request.method === "GET" || request.method === "HEAD") && PAGES[path]) {

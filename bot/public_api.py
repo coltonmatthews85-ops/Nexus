@@ -49,13 +49,14 @@ def public_raid_finder_posts(posts: Any, now: float | None = None) -> list[dict[
             capacity = max(2, min(25, int(item.get("max_players", 5))))
         except (TypeError, ValueError, OverflowError):
             continue
-        if created_at <= moment - 86400 or created_at > moment + 300:
+        if max(created_at, item.get("starts_at") or 0) <= moment - 86400 or created_at > moment + 300:
             continue
         players = item.get("players", [])
         if not isinstance(players, list):
             players = []
         player_count = min(25, sum(1 for value in players if str(value).isdigit()))
         public.append({
+            "starts_at": item.get("starts_at"),
             "id": str(item.get("id", ""))[:40],
             "boss_name": str(item.get("boss_name", "Open raid"))[:80],
             "when": str(item.get("when", "Time not specified"))[:80],

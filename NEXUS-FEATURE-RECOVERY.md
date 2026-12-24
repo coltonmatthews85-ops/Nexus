@@ -85,3 +85,10 @@ These are foundations, not proof that the new features below are complete.
 ## Completion definition
 
 A checkbox is only marked complete after implementation, automated validation, and a documented manual test path. A design mockup, placeholder, or endpoint without a working UI does not count as complete.
+
+## Awaiting live test: Forms (20) and Lockdown (23)
+- Forms: `/form create`, `/form open` from a second account, `/form inbox`, `/form status`. Website inbox not built.
+- Lockdown: `/lockdown preset`, `start` with confirm, check posting is blocked, `end`; repeat with a 1 minute timer and a bot restart.
+
+## Rule: every feature has a website switch
+Add a row to `bot/features.py`, and gate timers, buttons and public endpoints with `features.on`.

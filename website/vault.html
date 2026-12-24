@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS Technique Vault</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/nexus-fx.js?v=6"></script>
+<script defer src="/sparks.js?v=1"></script>
+<link rel="stylesheet" href="/theme.css?v=4">
+<style>main{max-width:760px;margin:auto;padding:24px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.row strong{flex:1}</style>
+</head>
+<body>
+<main>
+<a href="/raids">← Raid Workshop</a>
+<h1>Technique Vault</h1>
+<p>Keep your creations and carry them to any server you manage.</p>
+<p id="status" role="status">Loading…</p>
+<div id="dash" hidden>
+  <label>Server <select id="server"></select></label>
+  <section class="panel"><h2>This server</h2><div id="here"></div></section>
+  <section class="panel"><h2>My vault</h2><div id="saved"></div></section>
+  <section class="panel"><h2>Borrow a move</h2><p>Signature moves stay with their technique. Copy one, give it a new name, and add it to another.</p>
+    <div class="row"><label>From <select id="from"></select></label><label>Move <select id="move"></select></label></div>
+    <div class="row"><label>Into <select id="target"></select></label><label>New name <input id="rename" maxlength="60"></label><button id="borrow">Add move</button></div></section>
+</div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), url = () => "/api/vault/" + $("server").value;
+  let data;
+  async function call(path, options) {
+    const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || "Request failed.");
+    return body;
+  }
+  function list(box, items, label, action, extra) {
+    $(box).replaceChildren(...(items.length ? items.map(item => {
+      const row = document.createElement("div"); row.className = "row";
+      row.append(Object.assign(document.createElement("strong"), { textContent: `${item.name} · ${item.moves.length} moves` }));
+      for (const [text, act] of [[label, action], ...(extra || [])]) row.append(Object.assign(document.createElement("button"), { textContent: text, onclick: () => send({ action: act, name: item.name }) }));
+      return row;
+    }) : [Object.assign(document.createElement("p"), { textContent: "Nothing here yet." })]));
+  }
+  const all = () => [...data.server, ...data.vault];
+  function moves() {
+    const found = all().find(t => t.name === $("from").value);
+    $("move").replaceChildren(...(found?.moves || []).map((m, i) => new Option(m + (i ? "" : " (signature)"), i)));
+  }
+  function draw() {
+    list("here", data.server, "Save to vault", "save");
+    list("saved", data.vault, "Add to this server", "add", [["Delete", "remove"]]);
+    $("from").replaceChildren(...[...new Set(all().map(t => t.name))].map(n => new Option(n)));
+    $("target").replaceChildren(...data.server.map(t => new Option(t.name)));
+    moves();
+  }
+  async function send(body) {
+    $("status").textContent = "Saving…";
+    try { data = await call(url(), { method: "POST", body: JSON.stringify(body) }); draw(); $("status").textContent = "Done."; }
+    catch (e) { $("status").textContent = e.message; }
+  }
+  async function load() {
+    $("status").textContent = "Loading…";
+    try { data = await call(url()); draw(); $("status").textContent = ""; }
+    catch (e) { $("status").textContent = e.message; }
+  }
+  $("from").onchange = moves; $("server").onchange = load;
+  $("borrow").onclick = () => send({ action: "borrow", name: $("from").value, move: Number($("move").value), target: $("target").value, rename: $("rename").value });
+  call("/api/dashboard/guilds").then(d => { $("server").replaceChildren(...d.guilds.map(g => new Option(g.name, g.id))); $("dash").hidden = false; load(); })
+    .catch(e => { $("status").textContent = e.message + " "; $("status").append(Object.assign(document.createElement("a"), { href: "/auth/discord/login", textContent: "Sign in" })); });
+})();
+</script>
+</body>
+</html>

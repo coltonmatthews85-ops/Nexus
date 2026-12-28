@@ -304,10 +304,15 @@ def install(client: discord.Client, management):
             role = str(cfg.get("raid_ping_role") or "")
             required = safe_int((raid.get("boss_data") or {}).get("min_level", 1), 1, 1, 100)
             try:
-                await target.send(
-                    f"{f'<@&{role}> ' if role else ''}⚔️ **{raid['boss_name']}** raid is open · raid level {required}+",
-                    view=raid_party.JoinView(remote_join),
-                    allowed_mentions=discord.AllowedMentions(everyone=False, users=False, roles=[discord.Object(int(role))] if role else False))
+                kwargs = {
+                    "content": f"{f'<@&{role}> ' if role else ''}⚔️ **{raid['boss_name']}** raid is open · raid level {required}+",
+                    "view": raid_party.JoinView(remote_join),
+                    "allowed_mentions": discord.AllowedMentions(everyone=False, users=False, roles=[discord.Object(int(role))] if role else False),
+                }
+                try:
+                    await management.send_module_message(target, persona="games", **kwargs)
+                except (discord.Forbidden, discord.HTTPException, RuntimeError):
+                    await target.send(**kwargs)
             except (discord.Forbidden, discord.HTTPException):
                 log.warning("Could not announce the raid")
 

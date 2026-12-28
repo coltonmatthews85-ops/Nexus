@@ -1,15 +1,13 @@
-# Repository layout
+# Archived source packages
 
-NEXUS has one canonical, deployable source tree:
+This directory preserves incoming snapshots and ZIPs for reference. They are **not** production source and are not deployed.
 
-- `bot/` — Discord bot and backend.
-- `website/` — Cloudflare website and Worker.
-- `tests/` — automated tests.
-- `scripts/` — maintenance and development scripts.
-- `ai-guide/` — contributor and AI coding guidance.
-- `files/` — project notes and supporting documentation.
-- `archive/source-drops/` — preserved incoming snapshots and update packages. These are historical references, not deployment sources.
+## Source drops
 
-Only the root `bot/`, `website/`, and `tests/` directories are canonical. Do not copy files back out of `archive/source-drops/` wholesale; compare individual changes against the current canonical files first.
+- `change-sets/` — targeted bot and website edits.
+- `module-designs/` — earlier module website designs.
+- `module-designs-squared/` — expanded module design snapshot.
+- `vault-update/` — Vault feature package.
+- `latest-update-package/` and `latest-update-package.zip` — most recent supplied update package.
 
-The archived source drops were moved here intact to declutter the repository root. Nothing in those snapshots was merged or deleted as part of this organization change.
+Use the canonical root `bot/`, `website/`, and `tests/` as the live source of truth. Compare individual files before adopting archived changes; do not copy a snapshot over the live project wholesale.

@@ -53,6 +53,7 @@ from . import custom_commands
 from . import staff_tools
 from . import features
 from . import raid_channels
+from . import levels
 from .raid_schedule import public_schedule
 from . import raid_finder as raid_finder_code
 from . import nexus_hub
@@ -71,6 +72,7 @@ extra_groups = [roadmap.install(client, management, SITE), wrapped.install(clien
                 custom_commands.install(client, management), *hub_groups]
 staff_groups, _expire_lockdowns = staff_tools.install(client, management)
 raid_channels.install(client, management, SITE)
+level_group = levels.install(client, management)
 management.configure_module_commands(
     management._module_command_templates + [
         copy.deepcopy(archives_module.group),
@@ -78,7 +80,7 @@ management.configure_module_commands(
         copy.deepcopy(archives_module.quote_context),
         *[copy.deepcopy(command) for command in games_commands if command is not None],
         copy.deepcopy(raid_finder_group),
-        *[copy.deepcopy(group) for group in [*extra_groups, *staff_groups]],
+        *[copy.deepcopy(group) for group in [*extra_groups, *staff_groups, level_group]],
     ]
 )
 

@@ -5,6 +5,8 @@ import random
 
 import discord
 
+from . import raid_party
+
 MOVES = {
     "pulse": ("Arcane Pulse", "✨", 0),
     "surge": ("Focused Surge", "🌟", 0),
@@ -12,6 +14,7 @@ MOVES = {
     "mend": ("Mend", "💚", 1),
     "veil": ("Mist Veil", "🌫️", 1),
     "rally": ("Rally", "📯", 1),
+    "skill": ("Class Skill", "🌟", 1),
 }
 SUPPLIES = {"mend": 2, "veil": 1, "rally": 1}
 MEND_HEAL, RALLY_HEAL, SURGE_WAIT = 40, 15, 2
@@ -45,11 +48,14 @@ def apply_action(raid: dict, player: dict, action: str, power: int, roll: int) -
         raise ValueError(f"Focused Surge is recharging until round {player['surge_ready']}.")
     if action == "mend" and player["hp"] >= player.get("max_hp", 100):
         raise ValueError("You're already at full health.")
+    scale = player.get("power", 1)
+    if action == "skill":
+        return raid_party.skill(raid, player, max(5, round((power + roll) * scale)))
     if action == "pulse":
-        return max(5, min(500, power + roll)), "used Arcane Pulse"
+        return max(5, min(900, round((power + roll) * scale))), "used Arcane Pulse"
     if action == "surge":
         player["surge_ready"] = round_no + SURGE_WAIT
-        return max(5, min(500, round((power + roll) * 1.8))), "used Focused Surge"
+        return max(5, min(900, round((power + roll) * 1.8 * scale))), "used Focused Surge"
     player["support"] = True
     if action == "ward":
         player["guard"] = True

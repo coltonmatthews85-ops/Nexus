@@ -1074,7 +1074,7 @@ class Hub:
             return [self.commands[k] for k in ("mod", "server", "community", "setup") if k in self.commands] + [
                 command for command in map(self.index.get, ("calendar", "custom", "form", "lockdown")) if command is not None]
         if module_key == "community":
-            return [command for command in map(self.index.get, ("roadmap", "intro", "wrapped")) if command is not None]
+            return [command for command in map(self.index.get, ("roadmap", "intro", "wrapped", "level")) if command is not None]
         if module_key == "games":
             return [
                 self.commands[key]

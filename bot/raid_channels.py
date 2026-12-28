@@ -16,6 +16,10 @@ async def open_channel(guild, config: dict, home, boss_name: str):
     """Make the raid's channel next to the configured one. Returns None if NEXUS lacks permission."""
     name = "raid-" + (re.sub(r"[^a-z0-9]+", "-", boss_name.lower()).strip("-")[:40] or "boss")
     overwrites = dict(home.overwrites)
+    for target, rule in list(overwrites.items()) + [(guild.default_role, overwrites.get(guild.default_role, discord.PermissionOverwrite()))]:
+        locked = discord.PermissionOverwrite(**dict(rule))
+        locked.send_messages = locked.send_messages_in_threads = locked.create_public_threads = False
+        overwrites[target] = locked
     overwrites[guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True, manage_channels=True)
     try:
         channel = await guild.create_text_channel(name, category=home.category, overwrites=overwrites, reason="NEXUS raid")
@@ -78,4 +82,16 @@ def install(client, management, site_url: str) -> None:
         if task is None:
             task = asyncio.create_task(loop())
 
+    async def on_message(message):
+        """Administrators bypass channel locks, so remove anything that is not from a bot."""
+        if message.guild is None or message.author.bot or message.webhook_id:
+            return
+        rows = management.gcfg(message.guild.id).get("temp_raid_channels", [])
+        if any(row["id"] == str(message.channel.id) for row in rows):
+            try:
+                await message.delete()
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                pass
+
+    client.add_listener(on_message, "on_message")
     client.add_listener(on_ready, "on_ready")

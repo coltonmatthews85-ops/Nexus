@@ -12,7 +12,7 @@ from discord import app_commands
 
 from bot.raid_competitions import record_victory, raid_elapsed_seconds
 from bot.wrapped import tally_raid
-from bot import features, raid_channels, technique_fx
+from bot import features, raid_channels, raid_party, technique_fx
 from bot.raid_battle import AttackView, PHASE_POWER, phase, round_event, BattleView, apply_action, battle_embed
 
 log = logging.getLogger('nexus.games')
@@ -278,7 +278,7 @@ def install(client: discord.Client, management):
             if temporary is not None:
                 raid_channel = temporary
                 raid["channel_id"] = temporary.id
-        raid_view = activity_view(guild.id)
+        raid_view = lobby_view()
         send_kwargs = {"embed": raid_embed(raid), "allowed_mentions": discord.AllowedMentions.none()}
         if raid_view is not None:
             send_kwargs["view"] = raid_view
@@ -298,20 +298,20 @@ def install(client: discord.Client, management):
         await interaction.edit_original_response(
             content=f"Raid lobby opened in {raid_channel.mention}. Players can press **Join** on the raid post."
         )
-        announcement_id = raid_config.get("announcement_channel_id")
-        announcement_channel = guild.get_channel(int(announcement_id)) if str(announcement_id or "").isdigit() else None
-        if raid_config.get("announce_raid_openings", True) and isinstance(announcement_channel, discord.TextChannel) and announcement_channel.id != raid_channel.id:
+        announcement_id = str(raid_config.get("announcement_channel_id") or "")
+        target = guild.get_channel(int(announcement_id)) if announcement_id.isdigit() else interaction.channel
+        if raid_config.get("announce_raid_openings", True) and target is not None and target.id != raid_channel.id:
+            role = str(cfg.get("raid_ping_role") or "")
+            required = safe_int((raid.get("boss_data") or {}).get("min_level", 1), 1, 1, 100)
             try:
-                await management.send_module_message(
-                    announcement_channel, persona="games",
-                    content=f"A raid lobby for **{raid['boss_name']}** has opened in {raid_channel.mention}. Use the raid post there to participate.",
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
-            except (discord.Forbidden, discord.HTTPException, RuntimeError):
-                pass
+                await target.send(
+                    f"{f'<@&{role}> ' if role else ''}⚔️ **{raid['boss_name']}** raid is open · raid level {required}+",
+                    view=raid_party.JoinView(remote_join),
+                    allowed_mentions=discord.AllowedMentions(everyone=False, users=False, roles=[discord.Object(int(role))] if role else False))
+            except (discord.Forbidden, discord.HTTPException):
+                log.warning("Could not announce the raid")
 
-    @raid_group.command(name="join", description="Join the currently open server raid.")
-    async def raid_join(interaction: discord.Interaction):
+    async def join_party(interaction: discord.Interaction, remote: bool = False):
         guild = interaction.guild
         if not guild:
             await interaction.response.send_message("Use this command inside a server.", ephemeral=True)
@@ -323,7 +323,7 @@ def install(client: discord.Client, management):
         if not raid or raid.get("status") != "lobby":
             await interaction.response.send_message("There isn't an open raid lobby right now.", ephemeral=True)
             return
-        if not in_raid_channel(interaction, raid):
+        if not remote and not in_raid_channel(interaction, raid):
             await interaction.response.send_message("Join this raid from its configured activity channel.", ephemeral=True)
             return
         uid = str(interaction.user.id)
@@ -333,21 +333,81 @@ def install(client: discord.Client, management):
         if len(raid["players"]) >= int(raid.get("max_players", 5)):
             await interaction.response.send_message("This raid party is full.", ephemeral=True)
             return
+        record = management.gcfg(guild.id).get("raid_player_stats", {}).get(uid, {})
+        required = safe_int((raid.get("boss_data") or {}).get("min_level", 1), 1, 1, 100)
+        if raid_party.raid_level(record) < required:
+            await interaction.response.send_message(f"This boss needs raid level {required}. You're level {raid_party.raid_level(record)}.", ephemeral=True)
+            return
+        if not raid.get("ready_at"):
+            wait = safe_int((raid.get("boss_data") or {}).get("ready_seconds", 60), 60, 15, 600)
+            raid["ready_at"] = int(time.time()) + wait
         raid["players"][uid] = {"hp": 100, "max_hp": 100, "damage": 0, "acted_round": -1}
         await interaction.response.defer(ephemeral=True, thinking=True)
         await save_raid(guild, raid)
-        await update_lobby_panel(interaction.channel, guild, raid)
-        try:
-            await management.send_module_message(
-                interaction.channel, persona="games",
-                content=f"{interaction.user.mention} joined **{raid['boss_name']}**.",
-                allowed_mentions=discord.AllowedMentions(users=True),
-            )
-        except (discord.Forbidden, discord.HTTPException, RuntimeError):
-            pass
-        await interaction.edit_original_response(content="You joined the raid party.")
+        channel = guild.get_channel(int(raid.get("channel_id") or 0)) or interaction.channel
+        await update_lobby_panel(channel, guild, raid)
+        await interaction.edit_original_response(
+            content=f"You're in. Go to <#{raid['channel_id']}> to pick a class and press **Ready**. Starts <t:{raid['ready_at']}:R>.")
 
-    @raid_group.command(name="start", description="Start the raid battle (Raid Manager only).")
+    @raid_group.command(name="join", description="Join the open raid lobby.")
+    async def raid_join(interaction: discord.Interaction):
+        await join_party(interaction)
+
+    async def remote_join(interaction: discord.Interaction):
+        await join_party(interaction, remote=True)
+
+    async def choose_class(interaction: discord.Interaction, key: str):
+        raid = current_raid(interaction.guild)
+        if not raid or raid.get("status") != "lobby":
+            await interaction.response.send_message("Classes are locked once the fight starts.", ephemeral=True)
+            return
+        stats = management.gcfg(interaction.guild.id).setdefault("raid_player_stats", {})
+        stats.setdefault(str(interaction.user.id), {"coins": 0, "xp": 0, "raids_won": 0})["class"] = key
+        row = raid_party.CLASSES[key]
+        await interaction.response.send_message(f"{row[1]} You're a **{row[0]}**. Class Skill: {row[4]}", ephemeral=True)
+        await save_raid(interaction.guild, raid)
+
+    async def ready_up(interaction: discord.Interaction):
+        raid = current_raid(interaction.guild)
+        player = (raid or {}).get("players", {}).get(str(interaction.user.id))
+        if not raid or raid.get("status") != "lobby" or player is None:
+            await interaction.response.send_message("Join the lobby first.", ephemeral=True)
+            return
+        player["ready"] = True
+        await interaction.response.send_message("✅ Ready.", ephemeral=True)
+        if raid_party.everyone_ready(raid):
+            await begin(interaction.channel, interaction.guild, raid)
+
+    async def begin(channel, guild, raid):
+        """Start the fight once: from the manager, the countdown, or everyone being ready."""
+        if raid.get("status") != "lobby":
+            return
+        started_at = time.time()
+        raid.update({"status": "active", "round": 1, "started_at": started_at,
+                     "expires_at": started_at + int(raid.get("duration_minutes", 30)) * 60})
+        stats = management.gcfg(guild.id).get("raid_player_stats", {})
+        for uid, player in raid["players"].items():
+            raid_party.equip(player, stats.get(uid, {}))
+        await update_panel(channel, guild, raid)
+        await save_raid(guild, raid)
+
+    def lobby_view():
+        return raid_party.LobbyView(choose_class, ready_up, remote_join)
+
+    async def countdown_loop():
+        while not client.is_closed():
+            await asyncio.sleep(2)
+            for guild in list(client.guilds):
+                try:
+                    raid = management.gcfg(guild.id).get("active_raid")
+                    if raid and raid_party.should_start(raid, time.time()) and management.gcfg(guild.id).get("enabled_modules", {}).get("games"):
+                        channel = guild.get_channel(int(raid.get("channel_id") or 0))
+                        if channel:
+                            await begin(channel, guild, raid)
+                except Exception:
+                    log.exception("Raid countdown failed")
+
+    @raid_group.command(name="start", description="Start the raid battle now (Raid Manager only).")
     async def raid_start(interaction: discord.Interaction):
         guild = interaction.guild
         if not guild or not isinstance(interaction.user, discord.Member):
@@ -369,16 +429,9 @@ def install(client: discord.Client, management):
         if not raid.get("players"):
             await interaction.response.send_message("At least one player must join before the raid starts.", ephemeral=True)
             return
-        started_at = time.time()
-        raid["status"] = "active"
-        raid["round"] = 1
-        raid["started_at"] = started_at
-        raid["expires_at"] = started_at + int(raid.get("duration_minutes", 30)) * 60
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await save_raid(guild, raid)
-        await update_panel(interaction.channel, guild, raid)
-        await save_raid(guild, raid)
-        await interaction.edit_original_response(content="The raid battle has started. Use the hotbar on the battle screen.")
+        await begin(interaction.channel, guild, raid)
+        await interaction.edit_original_response(content="The raid battle has started. Open your attack panel.")
 
     def panel_names(guild, raid):
         found = {uid: guild.get_member(int(uid)) for uid in raid.get("players", {}) if uid.isdigit()}
@@ -391,7 +444,7 @@ def install(client: discord.Client, management):
             return
         try:
             message = await channel.fetch_message(int(panel_id))
-            await message.edit(embed=raid_embed(raid), view=activity_view(guild.id))
+            await message.edit(embed=raid_embed(raid), view=lobby_view())
         except (discord.NotFound, discord.Forbidden, discord.HTTPException, ValueError):
             log.exception("Could not refresh the raid lobby panel")
 
@@ -426,7 +479,7 @@ def install(client: discord.Client, management):
         mine = {name: library[name] for name in unlocked if name in library}
         lines = [f"**{discord.utils.escape_markdown(n)}** · {technique_fx.describe(t)}" for n, t in list(mine.items())[:10]]
         await interaction.response.send_message(
-            (f"❤️ **{player['hp']} HP** · Boss **{raid['boss_hp']:,} HP**\nOne move per round.\n" + "\n".join(lines))[:2000],
+            (f"**{player.get('class', 'damage').title()}** · Raid level {player.get('level', 1)}\n❤️ {player['hp']}/{player.get('max_hp', 100)} HP · 💥 {player.get('power', 1):.0%} damage · 📊 {player.get('damage', 0):,} dealt\n👹 Boss {raid['boss_hp']:,}/{raid['boss_max_hp']:,} HP · Round {raid['round']}\n{raid_party.CLASSES[player.get('class', 'damage')][4]}\n" + "\n".join(lines))[:2000],
             view=BattleView(resolve_turn, mine), ephemeral=True)
 
     async def resolve_turn(interaction: discord.Interaction, action: str = "pulse", technique: str | None = None):
@@ -592,7 +645,8 @@ def install(client: discord.Client, management):
             log.append("🌫️ The boss swung blindly and missed.")
             result += "\nThe boss missed through the mist."
         elif living:
-            target = random.choice(living)
+            taunter = raid["players"].get(raid.pop("taunt", ""))
+            target = taunter if taunter in living else random.choice(living)
             boss_damage = safe_int(raid.get("boss_damage", 25), 25, 5, 500)
             incoming = random.randint(max(5, boss_damage - 5), min(500, boss_damage + 10))
             incoming = round(incoming * PHASE_POWER[phase(raid)])
@@ -674,6 +728,9 @@ def install(client: discord.Client, management):
         if not registered:
             client.add_view(AttackView(open_panel))
             client.add_view(BattleView(resolve_turn))
+            client.add_view(lobby_view())
+            client.add_view(raid_party.JoinView(remote_join))
+            asyncio.create_task(countdown_loop())
             registered = True
 
     client.add_listener(register_battle_view, "on_ready")

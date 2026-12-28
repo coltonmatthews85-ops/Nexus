@@ -1192,6 +1192,8 @@
     const grid = el('div', { class: 'rw-form-grid' });
     grid.append(fText('Boss name', 'The name shown to players in the raid and on the raid board.', 'name', record.name || '', { placeholder: 'e.g. The Calamity', maxlength: 80 }));
     grid.append(fNumber('Maximum HP', 'How much health the boss has. Higher values make the fight last longer.', 'hp', record.hp ?? 10000, { min: 100 }));
+    grid.append(fNumber('Raid level needed', 'Players below this cannot join.', 'min_level', record.min_level ?? 1, { min: 1, max: 100 }),
+      fNumber('Ready countdown (seconds)', 'Starts early if everyone is ready.', 'ready_seconds', record.ready_seconds ?? 60, { min: 15, max: 600 }));
     const techniqueSelect = optionList(Object.keys(state.lib.techniques), record.technique || '', 'Choose a moveset…');
     techniqueSelect.dataset.field = 'technique';
     grid.append(field('Raid technique', techniqueSelect, 'The technique the boss uses when it counterattacks players.', ''));
@@ -1228,6 +1230,8 @@
       const recordOut = editor.mode === 'edit' ? clone(record) : defaultRecord('bosses');
       recordOut.name = name;
       recordOut.hp = clampInt(readField(root, 'hp'), 100, 1000000, 10000);
+      recordOut.min_level = clampInt(readField(root, 'min_level'), 1, 100, 1);
+      recordOut.ready_seconds = clampInt(readField(root, 'ready_seconds'), 15, 600, 60);
       recordOut.technique = technique;
       recordOut.duration_minutes = clampInt(readField(root, 'duration_minutes'), 2, 720, 30);
       recordOut.damage = clampInt(readField(root, 'damage'), 5, 500, 25);

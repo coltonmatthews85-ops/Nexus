@@ -166,3 +166,21 @@ def test_crate_opening_is_idempotent_for_the_same_operation():
     assert record["crates"] == snapshot["crates"]
     assert record["items"] == snapshot["items"]
     assert len(record["crate_ops"]) == 1
+
+
+def test_builder_sessions_support_eight_workspaces_and_legacy_grants():
+    from bot import builder_sessions as sessions
+
+    config, user = {}, "1" * 18
+    token = sessions.invite(config, user, ["movesets", "recipes", "affixes"], 2, "admin", 0)
+    sessions.redeem(config, user, token, 1)
+    assert sessions.granted(config, user, "movesets", {"movesets": "movesets"}, 2) == ["movesets"]
+    assert sessions.granted(config, user, "recipes", {"recipes": "recipes"}, 2) == ["recipes"]
+    assert sessions.granted(config, user, "affixes", {"affixes": "affixes"}, 2) == ["affixes"]
+    assert sessions.granted(config, user, "crates", {"crates": "crates"}, 2) == []
+
+    legacy = {}
+    token = sessions.invite(legacy, user, ["combat"], 2, "admin", 0)
+    sessions.redeem(legacy, user, token, 1)
+    assert sessions.granted(legacy, user, "movesets", {"movesets": "movesets"}, 2) == ["movesets"]
+    assert sessions.granted(legacy, user, "abilities", {"abilities": "abilities"}, 2) == ["abilities"]

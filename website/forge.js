@@ -236,6 +236,14 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
   $("reference").textContent = REFERENCE;
   addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
   $("server").onchange = load;
+  $("nxl-check").addEventListener("click", async () => {
+    try {
+      const out = await api({ action: "nxl_check", script: $("nxl").value });
+      $("nxl-result").textContent = out.rules.map((r, i) => `Rule ${i + 1} on !${r.trigger}: ` +
+        r.actions.map(a => `${a.op} ${a.value}${a.ref ? "% of " + a.ref : ""}`).join(", then ") +
+        (r.gate.length ? " (if conditions pass)" : "")).join("\n") || "Headers are valid.";
+    } catch (e) { $("nxl-result").textContent = e.message; }
+  });
   call("/api/dashboard/guilds").then(d => {
     $("server").replaceChildren(...d.guilds.map(g => new Option(g.name, g.id)));
     const wanted = new URLSearchParams(location.search).get("guild_id");

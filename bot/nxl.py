@@ -21,7 +21,7 @@ OPCODES = {
     "05": ("heal", "c", TRIGGERS),
     "09": ("resource", "c", TRIGGERS),
 }
-REFS = {"d", "md", "rd", "hp", "mhp", "r", "mr"}
+REFS = {"d", "md", "hp", "mhp", "r", "mr"}
 TARGETS = {"damage": {"t"}, "shield": {"c"}, "lifesteal": {"c"}, "heal": {"c"}, "resource": {"c"}}
 OPS = {"+>": operator.ge, "-<": operator.le, "::": operator.eq, "!:": operator.ne}
 _ACTION = re.compile(r"(\d\d)(?:#(\d+)|%(\d+)([a-z]+))(?:@([ct]))?")
@@ -185,7 +185,6 @@ def dictionary() -> dict:
         "stat_references": {
             "d": "Base or incoming damage supplied by the event.",
             "md": "Move's base damage.",
-            "rd": "Raid damage reference supplied by the runtime.",
             "hp": "Caster current HP.",
             "mhp": "Caster maximum HP.",
             "r": "Caster current resource/energy.",
@@ -193,7 +192,7 @@ def dictionary() -> dict:
         },
         "headers": {
             "@STAT GAIN:+N/hit": "Adds N resource on a hit.",
-            "@FLAG SLOT_OVERWRITE:0|1": "Records the slot-overwrite flag for validation and tooling.",
+            "@FLAG SLOT_OVERWRITE:0|1": "Parses metadata only; it does not change raid engine behavior yet.",
         },
         "opcodes": {
             "01": {"name": "damage", "target": "t", "triggers": ["M", "H", "D"], "description": "Deal damage to the boss."},
@@ -214,5 +213,6 @@ def dictionary() -> dict:
             "Triggers !T, !E, !U, !K, !X, and !O.",
             "Headers @SET, @MV1, @MV2, @MV3, @MV4, and @MV5.",
             "Opcode families 10–29, 40–59, 80–94, and 95–99.",
+            "The rd stat reference and executable slot-overwrite behavior.",
         ],
     }

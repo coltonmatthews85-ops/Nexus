@@ -56,9 +56,13 @@ def _bar(value: int, maximum: int, width: int = 18) -> str:
 
 
 async def _reply(interaction: discord.Interaction, content: str | None = None, *, embed=None, view=None, ephemeral: bool = True):
+    # discord.py 2.7 expects an omitted view to be MISSING, not explicit None.
+    payload = {"content": content, "embed": embed, "ephemeral": ephemeral}
+    if view is not None:
+        payload["view"] = view
     if interaction.response.is_done():
-        return await interaction.followup.send(content=content, embed=embed, view=view, ephemeral=ephemeral)
-    return await interaction.response.send_message(content=content, embed=embed, view=view, ephemeral=ephemeral)
+        return await interaction.followup.send(**payload)
+    return await interaction.response.send_message(**payload)
 
 
 async def _notify_error(interaction: discord.Interaction, message: str):
@@ -286,7 +290,7 @@ class ModerationConsoleView(discord.ui.View):
         self.add_item(ModActionSelect(self))
         if from_hub:
             self.add_item(_back_button(hub, row=3))
-        refresh = discord.ui.Button(label="Refresh", emoji="✦", style=discord.ButtonStyle.secondary, row=3)
+        refresh = discord.ui.Button(label="Refresh", emoji="🔄", style=discord.ButtonStyle.secondary, row=3)
 
         async def do_refresh(click: discord.Interaction):
             self.target = self.guild.get_member(self.target.id) if self.target else None
@@ -654,7 +658,7 @@ class SetupConsoleView(discord.ui.View):
         self.add_item(SetupSectionSelect(self))
         if from_hub:
             self.add_item(_back_button(hub, row=1))
-        refresh = discord.ui.Button(label="Refresh", emoji="✦", style=discord.ButtonStyle.secondary, row=1)
+        refresh = discord.ui.Button(label="Refresh", emoji="🔄", style=discord.ButtonStyle.secondary, row=1)
 
         async def do_refresh(click: discord.Interaction):
             await click.response.edit_message(embed=_setup_embed(self.guild), view=self)
@@ -927,7 +931,7 @@ class NexusHubView(discord.ui.View):
         self.owner_id = interaction.user.id
         self.guild = interaction.guild
         self.add_item(HubSectionSelect(self, options))
-        refresh = discord.ui.Button(label="Refresh", emoji="✦", style=discord.ButtonStyle.secondary, row=1)
+        refresh = discord.ui.Button(label="Refresh", emoji="🔄", style=discord.ButtonStyle.secondary, row=1)
 
         async def do_refresh(click: discord.Interaction):
             embed, view = hub.build_hub(click)
@@ -1269,56 +1273,12 @@ class Hub:
 def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
     commands: dict[str, app_commands.Command] = {}
 
-    @app_commands.command(name="mod", description="Open the Moderation Console or run a moderation action.")
-    @app_commands.describe(
-        action="Action to run (leave blank to open the interactive console)",
-        target="Member to act on (or the user to unban)",
-        reason="Why this action is being taken",
-        duration="Timeout length, e.g. 10m, 2h, 3d",
-        amount="Count for purge (1–100) or slowmode seconds (0–21600)",
-        text="Extra text: note, nickname, report details or purge filter",
-    )
-    @app_commands.choices(action=[
-        # Member actions
-        app_commands.Choice(name="Warn member", value="warn"),
-        app_commands.Choice(name="Timeout member", value="timeout"),
-        app_commands.Choice(name="Remove timeout", value="unmute"),
-        app_commands.Choice(name="Kick member", value="kick"),
-        app_commands.Choice(name="Ban member", value="ban"),
-        app_commands.Choice(name="Unban user", value="unban"),
-        app_commands.Choice(name="Jail member", value="jail"),
-        app_commands.Choice(name="Release from jail", value="unjail"),
-        app_commands.Choice(name="Change nickname", value="nickname"),
-        # Cases and staff records
-        app_commands.Choice(name="View warnings", value="warnings"),
-        app_commands.Choice(name="View mod history", value="history"),
-        app_commands.Choice(name="Add staff note", value="note"),
-        app_commands.Choice(name="Clear warnings", value="clear_warnings"),
-        app_commands.Choice(name="Report to staff", value="report"),
-        # Channel and message controls
-        app_commands.Choice(name="Lock channel", value="lock"),
-        app_commands.Choice(name="Unlock channel", value="unlock"),
-        app_commands.Choice(name="Set slowmode", value="slowmode"),
-        app_commands.Choice(name="Purge messages", value="purge"),
-    ])
-    async def mod_command(
-        interaction: discord.Interaction,
-        action: Optional[app_commands.Choice[str]] = None,
-        target: Optional[discord.User] = None,
-        reason: Optional[str] = None,
-        duration: Optional[str] = None,
-        amount: Optional[app_commands.Range[int, 0, 21600]] = None,
-        text: Optional[str] = None,
-    ):
+    @app_commands.command(name="mod", description="Open the private Moderation Console.")
+    async def mod_command(interaction: discord.Interaction):
         if interaction.guild is None:
             return await _notify_error(interaction, "Use `/mod` inside a server.")
-        if action is None:
-            view = ModerationConsoleView(hub, interaction)
-            return await interaction.response.send_message(embed=_mod_embed(view), view=view, ephemeral=True)
-        await hub.dispatch_mod(
-            interaction, action.value, member=target, reason=reason, duration=duration,
-            amount=int(amount) if amount is not None else None, text=text,
-        )
+        view = ModerationConsoleView(hub, interaction)
+        await interaction.response.send_message(embed=_mod_embed(view), view=view, ephemeral=True)
 
     commands["mod"] = mod_command
 

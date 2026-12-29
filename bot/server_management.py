@@ -2914,7 +2914,7 @@ async def _restore_jail_channel_overwrites(guild: discord.Guild, member: discord
 @app_commands.describe(member='Member to detain', reason='Reason for detention')
 async def jail(interaction: discord.Interaction, member: discord.Member, reason: str='No reason provided'):
     if not has_staff_access(interaction.user, 'jail'):
-        await send_module_interaction(interaction, "You don't have permission to use `/jail`.", ephemeral=True)
+        await send_module_interaction(interaction, "You don't have permission to use **Jail member** in the Moderation Console.", ephemeral=True)
         return
     if member.bot or member.id == interaction.guild.owner_id:
         await send_module_interaction(interaction, 'That member cannot be jailed by this command.', ephemeral=True)
@@ -2972,7 +2972,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
     except (discord.Forbidden, discord.HTTPException):
         pass
     save_config(config)
-    await send_module_interaction(interaction, followup=True, content=f'🔒 **{member.mention} has been jailed** in {jail_channel.mention}. Their roles and Forum posts are preserved; channel access is restored on `/unjail`.' + (f"\n⚠️ I couldn't update these channels: {', '.join((discord.utils.escape_markdown(n) for n in failures[:8]))}." if failures else ''), ephemeral=True)
+    await send_module_interaction(interaction, followup=True, content=f'🔒 **{member.mention} has been jailed** in {jail_channel.mention}. Their roles and Forum posts are preserved. Use **Release from jail** in the Moderation Console to restore their original channel access.' + (f"\n⚠️ I couldn't update these channels: {', '.join((discord.utils.escape_markdown(n) for n in failures[:8]))}." if failures else ''), ephemeral=True)
     await send_module_message(jail_channel, content=f'🔒 {member.mention}, you have been detained. **Reason:** {discord.utils.escape_markdown(reason)}', allowed_mentions=discord.AllowedMentions(users=True))
     jail_embed = discord.Embed(title='🔒 Member Jailed', description=f'**Member:** {member.mention} (`{member.id}`)\n**Moderator:** {interaction.user.mention} (`{interaction.user.id}`)\n**Reason:** {discord.utils.escape_markdown(reason)[:900]}', color=discord.Color.dark_grey(), timestamp=datetime.datetime.now(datetime.timezone.utc))
     jail_embed.set_thumbnail(url=member.display_avatar.url)
@@ -2981,7 +2981,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
 @moderation_group.command(name='unjail', description='Release a jailed member and restore their original channel access.')
 async def unjail(interaction: discord.Interaction, member: discord.Member):
     if not has_staff_access(interaction.user, 'jail'):
-        await send_module_interaction(interaction, "You don't have permission to use `/unjail`.", ephemeral=True)
+        await send_module_interaction(interaction, "You don't have permission to use **Release from jail** in the Moderation Console.", ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
     cfg = gcfg(interaction.guild.id)
@@ -4553,7 +4553,7 @@ class _GroupActionModal(discord.ui.Modal):
                 await send_module_interaction(interaction, followup=True, content=f'This action could not run: {exc}', ephemeral=True)
         except Exception as exc:
             print(f'NEXUS panel action failed ({self.command.name}): {type(exc).__name__}: {exc}', flush=True)
-            message = f'This action failed ({type(exc).__name__}). Check the Render logs for details.'
+            message = f'This action failed ({type(exc).__name__}). Check the server console logs for details.'
             if not interaction.response.is_done():
                 await send_module_interaction(interaction, message, ephemeral=True)
             else:
@@ -4649,7 +4649,7 @@ class _GroupEntityContinueButton(discord.ui.Button):
                 await self.parent_view.command.callback(interaction, **self.parent_view.selected_values)
             except Exception as exc:
                 print(f'NEXUS panel action failed ({self.parent_view.command.name}): {type(exc).__name__}: {exc}', flush=True)
-                message = f'This action failed ({type(exc).__name__}). Check the Render logs for details.'
+                message = f'This action failed ({type(exc).__name__}). Check the server console logs for details.'
                 if not interaction.response.is_done():
                     await send_module_interaction(interaction, message, ephemeral=True)
                 else:

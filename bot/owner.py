@@ -575,7 +575,7 @@ def install_commands(client, management) -> app_commands.Command:
             self.user_id = discord.ui.TextInput(label="User ID (if needed)", required=selected in {"player_info", "vault_moveset"})
             self.name = discord.ui.TextInput(label="Move Set name", required=selected in {"moveset", "vault_moveset"} or selected.startswith("moveset_"))
             self.search_text = discord.ui.TextInput(label="Search text or module key", required=False)
-            extra_label = "Version / session ID / YES to confirm / ON or OFF"
+            extra_label = "Version / session ID / confirmation"
             self.extra = discord.ui.TextInput(label=extra_label, required=selected in {"moveset_rollback", "session_revoke", "guild_module_set", "guild_disable", "guild_enable", "moveset_disable", "moveset_archive"})
             for item in (self.guild_id, self.user_id, self.name, self.search_text, self.extra):
                 self.add_item(item)

@@ -154,17 +154,55 @@ def detail(store: dict, gid, name: str, scope="server", owner="") -> dict:
             "history": history}
 
 
-def guild_info(store: dict, client, gid) -> dict:
+async def guild_info(store: dict, client, gid) -> dict:
+    """Return server metadata, fetching uncached Discord members/counts when possible."""
     config = _guilds(store).get(str(gid), {})
     live = client.get_guild(int(gid))
     raid = config.get("active_raid") or {}
-    owner = live.owner if live else None
+
+    owner_id = getattr(live, "owner_id", None) if live else None
+    cached_owner = getattr(live, "owner", None) if live else None
+    if owner_id is None and cached_owner is not None:
+        owner_id = cached_owner.id
+    owner_name = None
+    if owner_id is not None:
+        owner_user = client.get_user(owner_id) if hasattr(client, "get_user") else None
+        if owner_user is None and hasattr(client, "fetch_user"):
+            try:
+                owner_user = await client.fetch_user(owner_id)
+            except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+                owner_user = None
+        if owner_user is not None:
+            owner_name = getattr(owner_user, "global_name", None) or getattr(owner_user, "name", None) or str(owner_user)
+
+    members = getattr(live, "member_count", None) if live else None
+    joined_at = None
+    if live is not None:
+        bot_member = getattr(live, "me", None)
+        joined_at = getattr(bot_member, "joined_at", None) if bot_member else None
+        if joined_at is None and getattr(client, "user", None) is not None and hasattr(live, "fetch_member"):
+            try:
+                bot_member = await live.fetch_member(client.user.id)
+                joined_at = getattr(bot_member, "joined_at", None)
+            except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+                pass
+        if members is None and hasattr(client, "fetch_guild"):
+            try:
+                try:
+                    fetched_guild = await client.fetch_guild(int(gid), with_counts=True)
+                except TypeError:
+                    fetched_guild = await client.fetch_guild(int(gid))
+                members = (getattr(fetched_guild, "approximate_member_count", None)
+                           or getattr(fetched_guild, "member_count", None))
+            except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+                pass
+
     return {"id": str(gid), "name": live.name if live else "(bot not in server)",
             "icon": str(live.icon.url) if live and live.icon else None,
-            "members": live.member_count if live else None,
-            "owner_id": str(owner.id) if owner else None,
-            "owner_name": str(owner) if owner else None,
-            "joined_at": live.me.joined_at.isoformat() if live and live.me and live.me.joined_at else None,
+            "members": members if members is not None else "Unavailable",
+            "owner_id": str(owner_id) if owner_id is not None else "Unavailable",
+            "owner_name": owner_name or "Unavailable",
+            "joined_at": joined_at.isoformat() if joined_at else "Unavailable",
             "bot_present": live is not None,
             "modules": {m: bool((config.get("enabled_modules") or {}).get(m)) for m in MODULES},
             "owner_disabled": config.get("owner_blocked_modules") or [],
@@ -190,7 +228,7 @@ def player_info(store: dict, gid, uid) -> dict:
             "issues": issues}
 
 
-def query(store: dict, client, kind: str, args: dict):
+async def query(store: dict, client, kind: str, args: dict):
     now = time.time()
     if kind == "overview":
         guilds = _guilds(store)
@@ -204,9 +242,9 @@ def query(store: dict, client, kind: str, args: dict):
                 "movesets": len(directory(store)), "recent_actions": (store.get("owner_audit") or [])[:10]}
     if kind == "guilds":
         ids = dict.fromkeys([*(str(g.id) for g in client.guilds), *_guilds(store)])
-        return {"rows": [guild_info(store, client, i) for i in ids]}
+        return {"rows": [await guild_info(store, client, i) for i in ids]}
     if kind == "guild":
-        return guild_info(store, client, args["guild"])
+        return await guild_info(store, client, args["guild"])
     if kind == "player":
         return player_info(store, args["guild"], args["user"])
     if kind == "movesets":
@@ -360,7 +398,7 @@ def install_web(app, client, management, session, same_origin, website):
         response.headers["Cache-Control"] = "no-store"
         try:
             if request.method == "GET":
-                return query(management.config, client, kind, dict(request.query_params))
+                return await query(management.config, client, kind, dict(request.query_params))
             if kind != "action":
                 return fail("Unknown view.", 404)
             body = await request.json()
@@ -384,7 +422,7 @@ def install_commands(client, management) -> app_commands.Command:
 
     async def show(interaction, kind, args):
         try:
-            result = query(management.config, client, kind, args)
+            result = await query(management.config, client, kind, args)
         except (ValueError, KeyError) as problem:
             await interaction.response.send_message(str(problem)[:1900], ephemeral=True)
             return

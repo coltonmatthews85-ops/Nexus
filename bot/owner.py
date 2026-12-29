@@ -155,11 +155,17 @@ def detail(store: dict, gid, name: str, scope="server", owner="") -> dict:
 
 
 def guild_info(store: dict, client, gid) -> dict:
-    config = _find_guild(store, gid)
+    config = _guilds(store).get(str(gid), {})
     live = client.get_guild(int(gid))
     raid = config.get("active_raid") or {}
+    owner = live.owner if live else None
     return {"id": str(gid), "name": live.name if live else "(bot not in server)",
+            "icon": str(live.icon.url) if live and live.icon else None,
             "members": live.member_count if live else None,
+            "owner_id": str(owner.id) if owner else None,
+            "owner_name": str(owner) if owner else None,
+            "joined_at": live.me.joined_at.isoformat() if live and live.me and live.me.joined_at else None,
+            "bot_present": live is not None,
             "modules": {m: bool((config.get("enabled_modules") or {}).get(m)) for m in MODULES},
             "owner_disabled": config.get("owner_blocked_modules") or [],
             "players": len(config.get("raid_player_stats") or {}),
@@ -198,7 +204,7 @@ def query(store: dict, client, kind: str, args: dict):
                 "movesets": len(directory(store)), "recent_actions": (store.get("owner_audit") or [])[:10]}
     if kind == "guilds":
         ids = dict.fromkeys([*(str(g.id) for g in client.guilds), *_guilds(store)])
-        return {"rows": [guild_info(store, client, i) for i in ids if i in _guilds(store)]}
+        return {"rows": [guild_info(store, client, i) for i in ids]}
     if kind == "guild":
         return guild_info(store, client, args["guild"])
     if kind == "player":
@@ -312,6 +318,34 @@ def install_web(app, client, management, session, same_origin, website):
         return JSONResponse({"detail": text}, status_code=status)
 
     app.add_api_route("/owner", lambda: FileResponse(website / "owner.html"), include_in_schema=False)
+
+    @app.post("/api/owner/invite/{guild_id}", include_in_schema=False)
+    async def owner_invite(guild_id: str, request: Request, response: Response):
+        if not same_origin(request):
+            return fail("Request blocked.", 403)
+        data = await session(request, response)
+        if not data:
+            return fail("Sign in with Discord first.", 401)
+        uid = str(data["user"]["id"])
+        if not is_owner(uid):
+            return fail("Only the NEXUS bot owner can create server invites.", 403)
+        response.headers["Cache-Control"] = "no-store"
+        guild = client.get_guild(int(guild_id))
+        if guild is None:
+            return fail("NEXUS is no longer in that server.", 404)
+        me = guild.me
+        if me is None:
+            return fail("NEXUS could not verify its permissions in that server.", 403)
+        candidates = sorted(guild.text_channels, key=lambda c: (not c.permissions_for(me).create_instant_invite, c.position))
+        for channel in candidates:
+            if channel.permissions_for(me).create_instant_invite:
+                try:
+                    invite = await channel.create_invite(max_age=86400, max_uses=1, unique=True,
+                                                         reason="NEXUS bot owner requested a server inspection invite")
+                    return {"url": invite.url, "channel": channel.name, "expires_in": 86400}
+                except discord.HTTPException:
+                    continue
+        return fail("NEXUS has no text channel where it can create an invite. Grant Create Invite permission in a suitable channel.", 403)
 
     @app.api_route("/api/owner/{kind}", methods=["GET", "POST"], include_in_schema=False)
     async def owner_api(kind: str, request: Request, response: Response):

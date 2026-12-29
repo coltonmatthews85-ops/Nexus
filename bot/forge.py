@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import random
 
+from . import nxl
 from .forge_script import VOWS, ScriptError, analyze, parse
 
 DEFAULT_LIMIT = 2000          # most damage/healing one action may do; admins can change it per server
@@ -50,6 +51,8 @@ def energy(raid: dict, player: dict) -> int:
 
 def check(raid: dict, player: dict, technique: dict, name: str) -> dict:
     """Raise ValueError if the technique can't be used now; changes nothing that matters."""
+    if is_nxl(script_of(technique)):
+        return nxl.parse(script_of(technique))
     program = parse(script_of(technique))
     mine, now = _mine(player), int(raid.get("round", 1))
     if now < mine.get("ready", {}).get(name, 0):
@@ -61,6 +64,73 @@ def check(raid: dict, player: dict, technique: dict, name: str) -> dict:
     if energy(raid, player) < program["cost"]:
         raise ValueError(f"{name} needs {program['cost']} energy; you have {energy(raid, player)}.")
     return program
+
+
+def is_nxl(script: str) -> bool:
+    return any("<<" in line.split("//")[0] or line.lstrip().startswith("@") for line in script.splitlines())
+
+
+def inspect(script: str) -> dict:
+    """Rank card for either script language."""
+    if is_nxl(script):
+        nxl.parse(script)
+        return {"score": 0, "rank": "NXL", "rank_bonus": 0, "vow_bonus": 0, "vows": []}
+    program = parse(script)
+    return {**analyze(program), "vows": [VOWS[v][1] for v in program["vows"]]}
+
+
+def _nxl_apply(raid, player, program, trigger, limit, refs):
+    """Run one NXL trigger. Returns damage to the boss; changes only the caster."""
+    hp, top = player.get("hp", 0), player.get("max_hp", 100)
+    boss, most = raid.get("boss_hp", 0), max(1, raid.get("boss_max_hp", 1))
+    phase = 1 if boss * 3 > most * 2 else 2 if boss * 3 > most else 3
+    power = energy(raid, player)
+    scopes = {"c": {"hp": hp, "mhp": top, "r": power}, "t": {"hp": boss, "mhp": most},
+              "r": {"phase": phase, "round": raid.get("round", 1)}}
+    refs = {"hp": hp, "mhp": top, "r": power, "mr": ENERGY_MAX, **refs}
+    damage = 0
+    for effect in nxl.run(program, trigger, scopes, refs):
+        op, amount = effect["op"], min(limit, effect["amount"])
+        if op == "damage" and effect["target"] == "t":
+            damage += amount
+        elif effect["target"] != "c":
+            continue
+        elif op in ("heal", "lifesteal") and player.get("hp", 0) > 0:
+            player["hp"] = min(top, player["hp"] + amount)
+            player["support"] = True
+        elif op == "shield":
+            _mine(player)["shield"] = min(limit, _mine(player).get("shield", 0) + amount)
+            player["support"] = True
+        elif op == "resource":
+            _mine(player)["energy"] = min(ENERGY_MAX, energy(raid, player) + amount)
+    return damage
+
+
+def _use_nxl(raid, player, program, technique, name, scale, limit):
+    _mine(player)["stance"], _mine(player)["stance_name"] = script_of(technique), name
+    base = int(technique.get("damage", 30))
+    refs = {"d": base, "md": base}
+    total = sum(_nxl_apply(raid, player, program, t, limit, refs) for t in ("M", "H"))
+    damage = int(min(limit, total * scale * _exposed(raid)))
+    if not damage:
+        player["support"] = True
+    return damage, ""
+
+
+def _hurt_nxl(raid, player, incoming, limit):
+    mine = _mine(player)
+    program = nxl.parse(mine["stance"])
+    _nxl_apply(raid, player, program, "D_PRE", limit, {"d": incoming})
+    absorbed = min(incoming, mine.get("shield", 0))
+    mine["shield"] = mine.get("shield", 0) - absorbed
+    taken, counter = incoming - absorbed, 0
+    if 0 < taken < player.get("hp", 0):
+        # Heal as if the hit already landed; the caller subtracts it afterwards.
+        after = {**player, "hp": player["hp"] - taken}
+        counter = _nxl_apply(raid, after, program, "D", limit, {"d": taken})
+        player["hp"], player["forge"] = after["hp"] + taken, after["forge"]
+    note = f"shield absorbed {absorbed}" if absorbed else ""
+    return taken, int(min(limit, counter * _exposed(raid))), note
 
 
 class _Run:
@@ -270,6 +340,8 @@ def use(raid: dict, player: dict, technique: dict, name: str, scale: float = 1.0
         limit: int = DEFAULT_LIMIT) -> tuple[int, str]:
     """Use a technique. Returns (damage to the boss, log text). The caller subtracts the damage."""
     program = check(raid, player, technique, name)
+    if "rules" in program:
+        return _use_nxl(raid, player, program, technique, name, scale, limit)
     mine, now = _mine(player), int(raid.get("round", 1))
     mine["energy"] = energy(raid, player) - program["cost"]
     cooldown = program["cooldown"] + (2 if "slow" in program["vows"] else 0)
@@ -313,6 +385,8 @@ def hurt(raid: dict, player: dict, incoming: int, limit: int = DEFAULT_LIMIT) ->
     """The boss hits a player. Returns (damage taken, counter damage to the boss, log text)."""
     mine, counter, notes, block = _mine(player), 0, [], 0
     if mine.get("stance"):
+        if is_nxl(mine["stance"]):
+            return _hurt_nxl(raid, player, incoming, limit)
         program = parse(mine["stance"])
         if program["on"].get("hurt"):
             run = _Run(raid, player, program, mine["stance_name"], limit, taken=incoming)
@@ -395,7 +469,7 @@ def summary(raid: dict) -> str:
 def test_fight(script: str, turns: int = 6, limit: int = DEFAULT_LIMIT) -> dict:
     """A practice dummy that hits back, using exactly the rules a real raid uses."""
     technique = {"kit": {"script": script}}
-    program = parse(script)
+    info = inspect(script)
     player = {"hp": 200, "max_hp": 200, "damage": 0}
     raid = {"round": 1, "boss_hp": 5000, "boss_max_hp": 5000, "players": {"you": player}}
     log, total = [], 0
@@ -430,4 +504,4 @@ def test_fight(script: str, turns: int = 6, limit: int = DEFAULT_LIMIT) -> dict:
         if not player["hp"]:
             log.append("You were knocked out.")
             break
-    return {"log": log, "total": total, **analyze(program), "vows": [VOWS[v][1] for v in program["vows"]]}
+    return {"log": log, "total": total, **info}

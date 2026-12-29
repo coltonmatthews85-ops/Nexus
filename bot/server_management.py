@@ -217,6 +217,7 @@ def default_guild_config() -> dict:
         'archives': {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0},
         'archive_library': {'conversations': [], 'quotes': []},
         'raid_battle_reports': [],
+        'custom_recipes': {}, 'custom_titles': {}, 'custom_affixes': {},
         'honeypot_channel': None, 'log_channel': None, 'logging_enabled': True, 'welcome': None, 'jail': None,
         'jailed_users': {}, 'staff_access_roles': {'jail': [], 'punish': []},
         'allowed_bot_roles': [], 'command_locks': {}, 'channel_locks': {},
@@ -5090,16 +5091,35 @@ def _archive_cover_thumbnail(value: Any) -> str | None:
 # smaller set of places people actually work. Storage keys are unchanged; the
 # legacy per-builder access rules are still read so existing servers keep working.
 RAID_WORKSPACES = {
-    'combat': ('techniques', 'abilities', 'synergies'),
-    'loot': ('crates', 'items', 'accessories'),
-    'encounters': ('bosses', 'enemies'),
-    'progression': ('progression',),
+    'movesets': ('techniques',),
+    'abilities': ('abilities', 'synergies'),
+    'crates': ('crates',),
+    'bosses': ('bosses', 'enemies'),
+    'recipes': ('recipes',),
+    'weapons': ('items', 'weapons'),
+    'accessories_titles': ('accessories', 'titles', 'progression'),
+    'affixes': ('affixes',),
+}
+RAID_LEGACY_WORKSPACES = {
+    'movesets': ('combat',), 'abilities': ('combat',),
+    'crates': ('loot',), 'bosses': ('encounters',),
+    'recipes': ('loot',), 'weapons': ('loot',),
+    'accessories_titles': ('loot', 'progression'), 'affixes': ('progression',),
 }
 RAID_BUILDER_WORKSPACE = {
     builder: workspace
     for workspace, builders in RAID_WORKSPACES.items()
     for builder in builders
 }
+RAID_BUILDER_WORKSPACE.update({
+    'movesets': 'movesets', 'techniques': 'movesets',
+    'abilities': 'abilities', 'synergies': 'abilities',
+    'crates': 'crates', 'bosses': 'bosses', 'enemies': 'bosses',
+    'recipes': 'recipes', 'items': 'weapons', 'weapons': 'weapons',
+    'accessories': 'accessories_titles', 'titles': 'accessories_titles',
+    'progression': 'accessories_titles', 'affixes': 'affixes',
+    'combat': 'movesets', 'loot': 'crates', 'encounters': 'bosses',
+})
 RAID_ADMIN_BUILDERS = {'rewards', 'manage', 'setup'}
 RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS | {'simulator'}
 
@@ -5113,7 +5133,8 @@ def _raid_access_roles(access, workspace):
         return ids
     if rule is not None:
         return ids
-    for legacy in RAID_WORKSPACES.get(workspace, ()):
+    legacy_keys = (*RAID_WORKSPACES.get(workspace, ()), *RAID_LEGACY_WORKSPACES.get(workspace, ()))
+    for legacy in legacy_keys:
         legacy_rule = access.get(legacy)
         if isinstance(legacy_rule, dict) and legacy_rule.get('mode') == 'roles':
             ids.update(str(x) for x in legacy_rule.get('role_ids', []) if str(x).isdigit())
@@ -5229,7 +5250,7 @@ async def api_guild_config(request: web.Request):
         'server_management_identity': copy.deepcopy(cfg.get('server_management_identity', {'display_name': 'Server Management', 'avatar_url': None})),
         'archives': copy.deepcopy(cfg.get('archives', {'identity': {'display_name': 'Archives', 'avatar_url': None}, 'archive_channel_id': None, 'retention_days': 0})),
         'games': copy.deepcopy(cfg.get('games', {'identity': {'display_name': 'Games', 'avatar_url': None}, 'raid_config': {'announcement_channel_id': None, 'announce_raid_openings': True}})),
-        'raid_library': {'techniques': copy.deepcopy(cfg.get('custom_techniques', {})), 'crates': copy.deepcopy(cfg.get('custom_crates', {})), 'bosses': copy.deepcopy(cfg.get('custom_bosses', [])), 'accessories': copy.deepcopy(cfg.get('custom_accessories', {})), 'abilities': copy.deepcopy(cfg.get('custom_abilities', {})), 'synergies': copy.deepcopy(cfg.get('custom_synergies', {})), 'items': copy.deepcopy(cfg.get('custom_items', {})), 'enemies': copy.deepcopy(cfg.get('custom_enemies', {})), 'progression': copy.deepcopy(cfg.get('custom_progression', {}))},
+        'raid_library': {'techniques': copy.deepcopy(cfg.get('custom_techniques', {})), 'crates': copy.deepcopy(cfg.get('custom_crates', {})), 'bosses': copy.deepcopy(cfg.get('custom_bosses', [])), 'accessories': copy.deepcopy(cfg.get('custom_accessories', {})), 'abilities': copy.deepcopy(cfg.get('custom_abilities', {})), 'synergies': copy.deepcopy(cfg.get('custom_synergies', {})), 'items': copy.deepcopy(cfg.get('custom_items', {})), 'enemies': copy.deepcopy(cfg.get('custom_enemies', {})), 'progression': copy.deepcopy(cfg.get('custom_progression', {})), 'recipes': copy.deepcopy(cfg.get('custom_recipes', {})), 'titles': copy.deepcopy(cfg.get('custom_titles', {})), 'affixes': copy.deepcopy(cfg.get('custom_affixes', {}))},
         # Keep dashboard config responses small. Book-cover originals remain in
         # storage; the Archives page receives compact thumbnails for its catalog.
         'archive_library': {
@@ -5627,7 +5648,7 @@ async def api_update_games(request: web.Request):
         payload = await request.json()
     except Exception:
         raise web.HTTPBadRequest(text='Expected JSON')
-    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings', 'raid_manager_role_ids', 'builder_access', 'raid_channel_id', 'raid_settings', 'custom_techniques', 'custom_crates', 'custom_bosses', 'custom_accessories', 'custom_abilities', 'custom_synergies', 'custom_items', 'custom_enemies', 'custom_progression'}
+    allowed = {'enabled', 'display_name', 'avatar_url', 'announcement_channel_id', 'announce_raid_openings', 'raid_manager_role_ids', 'builder_access', 'raid_channel_id', 'raid_settings', 'custom_techniques', 'custom_crates', 'custom_bosses', 'custom_accessories', 'custom_abilities', 'custom_synergies', 'custom_items', 'custom_enemies', 'custom_progression', 'custom_recipes', 'custom_titles', 'custom_affixes'}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise web.HTTPBadRequest(text='Invalid Games settings')
     current = copy.deepcopy(cfg.get('games') or {})
@@ -5690,7 +5711,7 @@ async def api_update_games(request: web.Request):
     if not isinstance(builder_access, dict):
         raise web.HTTPBadRequest(text='Builder access settings must be an object.')
     clean_access = copy.deepcopy(raid.get('builder_access', {}))
-    access_keys = ('techniques', 'crates', 'bosses', 'accessories', 'abilities', 'synergies', 'items', 'enemies', 'progression', 'combat', 'loot', 'encounters', 'rewards', 'manage')
+    access_keys = ('movesets', 'abilities', 'crates', 'bosses', 'recipes', 'weapons', 'accessories_titles', 'affixes', 'techniques', 'accessories', 'synergies', 'items', 'enemies', 'progression', 'combat', 'loot', 'encounters', 'rewards', 'manage')
     for key in access_keys:
         rule = builder_access.get(key, clean_access.get(key, {'mode': 'roles', 'role_ids': []}))
         # Reward editing and raid management are never delegated to roles.
@@ -5735,7 +5756,7 @@ async def api_update_games(request: web.Request):
         raise web.HTTPBadRequest(text='Choose a valid raid activity text channel.')
     raid_channel_id = str(raid_channel_id) if raid_channel_id else None
     library_values = {}
-    for field, key, expected in (('custom_techniques', 'custom_techniques', dict), ('custom_crates', 'custom_crates', dict), ('custom_bosses', 'custom_bosses', list), ('custom_accessories', 'custom_accessories', dict), ('custom_abilities', 'custom_abilities', dict), ('custom_synergies', 'custom_synergies', dict), ('custom_items', 'custom_items', dict), ('custom_enemies', 'custom_enemies', dict), ('custom_progression', 'custom_progression', dict)):
+    for field, key, expected in (('custom_techniques', 'custom_techniques', dict), ('custom_crates', 'custom_crates', dict), ('custom_bosses', 'custom_bosses', list), ('custom_accessories', 'custom_accessories', dict), ('custom_abilities', 'custom_abilities', dict), ('custom_synergies', 'custom_synergies', dict), ('custom_items', 'custom_items', dict), ('custom_enemies', 'custom_enemies', dict), ('custom_progression', 'custom_progression', dict), ('custom_recipes', 'custom_recipes', dict), ('custom_titles', 'custom_titles', dict), ('custom_affixes', 'custom_affixes', dict)):
         if field in payload:
             value = payload[field]
             if not isinstance(value, expected) or len(value) > 500:

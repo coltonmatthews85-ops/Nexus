@@ -189,35 +189,41 @@ def test_owner_web_reads_and_writes():
     assert saved and not store["guilds"]["1"]["builder_sessions"]
 
 
-def test_discord_commands_check_owner_and_share_the_service():
+def test_discord_owner_command_opens_private_panel_and_checks_owner():
     store = make_store()
     added = []
     management = SimpleNamespace(config=store, save_config=lambda data: None)
     client = SimpleNamespace(tree=SimpleNamespace(add_command=added.append), get_guild=lambda i: None)
-    group = owner.install_commands(client, management)
+    command = owner.install_commands(client, management)
 
     def interaction(uid):
         sent = []
-
         async def send(content=None, **kwargs):
-            sent.append(content)
+            sent.append((content, kwargs))
+        return SimpleNamespace(
+            user=SimpleNamespace(id=int(uid)),
+            response=SimpleNamespace(send_message=send),
+        ), sent
 
-        async def defer(**kwargs):
-            pass
+    assert command.name == "owner"
+    assert command.parameters == []
+    assert added == [command]
 
-        return SimpleNamespace(user=SimpleNamespace(id=int(uid)), followup=SimpleNamespace(send=send),
-                               response=SimpleNamespace(send_message=send, defer=defer)), sent
-
-    assert group.name == "owner"
-    assert added == [group]
-    run = group.callback
-    selected = SimpleNamespace(value="moveset_disable")
     other, replies = interaction(ADMIN)
-    asyncio.run(run(other, selected, guild_id="1", name="Slash", confirm=True))
-    assert "Only the NEXUS bot owner" in replies[0] and "owner_audit" not in store
+    asyncio.run(command.callback(other))
+    assert "Only the NEXUS bot owner" in str(replies[0][0])
+
     mine, replies = interaction(OWNER)
-    asyncio.run(run(mine, selected, guild_id="1", name="Slash", confirm=True))
-    assert replies == ["Completed: moveset disable."] and "Slash" not in move_history.available(store["guilds"]["1"])
+    asyncio.run(command.callback(mine))
+    assert replies and replies[0][1].get("ephemeral") is True
+    view = replies[0][1].get("view")
+    assert view is not None
+    assert len(view.children) == 1
+    select = view.children[0]
+    assert {option.value for option in select.options} >= {
+        "status", "guilds", "guild_info", "player_info", "moveset_disable",
+        "guild_module_set", "sessions", "session_revoke",
+    }
 
 
 def test_app_serves_the_panel_and_protects_the_api():
@@ -247,33 +253,20 @@ def test_owner_cannot_set_module_state_as_another_user():
     assert store["guilds"]["1"]["enabled_modules"]["games"] is True
 
 
-def test_owner_slash_action_can_set_module_off_and_on():
+def test_owner_panel_exposes_one_command_and_keeps_module_state_service():
     store = make_store()
     management = SimpleNamespace(config=store, save_config=lambda data: None)
     client = SimpleNamespace(tree=SimpleNamespace(add_command=lambda command: None), get_guild=lambda guild_id: None)
     command = owner.install_commands(client, management)
 
-    async def invoke(enabled):
-        sent = []
-
-        async def send(content=None, **kwargs):
-            sent.append(content)
-
-        async def defer(**kwargs):
-            return None
-
-        interaction = SimpleNamespace(
-            user=SimpleNamespace(id=int(OWNER)),
-            response=SimpleNamespace(send_message=send, defer=defer),
-            followup=SimpleNamespace(send=send),
-        )
-        await command.callback(
-            interaction, SimpleNamespace(value="guild_module_set"),
-            guild_id="1", module="games", module_enabled=enabled, confirm=True,
-        )
-        return sent
-
-    assert asyncio.run(invoke(False)) == ["Completed: guild module set."]
+    assert command.name == "owner"
+    assert command.parameters == []
+    assert owner.act(store, OWNER, "guild_module_set", {
+        "guild": "1", "module": "games", "enabled": False, "confirm": True,
+    }) == "1"
     assert store["guilds"]["1"]["enabled_modules"]["games"] is False
-    assert asyncio.run(invoke(True)) == ["Completed: guild module set."]
+    assert owner.act(store, OWNER, "guild_module_set", {
+        "guild": "1", "module": "games", "enabled": True, "confirm": True,
+    }) == "1"
     assert store["guilds"]["1"]["enabled_modules"]["games"] is True
+

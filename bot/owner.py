@@ -23,7 +23,7 @@ from .move_history import current_status, is_owner, record, revision
 PAGE = 50
 MAX_AUDIT = 1000
 MODULES = ("server_management", "echo", "archives", "games", "community")
-CONFIRM = {"moveset_disable", "moveset_archive", "moveset_rollback", "guild_disable", "session_revoke"}
+CONFIRM = {"moveset_disable", "moveset_archive", "moveset_rollback", "guild_disable", "guild_module_set", "session_revoke"}
 
 
 def audit(store: dict, actor: str, action: str, target: str, detail: str = "") -> None:
@@ -330,6 +330,19 @@ def act(store: dict, actor: str, action: str, args: dict) -> str:
             modules[module] = bool(restore.pop(module, False))
         config["owner_blocked_modules"] = blocked
         audit(store, actor, action, f"{gid}/{module}", reason)
+    elif action == "guild_module_set":
+        module = str(args.get("module", ""))
+        enabled = args.get("enabled")
+        if module not in MODULES or not isinstance(enabled, bool):
+            raise ValueError("Choose a valid module and an explicit enabled true/false value.")
+        modules = config.setdefault("enabled_modules", {})
+        modules[module] = enabled
+        blocked = list(config.get("owner_blocked_modules") or [])
+        if module in blocked:
+            blocked.remove(module)
+        config["owner_blocked_modules"] = blocked
+        config.setdefault("owner_restore_modules", {}).pop(module, None)
+        audit(store, actor, action, f"{gid}/{module}", f"enabled={enabled}; {reason}".strip())
     elif action == "session_revoke":
         sessions = config.get("builder_sessions") or {}
         if str(args["id"]) not in sessions:
@@ -456,6 +469,7 @@ def install_commands(client, management) -> app_commands.Command:
         name="Exact Move Set name",
         search_text="Search Move Sets or audit history",
         module="Module key: server_management, echo, archives, games, community",
+        module_enabled="Explicit module state for Set module state",
         status_filter="Move Set status filter",
         creator_id="Filter by creator user ID",
         owner_id="Filter by owner user ID or vault owner",
@@ -481,8 +495,9 @@ def install_commands(client, management) -> app_commands.Command:
         app_commands.Choice(name="Revoke builder session", value="session_revoke"),
         app_commands.Choice(name="Black Market listings", value="market"),
         app_commands.Choice(name="Owner audit history", value="audit"),
-        app_commands.Choice(name="Disable module in server", value="guild_disable"),
-        app_commands.Choice(name="Re-enable module in server", value="guild_enable"),
+        app_commands.Choice(name="Set module state (ON or OFF)", value="guild_module_set"),
+        app_commands.Choice(name="Disable module override", value="guild_disable"),
+        app_commands.Choice(name="Restore module override", value="guild_enable"),
     ])
     async def owner_command(
         interaction: discord.Interaction,
@@ -492,6 +507,7 @@ def install_commands(client, management) -> app_commands.Command:
         name: str | None = None,
         search_text: str | None = None,
         module: str | None = None,
+        module_enabled: bool | None = None,
         status_filter: str | None = None,
         creator_id: str | None = None,
         owner_id: str | None = None,
@@ -510,6 +526,7 @@ def install_commands(client, management) -> app_commands.Command:
             "name": name or "",
             "q": search_text or "",
             "module": module or "",
+            "enabled": module_enabled,
             "status": status_filter or "",
             "creator": creator_id or "",
             "owner": owner_id or "",
@@ -550,9 +567,11 @@ def install_commands(client, management) -> app_commands.Command:
             if selected == "moveset_rollback" and version is None:
                 return await interaction.response.send_message("Add the target version number.", ephemeral=True)
             return await change(interaction, selected, args)
-        if selected in {"guild_disable", "guild_enable"}:
+        if selected in {"guild_disable", "guild_enable", "guild_module_set"}:
             if not guild_id or not module:
                 return await interaction.response.send_message("Add guild_id and module.", ephemeral=True)
+            if selected == "guild_module_set" and module_enabled is None:
+                return await interaction.response.send_message("Set module_enabled to True or False.", ephemeral=True)
             return await change(interaction, selected, args)
         if selected == "session_revoke":
             if not guild_id or not session_id:

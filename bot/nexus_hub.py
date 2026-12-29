@@ -1392,12 +1392,33 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         config = hub.management.gcfg(guild.id)
         previous = copy.deepcopy(config.get("builder_sessions", {}))
         try:
-            builder_sessions.redeem(config, str(interaction.user.id), token.strip(), time.time())
+            grant = builder_sessions.redeem(config, str(interaction.user.id), token.strip(), time.time())
         except (TypeError, ValueError) as exc:
             return await _notify_error(interaction, str(exc))
         if not await persist_builder_config(interaction, config, previous):
             return
-        await _reply(interaction, "Builder invitation redeemed. Your temporary workspace access is now active.")
+        # Route the member straight to the exact workspace included in the invite.
+        # The category/section pairs match the existing Raid Workshop deep-link contract.
+        destinations = {
+            "movesets": ("combat", "movesets", "Move Sets"),
+            "abilities": ("combat", "abilities", "Abilities"),
+            "crates": ("loot", "crates", "Crates"),
+            "bosses": ("encounters", "bosses", "Bosses"),
+            "recipes": ("progression", "recipes", "Recipes"),
+            "weapons": ("loot", "weapons", "Weapons"),
+            "accessories_titles": ("progression", "accessories_titles", "Accessories & Titles"),
+            "affixes": ("progression", "affixes", "Affixes"),
+        }
+        workspace = next((item for item in grant["workspaces"] if item in destinations), None)
+        if workspace is None:
+            return await _notify_error(interaction, "Your invitation was redeemed, but its workspace destination is not recognized. Ask a server administrator to issue a new invitation.")
+        category, section, label = destinations[workspace]
+        workshop_url = _site(f"/raids?guild_id={guild.id}&workspace={category}&section={section}")
+        await _reply(
+            interaction,
+            f"Builder invitation redeemed. Your temporary access is active for **{label}** in **{guild.name}**.\n"
+            f"[Open your {label} Builder]({workshop_url})",
+        )
 
     commands["builder"] = builder_group
 

@@ -340,119 +340,152 @@ def install_web(app, client, management, session, same_origin, website):
             return fail("Bad request.")
 
 
-def install_commands(client, management) -> app_commands.Group:
-    group = app_commands.Group(name="owner", description="NEXUS bot owner tools.")
-
-    async def allowed(interaction) -> bool:
+def install_commands(client, management) -> app_commands.Command:
+    """Publish one /owner command with an action picker instead of many subcommands."""
+    async def allowed(interaction: discord.Interaction) -> bool:
         if is_owner(interaction.user.id):
             return True
         await interaction.response.send_message("Only the NEXUS bot owner can use this.", ephemeral=True)
         return False
 
     async def show(interaction, kind, args):
-        if not await allowed(interaction):
-            return
         try:
             result = query(management.config, client, kind, args)
         except (ValueError, KeyError) as problem:
             await interaction.response.send_message(str(problem)[:1900], ephemeral=True)
             return
-        text = json.dumps(result, indent=2, default=str, ensure_ascii=False)
-        if len(text) <= 1900 and "```" not in text:
-            await interaction.response.send_message(f"```json\n{text}\n```", ephemeral=True)
+        payload = json.dumps(result, indent=2, default=str, ensure_ascii=False)
+        if len(payload) <= 1900:
+            await interaction.response.send_message(payload, ephemeral=True)
         else:
-            file = discord.File(io.BytesIO(text.encode()), filename=f"{kind}.json")
+            file = discord.File(io.BytesIO(payload.encode()), filename=f"{kind}.json")
             await interaction.response.send_message(file=file, ephemeral=True)
 
-    async def change(interaction, action, args):
-        if not await allowed(interaction):
-            return
-        if action in CONFIRM and args.get("confirm") is not True:
-            await interaction.response.send_message("Nothing changed. Run it again with confirm set to True.",
-                                                    ephemeral=True)
+    async def change(interaction, action_name, args):
+        if action_name in CONFIRM and args.get("confirm") is not True:
+            await interaction.response.send_message(
+                "Nothing changed. Select Confirm and run the action again.",
+                ephemeral=True,
+            )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
-            await apply(client, management, str(interaction.user.id), action, args)
-            text = f"Done: {action.replace('_', ' ')}."
+            await apply(client, management, str(interaction.user.id), action_name, args)
+            message = f"Completed: {action_name.replace('_', ' ')}."
         except (ValueError, KeyError, PermissionError) as problem:
-            text = str(problem)
-        await interaction.followup.send(text[:1900], ephemeral=True)
+            message = str(problem)
+        await interaction.followup.send(message[:1900], ephemeral=True)
 
-    @group.command(name="status", description="Bot, server, raid and Move Set totals.")
-    async def status(interaction: discord.Interaction):
-        await show(interaction, "overview", {})
+    @app_commands.command(name="owner", description="NEXUS global owner tools. Restricted to the bot owner.")
+    @app_commands.describe(
+        action="Choose what to inspect or manage",
+        guild_id="Server ID for server-specific actions",
+        user_id="Discord user ID",
+        name="Exact Move Set name",
+        search_text="Search Move Sets or audit history",
+        module="Module key: server_management, echo, archives, games, community",
+        status_filter="Move Set status filter",
+        creator_id="Filter by creator user ID",
+        owner_id="Filter by owner user ID or vault owner",
+        version="Move Set version number",
+        page="Results page",
+        session_id="Builder session ID",
+        reason="Reason for the owner action",
+        confirm="Confirm a potentially disruptive action",
+    )
+    @app_commands.choices(action=[
+        app_commands.Choice(name="System status", value="status"),
+        app_commands.Choice(name="All servers", value="guilds"),
+        app_commands.Choice(name="Server details", value="guild_info"),
+        app_commands.Choice(name="Player details", value="player_info"),
+        app_commands.Choice(name="Search Move Sets", value="movesets"),
+        app_commands.Choice(name="Inspect server Move Set", value="moveset"),
+        app_commands.Choice(name="Inspect personal vault Move Set", value="vault_moveset"),
+        app_commands.Choice(name="Disable Move Set", value="moveset_disable"),
+        app_commands.Choice(name="Archive Move Set", value="moveset_archive"),
+        app_commands.Choice(name="Restore Move Set", value="moveset_restore"),
+        app_commands.Choice(name="Roll back Move Set", value="moveset_rollback"),
+        app_commands.Choice(name="Builder sessions", value="sessions"),
+        app_commands.Choice(name="Revoke builder session", value="session_revoke"),
+        app_commands.Choice(name="Black Market listings", value="market"),
+        app_commands.Choice(name="Owner audit history", value="audit"),
+        app_commands.Choice(name="Disable module in server", value="guild_disable"),
+        app_commands.Choice(name="Re-enable module in server", value="guild_enable"),
+    ])
+    async def owner_command(
+        interaction: discord.Interaction,
+        action: app_commands.Choice[str],
+        guild_id: str | None = None,
+        user_id: str | None = None,
+        name: str | None = None,
+        search_text: str | None = None,
+        module: str | None = None,
+        status_filter: str | None = None,
+        creator_id: str | None = None,
+        owner_id: str | None = None,
+        version: int | None = None,
+        page: int = 1,
+        session_id: str | None = None,
+        reason: str | None = None,
+        confirm: bool = False,
+    ):
+        if not await allowed(interaction):
+            return
+        selected = action.value
+        args = {
+            "guild": guild_id or "",
+            "user": user_id or "",
+            "name": name or "",
+            "q": search_text or "",
+            "module": module or "",
+            "status": status_filter or "",
+            "creator": creator_id or "",
+            "owner": owner_id or "",
+            "version": version if version is not None else "",
+            "page": page,
+            "id": session_id or "",
+            "reason": reason or "",
+            "confirm": confirm,
+        }
+        if selected == "status":
+            return await show(interaction, "overview", {})
+        if selected == "guilds":
+            return await show(interaction, "guilds", {})
+        if selected == "guild_info":
+            if not guild_id:
+                return await interaction.response.send_message("Add guild_id for server details.", ephemeral=True)
+            return await show(interaction, "guild", args)
+        if selected == "player_info":
+            if not guild_id or not user_id:
+                return await interaction.response.send_message("Add both guild_id and user_id.", ephemeral=True)
+            return await show(interaction, "player", args)
+        if selected == "movesets":
+            return await show(interaction, "movesets", args)
+        if selected == "moveset":
+            if not guild_id or not name:
+                return await interaction.response.send_message("Add guild_id and exact Move Set name.", ephemeral=True)
+            return await show(interaction, "moveset", args)
+        if selected == "vault_moveset":
+            if not user_id or not name:
+                return await interaction.response.send_message("Add the vault owner's user_id and exact Move Set name.", ephemeral=True)
+            args.update({"scope": "vault", "owner": user_id})
+            return await show(interaction, "moveset", args)
+        if selected in {"sessions", "market", "audit"}:
+            return await show(interaction, selected, args)
+        if selected.startswith("moveset_"):
+            if not guild_id or not name:
+                return await interaction.response.send_message("Add guild_id and exact Move Set name.", ephemeral=True)
+            if selected == "moveset_rollback" and version is None:
+                return await interaction.response.send_message("Add the target version number.", ephemeral=True)
+            return await change(interaction, selected, args)
+        if selected in {"guild_disable", "guild_enable"}:
+            if not guild_id or not module:
+                return await interaction.response.send_message("Add guild_id and module.", ephemeral=True)
+            return await change(interaction, selected, args)
+        if selected == "session_revoke":
+            if not guild_id or not session_id:
+                return await interaction.response.send_message("Add guild_id and session_id.", ephemeral=True)
+            return await change(interaction, selected, args)
 
-    @group.command(name="guilds", description="All servers NEXUS holds data for.")
-    async def guilds(interaction: discord.Interaction):
-        await show(interaction, "guilds", {})
-
-    @group.command(name="guild-info", description="One server's modules and raid configuration.")
-    async def guild_info_command(interaction: discord.Interaction, guild_id: str):
-        await show(interaction, "guild", {"guild": guild_id})
-
-    @group.command(name="guild-disable", description="Disable a module for a server. No data is deleted.")
-    async def guild_disable(interaction: discord.Interaction, guild_id: str, module: str, confirm: bool = False):
-        await change(interaction, "guild_disable", {"guild": guild_id, "module": module, "confirm": confirm})
-
-    @group.command(name="guild-enable", description="Lift a module you disabled.")
-    async def guild_enable(interaction: discord.Interaction, guild_id: str, module: str):
-        await change(interaction, "guild_enable", {"guild": guild_id, "module": module})
-
-    @group.command(name="player-info", description="A player's characters, items, coins and Move Sets.")
-    async def player(interaction: discord.Interaction, guild_id: str, user_id: str):
-        await show(interaction, "player", {"guild": guild_id, "user": user_id})
-
-    @group.command(name="movesets", description="Search Move Sets across every server.")
-    async def movesets_command(interaction: discord.Interaction, search_text: str = "", guild_id: str = "",
-                               creator_id: str = "", owner_id: str = "", status: str = "",
-                               version: str = "", page: int = 1):
-        await show(interaction, "movesets", {"q": search_text, "guild": guild_id, "creator": creator_id,
-                                             "owner": owner_id, "status": status, "version": version,
-                                             "page": page})
-
-    @group.command(name="moveset", description="Source, parsed form, checks, history and owners of a Move Set.")
-    async def moveset(interaction: discord.Interaction, guild_id: str, name: str):
-        await show(interaction, "moveset", {"guild": guild_id, "name": name})
-
-    @group.command(name="vault-moveset", description="Inspect a Move Set in someone's personal vault.")
-    async def vault_moveset(interaction: discord.Interaction, user_id: str, name: str):
-        await show(interaction, "moveset", {"scope": "vault", "owner": user_id, "name": name})
-
-    @group.command(name="moveset-disable", description="Stop a Move Set being used. Ownership is unchanged.")
-    async def moveset_disable(interaction: discord.Interaction, guild_id: str, name: str,
-                              reason: str = "", confirm: bool = False):
-        await change(interaction, "moveset_disable",
-                     {"guild": guild_id, "name": name, "reason": reason, "confirm": confirm})
-
-    @group.command(name="moveset-archive", description="Archive a Move Set.")
-    async def moveset_archive(interaction: discord.Interaction, guild_id: str, name: str,
-                              reason: str = "", confirm: bool = False):
-        await change(interaction, "moveset_archive",
-                     {"guild": guild_id, "name": name, "reason": reason, "confirm": confirm})
-
-    @group.command(name="moveset-restore", description="Re-enable a disabled or archived Move Set.")
-    async def moveset_restore(interaction: discord.Interaction, guild_id: str, name: str):
-        await change(interaction, "moveset_restore", {"guild": guild_id, "name": name})
-
-    @group.command(name="moveset-rollback", description="Restore an earlier version of a Move Set.")
-    async def moveset_rollback(interaction: discord.Interaction, guild_id: str, name: str,
-                               version: int, confirm: bool = False):
-        await change(interaction, "moveset_rollback",
-                     {"guild": guild_id, "name": name, "version": version, "confirm": confirm})
-
-    @group.command(name="sessions", description="Builder sessions across servers.")
-    async def sessions(interaction: discord.Interaction):
-        await show(interaction, "sessions", {})
-
-    @group.command(name="session-revoke", description="Revoke a builder session.")
-    async def session_revoke(interaction: discord.Interaction, guild_id: str, session_id: str,
-                             confirm: bool = False):
-        await change(interaction, "session_revoke", {"guild": guild_id, "id": session_id, "confirm": confirm})
-
-    @group.command(name="audit", description="Recent owner actions.")
-    async def audit_command(interaction: discord.Interaction, search_text: str = ""):
-        await show(interaction, "audit", {"q": search_text})
-
-    client.tree.add_command(group)
-    return group
+    client.tree.add_command(owner_command)
+    return owner_command

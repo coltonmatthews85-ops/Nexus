@@ -46,6 +46,7 @@ from . import archives as archives_code
 from . import games as games_code
 from . import arena
 from . import vault
+from . import forge_api
 from . import roadmap
 from . import community_hub
 from . import wrapped
@@ -665,7 +666,7 @@ async def health():
     return {"status": "ok", "service": "nexus"}
 
 
-for _page in ("hub", "roadmap", "community", "guide", "vault"):
+for _page in ("hub", "roadmap", "community", "guide", "vault", "forge"):
     app.add_api_route(f"/{_page}", lambda page=_page: FileResponse(WEBSITE / f"{page}.html"), include_in_schema=False)
 
 
@@ -688,6 +689,18 @@ async def public_roadmap(guild_id: str):
 
 
 vault.install(app, client, management, _session, _same_origin, _verify_guild_access)
+
+
+async def _can_forge(session_data: dict, guild_id: str) -> bool:
+    config = management.gcfg(int(guild_id))
+    if not config.get("enabled_modules", {}).get("games", False):
+        return False
+    allowed, *_ = await _raid_permission(session_data, guild_id, "techniques", "")
+    return allowed
+
+
+forge_api.install(app, client, management, _session, _same_origin, _can_forge,
+                  lambda data, guild_id: _verify_guild_admin_access(data, guild_id))
 arena.install(app, client, management, _session, _same_origin)
 app.add_api_route("/arena", lambda: FileResponse(WEBSITE / "arena.html"), include_in_schema=False)
 

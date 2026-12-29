@@ -12,7 +12,7 @@ from discord import app_commands
 
 from bot.raid_competitions import record_victory, raid_elapsed_seconds
 from bot.wrapped import tally_raid
-from bot import features, raid_channels, raid_party, technique_fx
+from bot import features, forge, raid_channels, raid_party, technique_fx
 from bot.raid_battle import AttackView, PHASE_POWER, phase, round_event, BattleView, apply_action, battle_embed
 
 log = logging.getLogger('nexus.games')
@@ -535,12 +535,30 @@ def install(client: discord.Client, management):
         if raid.get("status") != "active" or int(player.get("acted_round", -1)) == int(raid.get("round", 1)):
             await interaction.edit_original_response(content="That turn has already been resolved.")
             return
+        forged = selected if action in ("pulse", "surge") and forge.script_of(selected) else None
+        limit = forge.limit_of(management.gcfg(guild.id))
         try:
+            if forged:
+                forge.check(raid, player, forged, technique_name)  # before anything is spent
             damage, did = apply_action(raid, player, action, base_damage, random.randint(-5, 10))
         except ValueError as problem:
             await interaction.edit_original_response(content=str(problem))
             return
-        damage, effect_note = technique_fx.apply(raid, player, selected if technique else None, damage, technique_name or "")
+        if forged:
+            # Class, level and Focused Surge scale the script's own numbers.
+            scale = float(player.get("power", 1)) * (1.8 if action == "surge" else 1)
+            try:
+                damage, effect_note = forge.use(raid, player, forged, technique_name, scale, limit)
+            except ValueError as problem:
+                await interaction.edit_original_response(content=str(problem))
+                return
+            if forged.get("statement"):
+                effect_note = f"“{technique_fx._say(forged['statement'])}” {effect_note}".strip()
+            did = "attacked"
+        else:
+            damage, effect_note = technique_fx.apply(raid, player, selected if technique else None, damage, technique_name or "")
+            if damage:
+                damage = min(limit, round(damage * forge._exposed(raid)))
         if effect_note:
             did += f" ({effect_note})"
         raid["boss_hp"] = max(0, int(raid["boss_hp"]) - damage)
@@ -552,6 +570,12 @@ def install(client: discord.Client, management):
             moments.append(f"Round {round_no}: {who} struck first.")
         if damage > int(raid.get("best_hit", 0)):
             raid["best_hit"], raid["best_hit_text"] = damage, f"Biggest hit: {who}, {damage} damage in round {round_no}."
+        # Over-time effects land when the last fighter acts, so they can finish the boss.
+        everyone_acted = all(int(p.get("acted_round", -1)) == round_no or int(p.get("hp", 0)) <= 0
+                             for p in raid["players"].values())
+        ticks, tick_lines = forge.end_round(raid, limit) if everyone_acted and raid["boss_hp"] > 0 else (0, [])
+        raid["boss_hp"] = max(0, raid["boss_hp"] - ticks)
+        raid.setdefault("log", []).extend(tick_lines[-4:])
         half = int(raid.get("boss_max_hp", 0)) / 2
         if raid["boss_hp"] <= half < raid["boss_hp"] + damage:
             moments.append(f"Round {round_no}: {who} brought the boss to half health.")
@@ -649,6 +673,9 @@ def install(client: discord.Client, management):
         if living and raid.pop("veil", False):
             log.append("🌫️ The boss swung blindly and missed.")
             result += "\nThe boss missed through the mist."
+        elif living and forge.boss_stunned(raid):
+            log.append("💫 The boss is stunned.")
+            result += "\nThe boss is stunned."
         elif living:
             taunter = raid["players"].get(raid.pop("taunt", ""))
             target = taunter if taunter in living else random.choice(living)
@@ -658,7 +685,16 @@ def install(client: discord.Client, management):
             blocked = bool(target.pop("guard", False))
             if blocked:
                 incoming //= 2
+            incoming, counter, hurt_note = forge.hurt(raid, target, forge.weaken(raid, incoming), limit)
             target["hp"] = max(0, int(target["hp"]) - incoming)
+            if counter:
+                # A counter can't land the killing blow: victory is decided by a fighter's turn.
+                counter = min(counter, max(0, raid["boss_hp"] - 1))
+                raid["boss_hp"] -= counter
+                target["damage"] = int(target.get("damage", 0)) + counter
+                hurt_note = f"{hurt_note} · countered for {counter}".strip(" ·")
+            if hurt_note:
+                log.append(discord.utils.escape_markdown(hurt_note))
             struck = next((panel_names(guild, raid).get(uid, "a fighter") for uid, p in raid["players"].items() if p is target), "a fighter")
             log.append(f"👹 Boss hit {discord.utils.escape_markdown(struck)} for {incoming}" + (" (guarded)" if blocked else ""))
             if target["hp"] == 0:
@@ -712,6 +748,9 @@ def install(client: discord.Client, management):
             return
         if all(int(p.get("acted_round", -1)) == round_no or int(p.get("hp", 0)) <= 0 for p in raid["players"].values()):
             raid["round"] = round_no + 1
+            ticks, tick_lines = forge.end_round({**raid, "round": round_no, "forge": raid.setdefault("forge", {})}, limit)
+            raid["boss_hp"] = max(1, raid["boss_hp"] - ticks)
+            log.extend(tick_lines[-4:])
             event = round_event(raid)
             if event:
                 log.append(event)

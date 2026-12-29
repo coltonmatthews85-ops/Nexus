@@ -164,13 +164,16 @@ def test_discord_commands_check_owner_and_share_the_service():
         return SimpleNamespace(user=SimpleNamespace(id=int(uid)), followup=SimpleNamespace(send=send),
                                response=SimpleNamespace(send_message=send, defer=defer)), sent
 
-    run = group.get_command("moveset-disable").callback
+    assert group.name == "owner"
+    assert added == [group]
+    run = group.callback
+    selected = SimpleNamespace(value="moveset_disable")
     other, replies = interaction(ADMIN)
-    asyncio.run(run(other, "1", "Slash", "", True))
+    asyncio.run(run(other, selected, guild_id="1", name="Slash", confirm=True))
     assert "Only the NEXUS bot owner" in replies[0] and "owner_audit" not in store
     mine, replies = interaction(OWNER)
-    asyncio.run(run(mine, "1", "Slash", "", True))
-    assert replies == ["Done: moveset disable."] and "Slash" not in move_history.available(store["guilds"]["1"])
+    asyncio.run(run(mine, selected, guild_id="1", name="Slash", confirm=True))
+    assert replies == ["Completed: moveset disable."] and "Slash" not in move_history.available(store["guilds"]["1"])
 
 
 def test_app_serves_the_panel_and_protects_the_api():

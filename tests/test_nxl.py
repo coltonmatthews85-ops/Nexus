@@ -184,3 +184,11 @@ def test_builder_sessions_support_eight_workspaces_and_legacy_grants():
     sessions.redeem(legacy, user, token, 1)
     assert sessions.granted(legacy, user, "movesets", {"movesets": "movesets"}, 2) == ["movesets"]
     assert sessions.granted(legacy, user, "abilities", {"abilities": "abilities"}, 2) == ["abilities"]
+
+
+def test_nxl_dictionary_matches_only_executable_language():
+    dictionary = nxl.dictionary()
+    assert set(dictionary["triggers"]) == {"M", "H", "D_PRE", "D"}
+    assert set(dictionary["opcodes"]) == {"01", "02", "04", "05", "09"}
+    assert "global scopes" in " ".join(dictionary["not_yet_supported"]).lower()
+    assert dictionary["limits"]["max_actions_per_script"] == 120

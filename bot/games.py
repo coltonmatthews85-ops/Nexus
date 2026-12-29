@@ -15,6 +15,9 @@ from bot.wrapped import tally_raid
 from bot import features, forge, raid_channels, raid_party, technique_fx
 from bot.raid_battle import AttackView, PHASE_POWER, phase, round_event, BattleView, apply_action, battle_embed
 
+from . import crates
+from .movesets import die, usable
+
 log = logging.getLogger('nexus.games')
 
 def resolve_unlocked_technique(techniques, unlocked, requested):
@@ -480,7 +483,7 @@ def install(client: discord.Client, management):
             return
         cfg = management.gcfg(interaction.guild.id)
         library = cfg.get("custom_techniques", {})
-        unlocked = cfg.get("raid_player_stats", {}).get(str(interaction.user.id), {}).get("unlocked_techniques", [])
+        unlocked = usable(cfg.get("raid_player_stats", {}).get(str(interaction.user.id), {}), player)
         mine = {name: library[name] for name in unlocked if name in library}
         lines = [f"**{discord.utils.escape_markdown(n)}** · {technique_fx.describe(t)}" for n, t in list(mine.items())[:10]]
         await interaction.response.send_message(
@@ -521,13 +524,13 @@ def install(client: discord.Client, management):
         player_stats = management.gcfg(guild.id).get("raid_player_stats", {})
         player_record = player_stats.get(uid, {}) if isinstance(player_stats, dict) else {}
         technique_name, selected, technique_status = resolve_unlocked_technique(
-            techniques, player_record.get("unlocked_techniques", []), technique
+            techniques, usable(player_record, player), technique
         )
         if technique_status == "missing":
             await interaction.response.send_message("That technique isn't in this server's Technique Library.", ephemeral=True)
             return
         if technique_status == "locked":
-            await interaction.response.send_message("You haven't unlocked that technique yet. Use /raid inventory to view your unlocked techniques.", ephemeral=True)
+            await interaction.response.send_message("You can't use that Move Set. It isn't unlocked, or another one is equipped for this fight.", ephemeral=True)
             return
         base_damage = safe_int((selected or {}).get("damage", (selected or {}).get("base_damage", 30)), 30, 5, 500)
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -601,7 +604,7 @@ def install(client: discord.Client, management):
             reward_lines = []
             report_players = []
             for player_id, player_data in raid["players"].items():
-                if int(player_data.get("damage", 0)) <= 0 and not player_data.get("support"):
+                if player_data.get("dead") or (int(player_data.get("damage", 0)) <= 0 and not player_data.get("support")):
                     continue
                 record = stats.setdefault(player_id, {"coins": 0, "xp": 0, "raids_won": 0})
                 record["coins"] = min(100000000, int(record.get("coins", 0)) + coins)
@@ -701,6 +704,9 @@ def install(client: discord.Client, management):
                 fallen = next((uid for uid, p in raid["players"].items() if p is target), "")
                 member = guild.get_member(int(fallen)) if fallen.isdigit() else None
                 raid["moments"].append(f"Round {round_no}: {member.display_name if member else 'A player'} was knocked out.")
+                wiped = die(management.gcfg(guild.id), fallen, target, int(time.time()))
+                if wiped:
+                    log.append(f"💀 {discord.utils.escape_markdown(wiped)} died for good. That save is wiped.")
             boss_technique = str((raid.get("boss_data") or {}).get("technique") or "").strip()
             attack_label = f" using **{discord.utils.escape_markdown(boss_technique)}**" if boss_technique else ""
             result += f"\nThe boss counterattacked{attack_label} for **{incoming}** damage."
@@ -977,47 +983,18 @@ def install(client: discord.Client, management):
             return
         stats = cfg.setdefault("raid_player_stats", {})
         record = stats.setdefault(str(interaction.user.id), {"coins": 0, "xp": 0, "raids_won": 0})
-        inventory = record.setdefault("crates", {})
-        if not isinstance(inventory, dict) or safe_int(inventory.get(crate_id, 0), 0, 0, 100000) <= 0:
-            await interaction.response.send_message("You don't have that crate. Earn crates by defeating raid bosses.", ephemeral=True)
-            return
-        drops = crate.get("drops", [])
-        valid_drops = []
-        weights = []
-        if isinstance(drops, list):
-            for drop in drops:
-                if not isinstance(drop, dict):
-                    continue
-                try:
-                    weight = float(drop.get("weight", drop.get("chance", 1)))
-                except (TypeError, ValueError):
-                    weight = 0
-                if math.isfinite(weight) and weight > 0 and (drop.get("name") or drop.get("item") or drop.get("item_id") or drop.get("id")):
-                    valid_drops.append(drop)
-                    weights.append(weight)
-        if not valid_drops:
-            await interaction.response.send_message("This crate has no valid drops configured. Ask an administrator to update its drop table.", ephemeral=True)
-            return
-        selected = random.choices(valid_drops, weights=weights, k=1)[0]
-        item_name = str(selected.get("name") or selected.get("item") or selected.get("item_id") or selected.get("id"))[:80]
-        quantity_min = safe_int(selected.get("min_quantity", selected.get("min", selected.get("quantity", 1))), 1, 1, 100)
-        quantity_max = safe_int(selected.get("max_quantity", selected.get("max", selected.get("quantity", quantity_min))), quantity_min, quantity_min, 100)
-        quantity = random.randint(quantity_min, quantity_max)
         await interaction.response.defer(ephemeral=True, thinking=True)
-        inventory[crate_id] = safe_int(inventory.get(crate_id, 0), 0, 0, 100000) - 1
-        if inventory[crate_id] <= 0:
-            inventory.pop(crate_id, None)
-        items = record.setdefault("items", {})
-        if not isinstance(items, dict):
-            items = {}
-            record["items"] = items
-        items[item_name] = min(100000, safe_int(items.get(item_name, 0), 0, 0, 100000) + quantity)
+        try:
+            item_name, quantity, forced = crates.open_one(crate, record, crate_id)
+        except ValueError as problem:
+            await interaction.edit_original_response(content=str(problem))
+            return
         future = management.save_config(management.config)
         if future is not None:
             await asyncio.wrap_future(future)
         embed = discord.Embed(
             title=f"{crate.get('name', crate_id)} opened!",
-            description=f"You received **{quantity}× {discord.utils.escape_markdown(item_name)}**.",
+            description=f"You received **{quantity}× {discord.utils.escape_markdown(item_name)}**." + (" Pity guarantee!" if forced else ""),
             color=discord.Color.gold(),
         )
         try:

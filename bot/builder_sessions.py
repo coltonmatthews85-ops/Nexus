@@ -53,7 +53,8 @@ def redeem(config, user, token, now):
     for session in _live(config, now).values():
         if session["user"] == user and session["token"] == wanted and not session["active"]:
             session["active"], session["token"] = True, ""
-            return
+            # Return only destination metadata; never expose the stored token hash.
+            return {"workspaces": list(session["workspaces"]), "expires": session["expires"]}
     raise ValueError("That invite has expired, was already used, or is for someone else.")
 
 

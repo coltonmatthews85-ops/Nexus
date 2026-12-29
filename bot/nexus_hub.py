@@ -1402,11 +1402,24 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         try:
             await member.send(message)
         except (discord.Forbidden, discord.HTTPException):
-            return await _reply(
+            # A builder invitation is private by design. Never expose its bearer
+            # token in a server response or leave an undelivered session active.
+            config["builder_sessions"] = previous
+            try:
+                future = hub.management.save_config(hub.management.config)
+                if future is not None:
+                    await asyncio.wrap_future(future)
+            except Exception:
+                log.exception("Could not roll back undelivered builder invite for guild %s", guild.id)
+                return await _notify_error(
+                    interaction,
+                    "I couldn't DM that member, and the invite rollback could not be confirmed. Check builder sessions before retrying.",
+                )
+            return await _notify_error(
                 interaction,
-                f"Invite saved for {member.mention}, but I couldn't DM them. Send them this one-use token privately:\n{token}",
+                "I couldn't DM that member, so no builder invitation was left active. Ask them to enable DMs from server members and try again.",
             )
-        await _reply(interaction, f"Temporary {workspace.name} access invite sent to {member.mention}. It expires in {int(hours)} hour(s).")
+        await _reply(interaction, f"Temporary {workspace.name} invitation sent privately to {member.mention}. It expires in {int(hours)} hour(s).")
 
     @builder_group.command(name="redeem", description="Redeem a one-use Raid Builder invitation sent to you.")
     @app_commands.describe(token="The private one-use token from your invitation")

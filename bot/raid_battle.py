@@ -5,7 +5,7 @@ import random
 
 import discord
 
-from . import raid_party
+from . import forge, raid_party
 
 MOVES = {
     "pulse": ("Arcane Pulse", "✨", 0),
@@ -93,6 +93,8 @@ def battle_embed(raid: dict, names: dict) -> discord.Embed:
         embed.add_field(name="More fighters", value=f"+{hidden}", inline=False)
     if raid.get("domain"):
         embed.add_field(name="🌌 Domain active", value=f"**{raid['domain']['name']}** · {raid['domain']['hits']} empowered hits left", inline=False)
+    if forge.summary(raid):
+        embed.add_field(name="On the boss", value=forge.summary(raid), inline=False)
     embed.add_field(name="Battle log", value="\n".join(raid.get("log", [])[-5:])[:1024] or "The fight begins.", inline=False)
     embed.set_footer(text="✅ acted · ⏳ your move · 💀 down")
     return embed

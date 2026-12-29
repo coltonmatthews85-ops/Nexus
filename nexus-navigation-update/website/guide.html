@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS Guide</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/nexus-ui.css?v=3">
+<script defer src="/nexus-fx.js?v=6"></script>
+<script src="/guide-data.js?v=4"></script>
+<script defer src="/sparks.js?v=1"></script>
+<link rel="stylesheet" href="/theme.css?v=5">
+<style>
+main{max-width:760px;margin:auto;padding:24px}
+#q{width:100%;font-size:18px}
+details{border:1px solid #453b7a;border-radius:14px;padding:14px 16px;margin:10px 0;background:#1c1839}
+summary{cursor:pointer;font-weight:700}
+.tag{float:right;font-size:12px;color:#57dcc4}
+#chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+</style>
+</head>
+<body>
+<main>
+<a href="/">NEXUS</a>
+<h1>What do you want to do?</h1>
+<input id="q" type="search" aria-label="Search the guide" placeholder="Try: spam, team up, apply…">
+<div id="chips"></div>
+<p id="none" role="status"></p>
+<div id="list"></div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), el = (p, t, x = "") => { const n = document.createElement(t); n.textContent = x; p.append(n); return n; };
+  let group = "";
+  function render() {
+    const words = $("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = NEXUS_GUIDE.filter(g => (!group || g[2] === group) && words.every(w => g.join(" ").toLowerCase().includes(w)));
+    $("list").replaceChildren(); $("none").textContent = found.length ? "" : "Nothing matched. Try a simpler word.";
+    for (const [id, question, module, command, steps] of found) {
+      const card = el($("list"), "details"); card.id = id; card.open = location.hash === "#" + id || found.length === 1;
+      const head = el(card, "summary", question); el(head, "span", module).className = "tag";
+      const list = el(card, "ol"); steps.forEach(s => el(list, "li", s));
+      if (command) {
+        const copy = el(card, "button", "Copy " + command);
+        copy.onclick = () => navigator.clipboard.writeText(command).then(() => copy.textContent = "Copied! Paste it in Discord", () => copy.textContent = "Type " + command + " in Discord");
+      }
+    }
+  }
+  for (const name of ["Everything", ...new Set(NEXUS_GUIDE.map(g => g[2]))]) {
+    const chip = el($("chips"), "button", name);
+    chip.onclick = () => { group = name === "Everything" ? "" : name; render(); };
+  }
+  $("q").oninput = render;
+  addEventListener("hashchange", () => { $("q").value = ""; group = ""; render(); $(location.hash.slice(1))?.scrollIntoView(); });
+  render(); if (location.hash) $(location.hash.slice(1))?.scrollIntoView();
+})();
+</script>
+</body>
+</html>

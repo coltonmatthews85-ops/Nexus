@@ -192,3 +192,8 @@ def test_nxl_dictionary_matches_only_executable_language():
     assert set(dictionary["opcodes"]) == {"01", "02", "04", "05", "09"}
     assert "global scopes" in " ".join(dictionary["not_yet_supported"]).lower()
     assert dictionary["limits"]["max_actions_per_script"] == 120
+
+
+def test_nxl_rejects_stat_references_without_runtime_values():
+    with pytest.raises(nxl.NXLError, match="unknown percentage base"):
+        nxl.parse("01%10rd << !H")

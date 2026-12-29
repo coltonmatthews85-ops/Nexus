@@ -3,15 +3,34 @@
   "name": "nexus",
   "main": "worker.js",
   "compatibility_date": "2026-12-11",
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
     "html_handling": "none",
     "run_worker_first": [
-      "/", "/server-management", "/echo", "/archives", "/games", "/community", "/raids",
-      "/raid-report", "/raid-finder", "/build-simulator", "/raid-competitions",
-      "/api/*", "/auth/*", "/health"
+      "/",
+      "/server-management",
+      "/echo",
+      "/archives",
+      "/games",
+      "/raids",
+      "/raid-report",
+      "/raid-finder",
+      "/build-simulator",
+      "/raid-competitions",
+      "/arena",
+      "/hub",
+      "/guide",
+      "/vault",
+      "/forge",
+      "/community",
+      "/roadmap",
+      "/api/*",
+      "/auth/*",
+      "/health"
     ]
   }
 }

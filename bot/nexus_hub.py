@@ -26,6 +26,8 @@ from typing import Any, Optional
 import discord
 from discord import app_commands
 
+from . import move_history
+
 log = logging.getLogger("nexus.hub")
 
 SITE_URL = os.getenv("SITE_URL", "https://nexus.nexus-bot.workers.dev").strip().rstrip("/")
@@ -770,7 +772,7 @@ def _raid_actions(management: Any, guild: discord.Guild) -> list[tuple[str, str,
 
 class RaidTechniqueSelect(discord.ui.Select):
     def __init__(self, hub: "Hub", guild: discord.Guild, row: int = 0):
-        techniques = hub.management.gcfg(guild.id).get("custom_techniques") or {}
+        techniques = move_history.available(hub.management.gcfg(guild.id))
         options = [discord.SelectOption(label="Basic strike", value="__basic__", description="Unarmed attack · 30 base damage", emoji="✊")]
         if isinstance(techniques, dict):
             for name, data in list(techniques.items())[:24]:
@@ -1350,7 +1352,7 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
     async def raid_technique_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
         if interaction.guild is None:
             return []
-        techniques = hub.management.gcfg(interaction.guild.id).get("custom_techniques") or {}
+        techniques = move_history.available(hub.management.gcfg(interaction.guild.id))
         needle = (current or "").casefold()
         names = [str(name) for name in techniques.keys()] if isinstance(techniques, dict) else []
         return [app_commands.Choice(name=name[:100], value=name[:100]) for name in names if needle in name.casefold()][:25]

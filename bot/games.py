@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 import os
 import random
 import secrets
@@ -12,7 +11,7 @@ from discord import app_commands
 
 from bot.raid_competitions import record_victory, raid_elapsed_seconds
 from bot.wrapped import tally_raid
-from bot import features, forge, raid_channels, raid_party, technique_fx
+from bot import features, forge, move_history, raid_channels, raid_party, technique_fx
 from bot.raid_battle import AttackView, PHASE_POWER, phase, round_event, BattleView, apply_action, battle_embed
 
 from . import crates
@@ -482,7 +481,7 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("Only fighters in an active raid have an attack panel.", ephemeral=True)
             return
         cfg = management.gcfg(interaction.guild.id)
-        library = cfg.get("custom_techniques", {})
+        library = move_history.available(cfg)
         unlocked = usable(cfg.get("raid_player_stats", {}).get(str(interaction.user.id), {}), player)
         mine = {name: library[name] for name in unlocked if name in library}
         lines = [f"**{discord.utils.escape_markdown(n)}** · {technique_fx.describe(t)}" for n, t in list(mine.items())[:10]]
@@ -520,7 +519,7 @@ def install(client: discord.Client, management):
         if int(player.get("acted_round", -1)) == round_no:
             await interaction.response.send_message("You've already taken your action this round. Wait for the next round.", ephemeral=True)
             return
-        techniques = management.gcfg(guild.id).get("custom_techniques", {})
+        techniques = move_history.available(management.gcfg(guild.id))
         player_stats = management.gcfg(guild.id).get("raid_player_stats", {})
         player_record = player_stats.get(uid, {}) if isinstance(player_stats, dict) else {}
         technique_name, selected, technique_status = resolve_unlocked_technique(

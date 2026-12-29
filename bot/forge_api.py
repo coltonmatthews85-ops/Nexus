@@ -8,7 +8,7 @@ import json
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
-from . import forge, nxl
+from . import forge, move_history, nxl
 from .forge_script import VOWS, ScriptError
 
 MAX_LIBRARY_BYTES = 900_000
@@ -103,7 +103,9 @@ def install(app, client, management, session, same_origin, can_build, is_admin):
                 record["kit"]["blocks"] = blocks
             if len(json.dumps({**library, name: record})) > MAX_LIBRARY_BYTES:
                 return fail("This server's technique library is out of space.")
+            move_history.record(config)
             library[name] = record
+            move_history.record(config, data["user"]["id"])
             await persist()
             return view(config, await is_admin(data, guild_id))
         except ScriptError as problem:

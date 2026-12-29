@@ -7,6 +7,8 @@ import copy
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
+from . import move_history
+
 MAX_SAVED, MAX_MOVES = 50, 5
 
 
@@ -62,6 +64,7 @@ def install(app, client, management, session, same_origin, can_manage):
         user_id, config = found
         mine = management.config.setdefault("vault", {}).setdefault(user_id, {})
         library = config.setdefault("custom_techniques", {})
+        move_history.record(config)
         try:
             body = await request.json()
             action, name = body["action"], str(body["name"])
@@ -85,6 +88,7 @@ def install(app, client, management, session, same_origin, can_manage):
             return fail(str(problem))
         except (KeyError, TypeError):
             return fail("That technique was not found.", 404)
+        move_history.record(config, user_id)
         future = management.save_config(management.config)
         if future is not None:
             await asyncio.wrap_future(future)

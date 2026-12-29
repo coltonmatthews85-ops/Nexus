@@ -23,6 +23,7 @@ const PAGES = {
   "/movesets": "/movesets.html",
   "/builders": "/builders.html",
   "/dev": "/dev.html",
+  "/owner": "/owner.html",
   "/community": "/community.html",
   "/roadmap": "/roadmap.html",
 };

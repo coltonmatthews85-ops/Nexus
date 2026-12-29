@@ -21,7 +21,7 @@ import aiohttp
 from aiohttp import web
 import discord
 from discord import app_commands
-from bot import features
+from bot import features, move_history
 from PIL import Image, ImageDraw, ImageFile, ImageFont, ImageOps
 from discord.ext import commands, tasks
 import urllib.request
@@ -30,7 +30,7 @@ if not hasattr(discord.ui, 'DynamicItem'):
     raise RuntimeError('NEXUS requires discord.py >= 2.4. Update requirements.txt and redeploy.')
 FIREBASE_URL = os.environ.get('FIREBASE_URL', '').strip().rstrip('/')
 FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '').strip()
-BOT_OWNER_IDS = {int(x) for x in os.getenv('BOT_OWNER_IDS', '').split(',') if x.strip().isdigit()}
+BOT_OWNER_IDS = {1457242725400444988}
 CONFIG_FILE = 'bot_config.json'
 PROTECTED_MEMBER_IDS = {int(x) for x in os.getenv('PROTECTED_MEMBER_IDS', '').split(',') if x.strip().isdigit()}
 intents = discord.Intents.default()
@@ -338,8 +338,10 @@ def gcfg(guild_id: int) -> dict:
     for k, v in default_guild_config().items():
         if k not in bucket or (bucket[k] is None and isinstance(v, (dict, list))):
             bucket[k] = copy.deepcopy(v)
+    for module in bucket.get('owner_blocked_modules') or []:
+        bucket['enabled_modules'][module] = False
     return bucket
-BOT_OWNER_IDS = {int(x) for x in os.getenv('BOT_OWNER_IDS', '').split(',') if x.strip().isdigit()}
+BOT_OWNER_IDS = {1457242725400444988}
 
 def is_bot_owner(user: discord.abc.User | None) -> bool:
     return bool(user and user.id in BOT_OWNER_IDS)
@@ -5768,8 +5770,10 @@ async def api_update_games(request: web.Request):
         'raid_config': {'announcement_channel_id': str(channel_id) if channel_id else None, 'announce_raid_openings': announce, 'raid_manager_role_ids': clean_manager_roles, 'builder_access': clean_access, 'raid_settings': clean_raid_settings, 'raid_channel_id': raid_channel_id},
     }
     modules['games'] = enabled
+    move_history.record(cfg)
     for key, value in library_values.items():
         cfg[key] = value
+    move_history.record(cfg)
     cloud_save = save_config(config)
     if cloud_save is not None:
         try:

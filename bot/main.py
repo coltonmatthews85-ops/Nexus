@@ -59,6 +59,7 @@ from . import custom_commands
 from . import staff_tools
 from . import features
 from . import raid_channels
+from . import owner as owner_code
 from .raid_schedule import public_schedule
 from . import raid_finder as raid_finder_code
 from . import nexus_hub
@@ -293,6 +294,27 @@ for _command in list(tree.get_commands()):
     if _command.name not in {"help", "nexus"}:
         tree.remove_command(_command.name)
 
+# Global so the owner can use it anywhere; every subcommand checks the owner ID itself.
+owner_code.install_commands(client, management)
+
+
+async def _settle_markets() -> None:
+    """Pay out finished auctions even if nobody opens the Black Market page."""
+    while True:
+        await asyncio.sleep(30)
+        try:
+            now = time.time()
+            changed = False
+            for config in list(management.config.get("guilds", {}).values()):
+                if isinstance(config, dict) and config.get("black_market"):
+                    changed = market.settle(config, now) or changed
+            if changed:
+                future = management.save_config(management.config)
+                if future is not None:
+                    await asyncio.wrap_future(future)
+        except Exception:
+            log.exception("Black Market settlement failed; it will be retried.")
+
 
 @client.event
 async def on_ready() -> None:
@@ -322,8 +344,10 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Missing NEXUS_TOKEN environment variable.")
     await management.start_internal_api()
     bot_task = asyncio.create_task(client.start(TOKEN))
+    market_task = asyncio.create_task(_settle_markets())
     await asyncio.sleep(0)
     yield
+    market_task.cancel()
     await client.close()
     bot_task.cancel()
     try:
@@ -711,6 +735,7 @@ crafting.install(app, client, management, _session, _same_origin, _verify_guild_
 market.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
 builder_sessions.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
 dev.install(app, client, management, _session)
+owner_code.install_web(app, client, management, _session, _same_origin, WEBSITE)
 arena.install(app, client, management, _session, _same_origin)
 app.add_api_route("/arena", lambda: FileResponse(WEBSITE / "arena.html"), include_in_schema=False)
 
@@ -862,7 +887,7 @@ async def dashboard_guilds(request: Request, response: Response):
 
 
 # Raid Workshop permission model.
-# NEXUS Bot Owner controls stay with the operator (BOT_OWNER_IDS elsewhere).
+# NEXUS Bot Owner controls are restricted to Discord user ID 1457242725400444988.
 # For each Discord server: the server owner/Administrator has full access,
 # Raid Managers manage raid content, and Raid Builder roles create and edit
 # content in their assigned workspaces. Only Administrators can delete content,

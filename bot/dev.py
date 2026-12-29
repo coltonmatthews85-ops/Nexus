@@ -1,14 +1,10 @@
-"""Owner-only, read-only status page data. Owners come from BOT_OWNER_IDS."""
+"""Owner-only, read-only status page data. Only Discord user ID 1457242725400444988 is the NEXUS bot owner."""
 from __future__ import annotations
-
-import os
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
-
-def is_owner(uid) -> bool:
-    return str(uid) in {x.strip() for x in os.getenv("BOT_OWNER_IDS", "").split(",") if x.strip().isdigit()}
+from .move_history import is_owner
 
 
 def install(app, client, management, session):

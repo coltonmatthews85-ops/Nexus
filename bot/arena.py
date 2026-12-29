@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
+from .move_history import available
+from .movesets import usable
 from .raid_battle import MOVES, kit, phase
 
 
@@ -59,8 +61,8 @@ def install(app, client, management, session, same_origin):
             party.append({"name": name, "hp": row["hp"], "max": row.get("max_hp", 100), "damage": row.get("damage", 0),
                           "acted": row.get("acted_round") == raid.get("round"), "you": bool(member and str(member.id) == uid)})
             if member and str(member.id) == uid:
-                unlocked = config.get("raid_player_stats", {}).get(uid, {}).get("unlocked_techniques", [])
-                library = config.get("custom_techniques", {})
+                unlocked = usable(config.get("raid_player_stats", {}).get(uid, {}), dict(row))
+                library = available(config)
                 you = {"kit": dict(kit(row)), "surge_ready": row.get("surge_ready", 0),
                        "techniques": [n for n in unlocked if n in library][:25]}
         return {"status": raid["status"], "boss": raid.get("boss_name", "Boss"), "hp": raid.get("boss_hp", 0),

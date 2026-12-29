@@ -7,6 +7,7 @@ import hashlib
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
+from .move_history import available
 from .raid_party import raid_level
 
 
@@ -127,7 +128,7 @@ def install(app, client, management, session, same_origin):
     def view(config, uid):
         record = dict(config.get("raid_player_stats", {}).get(uid, {}))
         record["slots"] = {k: dict(v) for k, v in record.get("slots", {}).items()}
-        library = config.get("custom_techniques", {})
+        library = available(config)
         current = record.get("equipped_moveset")
         return {"memorials": [m for m in config.get("memorials", []) if m["user"] == uid][:10],
                 "slots": [character(record, n) for n in SLOT_IDS],
@@ -174,7 +175,7 @@ def install(app, client, management, session, same_origin):
                 elif number != record["active_slot"]:
                     raise RuntimeError("You switched characters. Reload and try again.")
                 else:
-                    equip(record, config.get("custom_techniques", {}), str(body["id"]), str(body.get("replacing") or ""))
+                    equip(record, available(config), str(body["id"]), str(body.get("replacing") or ""))
             except RuntimeError as problem:
                 return fail(str(problem), 409)
             except (ValueError, KeyError, TypeError) as problem:

@@ -15,6 +15,7 @@
     { name: 'Echo', href: '/echo', desc: 'Your server’s assistant, starters and appearance', icon: '◉', group: 'Manage' },
     { name: 'Games', href: '/games', desc: 'Boss raids, module access and game settings', icon: '◇', group: 'Play & Explore' },
     { name: 'Raid Workshop', href: '/raids', desc: 'Techniques, loot, encounters, rewards and setup', icon: '✦', group: 'Play & Explore' },
+    { name: 'Technique Forge', href: '/forge', desc: 'Build any technique, by blocks or code', icon: '⚒', group: 'Play & Explore' },
     { name: 'Technique Vault', href: '/vault', desc: 'Carry techniques between your servers', icon: '✧', group: 'Play & Explore' },
     { name: 'Archive', href: '/archives', desc: 'Conversations, quotes and saved knowledge', icon: '▤', group: 'Play & Explore' },
     { name: 'Community', href: '/community', desc: 'Roadmap, intro cards and recaps', icon: '✚', group: 'Play & Explore' },

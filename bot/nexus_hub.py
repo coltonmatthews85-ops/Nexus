@@ -26,7 +26,7 @@ from typing import Any, Optional
 import discord
 from discord import app_commands
 
-from . import move_history
+from . import move_history, nxl
 
 log = logging.getLogger("nexus.hub")
 
@@ -1370,6 +1370,7 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         app_commands.Choice(name="Open a crate", value="open_crate"),
         app_commands.Choice(name="Leaderboard", value="leaderboard"),
         app_commands.Choice(name="Open Raid Workshop", value="workshop"),
+        app_commands.Choice(name="NXL language dictionary", value="nxl_help"),
     ])
     @app_commands.autocomplete(technique=raid_technique_autocomplete)
     async def raid_command(
@@ -1387,6 +1388,26 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
             await hub.invoke("open", interaction, parent="raid")
             return
         choice = action.value
+        if choice == "nxl_help":
+            dictionary = nxl.dictionary()
+            embed = discord.Embed(
+                title="NXL v1 · Executable language dictionary",
+                description=(
+                    f"Grammar: `{dictionary['grammar']}`\n"
+                    f"Triggers: {', '.join(dictionary['triggers'])}\n"
+                    f"Scopes: {', '.join(dictionary['scopes'])}\n"
+                    f"Opcodes: {', '.join(dictionary['opcodes'])}\n"
+                    "Only the listed triggers and opcodes execute in the current raid engine. "
+                    "Unsupported language families are rejected rather than treated as working features."
+                ),
+                color=discord.Color.from_str("#376794"),
+            )
+            embed.add_field(name="Triggers", value="\n".join(f"`!{key}` — {value}" for key, value in dictionary["triggers"].items())[:1024], inline=False)
+            embed.add_field(name="Scopes", value="\n".join(f"`~{key}` — {value}" for key, value in dictionary["scopes"].items())[:1024], inline=False)
+            embed.add_field(name="Opcodes", value="\n".join(f"`{key}` — {value['name']}: {value['description']}" for key, value in dictionary["opcodes"].items())[:1024], inline=False)
+            embed.add_field(name="Limits", value="\n".join(f"{key.replace('_', ' ')}: {value}" for key, value in dictionary["limits"].items())[:1024], inline=False)
+            embed.add_field(name="Not implemented yet", value="\n".join(dictionary["not_yet_supported"])[:1024], inline=False)
+            return await interaction.response.send_message(embed=embed, ephemeral=True)
         if choice == "workshop":
             view = InfoView(hub, [("Open Raid Workshop", _site(f"/raids?guild_id={interaction.guild.id}"))], from_hub=False)
             embed = discord.Embed(

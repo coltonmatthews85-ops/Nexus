@@ -20,6 +20,8 @@ const PAGES = {
   "/guide": "/guide.html",
   "/vault": "/vault.html",
   "/forge": "/forge.html",
+  "/movesets": "/movesets.html",
+  "/builders": "/builders.html",
   "/community": "/community.html",
   "/roadmap": "/roadmap.html",
 };

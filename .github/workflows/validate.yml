@@ -105,6 +105,24 @@ jobs:
           assert "prefers-reduced-motion" in Path("website/nexus-fx.js").read_text(encoding="utf-8") or "reduced-motion" in fx
           print("Ambient animation rendering and pointer-decoupling checks passed.")
           PY
+      - name: Validate Technique Forge frontend and routing
+        run: |
+          node --check website/forge.js
+          python - <<'PY'
+          from pathlib import Path
+          main = Path("bot/main.py").read_text(encoding="utf-8")
+          api = Path("bot/forge_api.py").read_text(encoding="utf-8")
+          worker = Path("website/worker.js").read_text(encoding="utf-8")
+          config = Path("website/wrangler.jsonc").read_text(encoding="utf-8")
+          page = Path("website/forge.html").read_text(encoding="utf-8")
+          assert "forge_api.install(app" in main
+          assert '"/forge": "/forge.html"' in worker
+          assert '"/forge"' in config
+          assert '"/api/forge/{guild_id}"' in api
+          assert 'src="/forge.js' in page
+          print("Technique Forge page, Worker, API and deployment routes validated.")
+          PY
+
       - name: Verify raid report endpoint and storage wiring
         run: |
           python - <<'PY'

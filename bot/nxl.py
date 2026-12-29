@@ -9,8 +9,10 @@ import re
 
 from .forge_script import ScriptError
 
-MAX_CHARS, MAX_RULES, MAX_ACTIONS, MAX_AMOUNT = 6000, 40, 8, 2000
-TRIGGERS = {"M", "H", "D_PRE", "D", "T", "E", "X"}
+MAX_CHARS, MAX_RULES, MAX_ACTIONS, MAX_TOTAL_ACTIONS, MAX_AMOUNT = 6000, 40, 8, 120, 2000
+# Only triggers dispatched by the live raid engine are accepted. Undispatched
+# trigger names must fail validation rather than silently produce no effects.
+TRIGGERS = {"M", "H", "D_PRE", "D"}
 # code: (name, default target, allowed triggers). Unlisted codes are rejected.
 OPCODES = {
     "01": ("damage", "t", TRIGGERS - {"D_PRE"}),
@@ -20,6 +22,7 @@ OPCODES = {
     "09": ("resource", "c", TRIGGERS),
 }
 REFS = {"d", "md", "rd", "hp", "mhp", "r", "mr"}
+TARGETS = {"damage": {"t"}, "shield": {"c"}, "lifesteal": {"c"}, "heal": {"c"}, "resource": {"c"}}
 OPS = {"+>": operator.ge, "-<": operator.le, "::": operator.eq, "!:": operator.ne}
 _ACTION = re.compile(r"(\d\d)(?:#(\d+)|%(\d+)([a-z]+))(?:@([ct]))?")
 _COND = re.compile(r"~([ctr])\.([a-z_]+)\s*(\+>|-<|::|!:)\s*(\w+)")
@@ -65,7 +68,10 @@ def _rule(line: str) -> dict:
             raise NXLError(f"{name} can't run on !{trigger}")
         if ref and ref not in REFS:
             raise NXLError(f"unknown percentage base {ref!r}")
-        actions.append({"op": name, "target": target or default,
+        chosen_target = target or default
+        if chosen_target not in TARGETS[name]:
+            raise NXLError(f"{name} cannot target ~{chosen_target}.")
+        actions.append({"op": name, "target": chosen_target,
                         "value": int(flat or percent), "ref": ref})
     if len(actions) > MAX_ACTIONS:
         raise NXLError("too many actions in one rule")
@@ -104,6 +110,8 @@ def parse(source: str) -> dict:
             raise NXLError(f"Line {number}: {problem}") from None
     if len(program["rules"]) > MAX_RULES:
         raise NXLError("too many rules")
+    if sum(len(rule["actions"]) for rule in program["rules"]) > MAX_TOTAL_ACTIONS:
+        raise NXLError(f"too many actions; the limit is {MAX_TOTAL_ACTIONS} per script")
     if not program["rules"] and not program["headers"]:
         raise NXLError("the script is empty")
     return program
@@ -130,6 +138,8 @@ def run(program: dict, trigger: str, scopes: dict, refs: dict | None = None) -> 
         if rule["trigger"] != trigger or not _passes(rule["gate"], scopes):
             continue
         for action in rule["actions"]:
+            if len(effects) >= MAX_TOTAL_ACTIONS:
+                return effects
             amount = action["value"]
             if action["ref"]:
                 if action["ref"] not in refs:

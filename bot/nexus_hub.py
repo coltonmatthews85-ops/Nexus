@@ -137,6 +137,11 @@ MOD_ACTIONS = [
     ("history", "View mod history", "Warnings and staff notes"),
     ("warnings", "View warnings", "Current warning strikes"),
     ("clear_warnings", "Clear warnings", "Reset a member's strikes"),
+    ("lock_channel", "Lock this channel", "Stop @everyone from sending messages here"),
+    ("unlock_channel", "Unlock this channel", "Restore @everyone messaging here"),
+    ("slowmode_10", "Set 10s slowmode", "Limit how often members can send messages"),
+    ("slowmode_off", "Remove slowmode", "Clear this channel's slowmode"),
+    ("purge_25", "Purge last 25", "Delete the latest 25 messages"),
 ]
 
 CHANNEL_ACTIONS = [
@@ -152,8 +157,8 @@ def _mod_embed(view: "ModerationConsoleView") -> discord.Embed:
     guild = view.guild
     embed = discord.Embed(
         title="🛡 Moderation Console",
-        description="Pick a member, then choose an action. Channel tools act on **this channel**.",
-        color=discord.Color.from_rgb(123, 92, 255),
+        description="Choose a member and an action. Channel actions apply to the channel where you opened this panel.",
+        color=discord.Color.from_str("#376794"),
     )
     if view.target is not None:
         member = view.target
@@ -169,7 +174,7 @@ def _mod_embed(view: "ModerationConsoleView") -> discord.Embed:
         )
     else:
         embed.add_field(name="Selected member", value="_No member selected yet._", inline=False)
-    embed.set_footer(text="Private panel · every action is permission-checked · /mod action:… works too")
+    embed.set_footer(text="Private moderation panel · permissions are checked for every action")
     return embed
 
 
@@ -202,8 +207,20 @@ class ModActionSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction):
         action = self.values[0]
         panel = self.panel
+        if action in {"lock_channel", "unlock_channel"}:
+            await panel.hub.dispatch_mod(interaction, "lock" if action == "lock_channel" else "unlock")
+            return
+        if action == "slowmode_10":
+            await panel.hub.dispatch_mod(interaction, "slowmode", amount=10)
+            return
+        if action == "slowmode_off":
+            await panel.hub.dispatch_mod(interaction, "slowmode", amount=0)
+            return
+        if action == "purge_25":
+            await panel.hub.dispatch_mod(interaction, "purge", amount=25)
+            return
         if panel.target is None:
-            return await _notify_error(interaction, "Pick a member first, then choose an action.")
+            return await _notify_error(interaction, "Pick a member first, then choose a member action.")
         if action in {"history", "clear_warnings"}:
             await panel.hub.dispatch_mod(interaction, action, member=panel.target)
             return
@@ -211,32 +228,6 @@ class ModActionSelect(discord.ui.Select):
             await interaction.response.send_modal(ModActionModal(panel, action))
             return
         await panel.hub.dispatch_mod(interaction, action, member=panel.target)
-
-
-class ModChannelSelect(discord.ui.Select):
-    def __init__(self, view: "ModerationConsoleView"):
-        super().__init__(
-            placeholder="Channel tools for this channel…",
-            min_values=1,
-            max_values=1,
-            row=2,
-            options=[discord.SelectOption(label=label, value=value, description=desc[:100]) for value, label, desc in CHANNEL_ACTIONS],
-        )
-        self.panel = view
-
-    async def callback(self, interaction: discord.Interaction):
-        choice = self.values[0]
-        hub = self.panel.hub
-        if choice == "lock":
-            await hub.invoke("lock", interaction, parent="moderation")
-        elif choice == "unlock":
-            await hub.invoke("unlock", interaction, parent="moderation")
-        elif choice == "slowmode_10":
-            await hub.invoke("slowmode", interaction, parent="moderation", seconds=10)
-        elif choice == "slowmode_off":
-            await hub.invoke("slowmode", interaction, parent="moderation", seconds=0)
-        elif choice == "purge_25":
-            await hub.invoke("purge", interaction, parent="moderation", amount=25)
 
 
 class ModActionModal(discord.ui.Modal):
@@ -291,7 +282,6 @@ class ModerationConsoleView(discord.ui.View):
         self.target: Optional[discord.Member] = None
         self.add_item(ModMemberSelect(self))
         self.add_item(ModActionSelect(self))
-        self.add_item(ModChannelSelect(self))
         if from_hub:
             self.add_item(_back_button(hub, row=3))
         refresh = discord.ui.Button(label="Refresh", emoji="✦", style=discord.ButtonStyle.secondary, row=3)

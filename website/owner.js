@@ -92,15 +92,30 @@
     again();
   }
 
-  const guilds = () => load("Servers", "guilds", {}, (data) => [
-    table(data.rows, ["name", "id", "members", "players", "movesets", "owner_disabled"], (row) => [button("Inspect", () => guild(row.id))]),
+  const guilds = () => load("Server Directory", "guilds", {}, (data) => [
+    el("p", { textContent: `${data.rows.length} server(s) currently known to NEXUS. Servers without saved NEXUS data are still listed.` }),
+    table(data.rows, ["name", "id", "owner_name", "owner_id", "members", "joined_at", "bot_present", "owner_disabled"], (row) => [
+      button("Inspect", () => guild(row.id), true),
+      row.bot_present ? button("Create invite", async () => {
+        try {
+          status.textContent = "Creating a one-use invite…";
+          const r = await fetch(`/api/owner/invite/${encodeURIComponent(row.id)}`, { method: "POST" });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.detail || "Could not create invite.");
+          status.textContent = `Invite ready for #${d.channel}. It expires in 24 hours and can be used once.`;
+          window.open(d.url, "_blank", "noopener");
+        } catch (e) { status.textContent = e.message; }
+      }) : null
+    ]),
   ]);
 
   const guild = (id) => load("Server", "guild", { guild: id }, (d) => [
     el("div", { className: "actions" }, button("Back to servers", guilds), button("Its Move Sets", () => movesets({ guild: id }))),
+    table([d], ["name", "id", "owner_name", "owner_id", "members", "joined_at", "bot_present"]),
+    !d.bot_present ? el("p", { textContent: "NEXUS is no longer in this server. Saved records are shown where available; invite creation is unavailable." }) : null,
     table(Object.entries(d.modules).map(([module, on]) => ({ module, state: d.owner_disabled.includes(module) ? "disabled by you" : on ? "on" : "off" })), ["module", "state"],
       (row) => [row.state === "disabled by you"
-        ? button("Lift", () => change("guild_enable", { guild: id, module: row.module }, "", () => guild(id)))
+        ? button("Re-enable", () => change("guild_enable", { guild: id, module: row.module }, "", () => guild(id)), true)
         : button("Disable", () => change("guild_disable", { guild: id, module: row.module }, `Disable ${row.module} in ${d.name}? No data is deleted.`, () => guild(id)))]),
     json("Raid", d.raid), json("Raid configuration", d.raid_config),
   ]);
@@ -135,5 +150,5 @@
     b.dataset.key = key;
     nav.append(b);
   }
-  open("overview");
+  open("guilds");
 })();

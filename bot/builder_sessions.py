@@ -9,7 +9,15 @@ import time
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
-WORKSPACES = ("combat", "loot", "encounters", "progression")
+NEW_WORKSPACES = ("movesets", "abilities", "crates", "bosses", "recipes", "weapons", "accessories_titles", "affixes")
+LEGACY_WORKSPACES = ("combat", "loot", "encounters", "progression")
+WORKSPACES = (*NEW_WORKSPACES, *LEGACY_WORKSPACES)
+LEGACY_EXPANSIONS = {
+    "combat": ("movesets", "abilities"),
+    "loot": ("crates", "recipes", "weapons", "accessories_titles"),
+    "encounters": ("bosses",),
+    "progression": ("accessories_titles", "affixes"),
+}
 MAX_HOURS = 72
 
 
@@ -60,7 +68,16 @@ def granted(config, user, builder, workspace_of, now) -> list[str]:
     """Workspaces from active sessions, if one of them covers this builder. Checked on every request."""
     mine = {w for s in config.get("builder_sessions", {}).values()
             if s["user"] == user and s["active"] and s["expires"] > now for w in s["workspaces"]}
-    return [w for w in WORKSPACES if w in mine] if workspace_of.get(builder, builder) in mine else []
+    required = workspace_of.get(builder, builder)
+    if required in mine:
+        return [required]
+    # Old combined grants continue to authorize their corresponding new workspaces.
+    if required in NEW_WORKSPACES:
+        legacy = {old for old, expanded in LEGACY_EXPANSIONS.items() if required in expanded}
+        if legacy & mine:
+            return [required]
+    # Keep the old return contract for callers that still use a legacy workspace map.
+    return [required] if required in LEGACY_WORKSPACES and required in mine else []
 
 
 def install(app, client, management, session, same_origin, is_admin):

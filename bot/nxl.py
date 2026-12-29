@@ -148,3 +148,71 @@ def run(program: dict, trigger: str, scopes: dict, refs: dict | None = None) -> 
             effects.append({"op": action["op"], "target": action["target"],
                             "amount": max(0, min(MAX_AMOUNT, int(amount)))})
     return effects
+
+
+def dictionary() -> dict:
+    """Return the executable NXL v1 dictionary. Unsupported syntax is deliberately omitted."""
+    return {
+        "version": 1,
+        "grammar": "[ACTION_CHAIN] [|| CONDITION_GATE] << !TRIGGER",
+        "delimiters": {
+            "<<": "Separates an action/condition rule from its trigger.",
+            "||": "Begins the optional condition gate.",
+            "|": "Runs actions in sequence.",
+            "&": "AND: every condition in this group must pass.",
+            "^": "OR: any condition group may pass.",
+            "#": "Uses a fixed integer amount.",
+            "%": "Uses a percentage of a named stat reference.",
+            "@": "Selects an explicitly permitted target.",
+            "~": "Selects a condition scope.",
+            "+>": "Greater-than-or-equal comparison.",
+            "-<": "Less-than-or-equal comparison.",
+            "::": "Equality comparison.",
+            "!:": "Inequality comparison.",
+            "//": "Starts a comment that runs to the end of the line.",
+        },
+        "scopes": {
+            "c": "Caster — the player using the technique.",
+            "t": "Target — the boss in the current raid runtime.",
+            "r": "Raid — shared raid context such as phase and round.",
+        },
+        "triggers": {
+            "M": "Move activation; evaluated when a technique is used.",
+            "H": "Hit event; evaluated as part of the technique's hit resolution.",
+            "D_PRE": "Pre-damage event; evaluated before shield absorption.",
+            "D": "Damage event; evaluated after damage is calculated.",
+        },
+        "stat_references": {
+            "d": "Base or incoming damage supplied by the event.",
+            "md": "Move's base damage.",
+            "rd": "Raid damage reference supplied by the runtime.",
+            "hp": "Caster current HP.",
+            "mhp": "Caster maximum HP.",
+            "r": "Caster current resource/energy.",
+            "mr": "Maximum resource/energy.",
+        },
+        "headers": {
+            "@STAT GAIN:+N/hit": "Adds N resource on a hit.",
+            "@FLAG SLOT_OVERWRITE:0|1": "Records the slot-overwrite flag for validation and tooling.",
+        },
+        "opcodes": {
+            "01": {"name": "damage", "target": "t", "triggers": ["M", "H", "D"], "description": "Deal damage to the boss."},
+            "02": {"name": "shield", "target": "c", "triggers": ["M", "H", "D_PRE", "D"], "description": "Add shield to the caster."},
+            "04": {"name": "lifesteal", "target": "c", "triggers": ["H"], "description": "Heal the caster through a hit effect."},
+            "05": {"name": "heal", "target": "c", "triggers": ["M", "H", "D_PRE", "D"], "description": "Restore caster HP."},
+            "09": {"name": "resource", "target": "c", "triggers": ["M", "H", "D_PRE", "D"], "description": "Restore caster resource/energy."},
+        },
+        "limits": {
+            "max_characters": MAX_CHARS,
+            "max_rules": MAX_RULES,
+            "max_actions_per_rule": MAX_ACTIONS,
+            "max_actions_per_script": MAX_TOTAL_ACTIONS,
+            "max_effect_amount": MAX_AMOUNT,
+        },
+        "not_yet_supported": [
+            "Party, crate, and global scopes.",
+            "Triggers !T, !E, !U, !K, !X, and !O.",
+            "Headers @SET, @MV1, @MV2, @MV3, @MV4, and @MV5.",
+            "Opcode families 10–29, 40–59, 80–94, and 95–99.",
+        ],
+    }

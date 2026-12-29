@@ -984,7 +984,7 @@ def install(client: discord.Client, management):
         record = stats.setdefault(str(interaction.user.id), {"coins": 0, "xp": 0, "raids_won": 0})
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
-            item_name, quantity, forced = crates.open_one(crate, record, crate_id)
+            item_name, quantity, forced = crates.open_one(crate, record, crate_id, operation=str(interaction.id))
         except ValueError as problem:
             await interaction.edit_original_response(content=str(problem))
             return

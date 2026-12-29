@@ -1020,17 +1020,24 @@ class Hub:
         if legacy == "warnings" and target is None:
             return await self.invoke("warnings", interaction, parent="moderation")
         # Channel-level tools never need a selected member.
+        # Channel actions target the channel where /mod was invoked. A generic
+        # channel option exposed an irrelevant picker for member actions like warn.
+        active_channel = interaction.channel
         if legacy == "slowmode":
-            return await self.invoke("slowmode", interaction, parent="moderation", seconds=int(amount if amount is not None else 10), channel=channel)
+            if not isinstance(active_channel, discord.TextChannel):
+                return await _notify_error(interaction, "Run slowmode in a text channel.")
+            return await self.invoke("slowmode", interaction, parent="moderation", seconds=int(amount if amount is not None else 10), channel=active_channel)
         if legacy in {"lock", "unlock"}:
             kwargs_channel: dict[str, Any] = {}
-            if channel is not None:
-                kwargs_channel["channel"] = channel
+            if isinstance(active_channel, discord.TextChannel):
+                kwargs_channel["channel"] = active_channel
             if reason:
                 kwargs_channel["reason"] = reason
             return await self.invoke(legacy, interaction, parent="moderation", **kwargs_channel)
         if legacy == "purge":
-            return await self.invoke("purge", interaction, parent="moderation", amount=int(amount or 25), member=target, contains=contains or text)
+            if not isinstance(active_channel, discord.TextChannel):
+                return await _notify_error(interaction, "Run purge in a text channel.")
+            return await self.invoke("purge", interaction, parent="moderation", amount=int(amount or 25), member=target, contains=contains or text, channel=active_channel)
         if target is None:
             return await _notify_error(interaction, "Pick a member first.")
         if legacy in {"warn", "mute", "kick", "ban", "jail", "note", "history", "warnings", "clear_warnings", "unjail", "report", "unmute"}:
@@ -1268,7 +1275,6 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         duration="Timeout length, e.g. 10m, 2h, 3d",
         amount="Count for purge (1–100) or slowmode seconds (0–21600)",
         text="Extra text: note, nickname, report details or purge filter",
-        channel="Channel for lock, unlock, or slowmode",
     )
     @app_commands.choices(action=[
         # Member actions
@@ -1301,7 +1307,6 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         duration: Optional[str] = None,
         amount: Optional[app_commands.Range[int, 0, 21600]] = None,
         text: Optional[str] = None,
-        channel: Optional[discord.TextChannel] = None,
     ):
         if interaction.guild is None:
             return await _notify_error(interaction, "Use `/mod` inside a server.")
@@ -1310,7 +1315,7 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
             return await interaction.response.send_message(embed=_mod_embed(view), view=view, ephemeral=True)
         await hub.dispatch_mod(
             interaction, action.value, member=target, reason=reason, duration=duration,
-            amount=int(amount) if amount is not None else None, text=text, channel=channel,
+            amount=int(amount) if amount is not None else None, text=text,
         )
 
     commands["mod"] = mod_command

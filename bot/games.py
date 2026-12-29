@@ -99,7 +99,7 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("Games is disabled. Enable it in the NEXUS dashboard first.", ephemeral=True)
             return
         if not allowed(interaction, key):
-            await interaction.response.send_message("You don't have permission to use this builder in this server. Ask an administrator to update its access setting in /games.", ephemeral=True)
+            await interaction.response.send_message("You don't have permission to use this builder in this server. Ask a server administrator to update your Raid Builder access in the NEXUS dashboard.", ephemeral=True)
             return
         url = f"{base_url}/raids?guild_id={guild.id}&workspace={workspace}&section={section}"
         await interaction.response.send_message(f"Open the **NEXUS Raid Workshop**: {url}\nThis builder is locked to the server where you ran the command.", ephemeral=True)
@@ -236,7 +236,7 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("Only a Raid Manager, server administrator, or server owner can open a raid.", ephemeral=True)
             return
         if current_raid(guild):
-            await interaction.response.send_message("A raid is already open in this server. Use /raid status to view it.", ephemeral=True)
+            await interaction.response.send_message("A raid is already open in this server. Run `/raid` and choose **Raid status** to view it.", ephemeral=True)
             return
         cfg = management.gcfg(guild.id)
         library = cfg.get("custom_bosses", [])
@@ -966,7 +966,7 @@ def install(client: discord.Client, management):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @raid_group.command(name="open_crate", description="Open one of your earned raid crates.")
-    @app_commands.describe(crate_id="The crate ID shown in /raid inventory")
+    @app_commands.describe(crate_id="The crate ID shown under `/raid` → **Inventory**")
     async def raid_open_crate(interaction: discord.Interaction, crate_id: str):
         guild = interaction.guild
         if not guild:

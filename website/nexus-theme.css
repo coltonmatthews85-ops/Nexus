@@ -144,3 +144,5 @@ option,optgroup{background:#111a29;color:#f0f4fb}
 @media(max-width:620px){.nx-menu{margin-left:12px}}
 
 .nx-item,.nx-item:hover,.nx-item *{text-decoration:none!important}
+
+.nx-menu-panel{max-height:calc(100vh - 90px);overflow-y:auto;overscroll-behavior:contain}

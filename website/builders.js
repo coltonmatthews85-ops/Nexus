@@ -21,7 +21,7 @@
       card.append(text, end);
       if (s.active) for (const ws of s.workspaces) {
         const link = document.createElement("a");
-        link.href = `/raids?guild_id=${$("server").value}&workspace=${ws}`;
+        link.href = `/forge?guild_id=${$("server").value}`;
         link.textContent = `Open ${ws} builder `;
         card.append(link);
       }

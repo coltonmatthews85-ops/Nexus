@@ -10,7 +10,7 @@ const PAGES = {
   "/echo": "/echo.html",
   "/archives": "/archives.html",
   "/games": "/games.html",
-  "/raids": "/raids.html",
+  "/raid-setup": "/raids.html",
   "/raid-report": "/raid-report.html",
   "/raid-finder": "/raid-finder.html",
   "/build-simulator": "/build-simulator.html",
@@ -22,6 +22,7 @@ const PAGES = {
   "/forge": "/forge.html",
   "/movesets": "/movesets.html",
   "/builders": "/builders.html",
+  "/dev": "/dev.html",
   "/community": "/community.html",
   "/roadmap": "/roadmap.html",
 };
@@ -30,6 +31,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+
+    // The old Raid Workshop now lives in the Forge. Admin setup links keep working.
+    if (path === "/raids" || path === "/raids.html") {
+      const admin = ["setup", "manage", "rewards"].includes(url.searchParams.get("workspace") || url.searchParams.get("builder"));
+      return Response.redirect(new URL((admin ? "/raid-setup" : "/forge") + url.search, url.origin), 302);
+    }
 
     // 1) Pretty page URLs -> the matching .html file, returned directly (status 200).
     if ((request.method === "GET" || request.method === "HEAD") && PAGES[path]) {

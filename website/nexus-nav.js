@@ -14,7 +14,6 @@
     { name: 'Server Management', href: '/server-management', desc: 'Moderation, AutoMod, welcome, tickets, logging, roles', icon: '⌘', group: 'Manage' },
     { name: 'Echo', href: '/echo', desc: 'Your server’s assistant, starters and appearance', icon: '◉', group: 'Manage' },
     { name: 'Games', href: '/games', desc: 'Boss raids, module access and game settings', icon: '◇', group: 'Play & Explore' },
-    { name: 'Raid Workshop', href: '/raids', desc: 'Techniques, loot, encounters, rewards and setup', icon: '✦', group: 'Play & Explore' },
     { name: 'Technique Forge', href: '/forge', desc: 'Build any technique, by blocks or code', icon: '⚒', group: 'Play & Explore' },
     { name: 'Characters & Market', href: '/movesets', desc: 'Characters, Move Sets, crafting and the Black Market', icon: '⚔', group: 'Play & Explore' },
     { name: 'Builder Access', href: '/builders', desc: 'Temporary builder invites and sessions', icon: '⚿', group: 'Manage' },

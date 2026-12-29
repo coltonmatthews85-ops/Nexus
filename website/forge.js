@@ -122,12 +122,13 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
   const button = (text, run) => el("button", { type: "button", className: "quiet", textContent: text, onclick: () => { run(); changed(); draw(); } });
 
   function ruleCard(list, r, inDomain) {
-    const head = el("div", { className: "row" });
+    const synergy = ["boss_has", "i_have"].includes(r.when);
+    const head = el("div", { className: "row" }, el("strong", { textContent: `${synergy ? "Synergy" : "Move"} ${list.indexOf(r) + 1}` }));
     if (!inDomain) head.append(choice("Trigger", r, "on", { use: "When I attack", hurt: "When I'm hit" }, true));
     head.append(choice("Condition", r, "when", WHEN, true));
     if (["boss_has", "i_have"].includes(r.when)) head.append(input("Name", r, "tag", "text"));
     if (r.when !== "always") head.append(input("Value", r, "value"));
-    head.append(button("Remove rule", () => list.splice(list.indexOf(r), 1)));
+    head.append(button(synergy ? "Remove synergy" : "Remove move", () => list.splice(list.indexOf(r), 1)));
     const card = el("div", { className: "rule" }, head);
     for (const a of r.actions) {
       const row = el("div", { className: "row" }, choice("Then", a, "do", Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v[0]])), true));
@@ -139,7 +140,7 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
       row.append(button("✕", () => r.actions.splice(r.actions.indexOf(a), 1)));
       card.append(row);
     }
-    card.append(el("div", {}, button("+ Effect", () => r.actions.push(action("hit")))));
+    card.append(el("div", {}, button("+ Add effect", () => r.actions.push(action("hit")))));
     return card;
   }
 
@@ -154,9 +155,18 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
       box.onchange = () => { blocks.vows = box.checked ? [...blocks.vows, key] : blocks.vows.filter(v => v !== key); changed(); };
       vows.append(el("label", { className: "tick" }, box, ` ${vow.cost} → +${vow.bonus}%`));
     }
-    const parts = [el("div", { className: "row" }, input("Energy cost (0-100)", blocks, "cost"), input("Cooldown rounds", blocks, "cooldown")), vows,
+    const parts = [el("div", { className: "row" }, input("Energy cost (0-100)", blocks, "cost"), input("Cooldown rounds", blocks, "cooldown")),
+      el("details", { open: blocks.vows.length > 0 }, el("summary", { textContent: "Vows (optional trade-offs)" }), vows),
       ...blocks.rules.map(r => ruleCard(blocks.rules, r)),
-      el("div", {}, button("+ Rule", () => blocks.rules.push(rule([action("hit")]))))];
+      el("div", { className: "row" }, button("+ Add move", () => blocks.rules.push(rule([action("hit")]))),
+        button("+ Add synergy", () => {
+          const marked = blocks.rules.some(r => r.actions.some(a => a.do === "mark" && a.tag === "mark"));
+          if (!marked) {
+            if (!blocks.rules.length) blocks.rules.push(rule([action("hit")]));
+            blocks.rules[0].actions.push(action("mark"));
+          }
+          blocks.rules.push(rule([action("hit", { amount: 40 })], { when: "boss_has", value: 1 }));
+        }))];
     if (blocks.domain) {
       parts.push(el("div", { className: "rule" }, el("strong", { textContent: "Domain: these happen every round. Add “Expand my domain” to a rule above to open it." }),
         el("div", { className: "row" }, input("Domain name", blocks.domain, "name", "text"), input("Rounds", blocks.domain, "rounds"), button("Remove domain", () => blocks.domain = null)),

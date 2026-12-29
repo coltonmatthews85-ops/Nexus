@@ -50,6 +50,7 @@ from . import forge_api
 from . import movesets
 from . import crafting
 from . import market
+from . import dev
 from . import builder_sessions
 from . import roadmap
 from . import community_hub
@@ -670,7 +671,7 @@ async def health():
     return {"status": "ok", "service": "nexus"}
 
 
-for _page in ("hub", "roadmap", "community", "guide", "vault", "forge", "builders", "movesets"):
+for _page in ("hub", "roadmap", "community", "guide", "vault", "forge"):
     app.add_api_route(f"/{_page}", lambda page=_page: FileResponse(WEBSITE / f"{page}.html"), include_in_schema=False)
 
 
@@ -709,6 +710,7 @@ movesets.install(app, client, management, _session, _same_origin)
 crafting.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
 market.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
 builder_sessions.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
+dev.install(app, client, management, _session)
 arena.install(app, client, management, _session, _same_origin)
 app.add_api_route("/arena", lambda: FileResponse(WEBSITE / "arena.html"), include_in_schema=False)
 

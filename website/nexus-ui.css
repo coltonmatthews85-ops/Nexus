@@ -684,3 +684,5 @@ button,.btn,.games-button,.echo-button,.rw-btn,.primary-button{position:relative
   .pill i,.mock-head b::before,.mock-bar i,.mock-row:hover .mock-dot,.sidebar-server:hover .server-avatar,.games-card:hover .overview-icon,.overview-card:hover .overview-icon,.echo-overview-card:hover .overview-icon{animation:none!important}
   .nx-ripple{display:none!important}
 }
+
+.nx-menu-panel{max-height:calc(100vh - 90px);overflow-y:auto;overscroll-behavior:contain}

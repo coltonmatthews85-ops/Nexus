@@ -245,3 +245,35 @@ def test_owner_cannot_set_module_state_as_another_user():
     with pytest.raises(PermissionError):
         owner.act(store, ADMIN, "guild_module_set", {"guild": "1", "module": "games", "enabled": False, "confirm": True})
     assert store["guilds"]["1"]["enabled_modules"]["games"] is True
+
+
+def test_owner_slash_action_can_set_module_off_and_on():
+    store = make_store()
+    management = SimpleNamespace(config=store, save_config=lambda data: None)
+    client = SimpleNamespace(tree=SimpleNamespace(add_command=lambda command: None), get_guild=lambda guild_id: None)
+    command = owner.install_commands(client, management)
+
+    async def invoke(enabled):
+        sent = []
+
+        async def send(content=None, **kwargs):
+            sent.append(content)
+
+        async def defer(**kwargs):
+            return None
+
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=int(OWNER)),
+            response=SimpleNamespace(send_message=send, defer=defer),
+            followup=SimpleNamespace(send=send),
+        )
+        await command.callback(
+            interaction, SimpleNamespace(value="guild_module_set"),
+            guild_id="1", module="games", module_enabled=enabled, confirm=True,
+        )
+        return sent
+
+    assert asyncio.run(invoke(False)) == ["Completed: guild module set."]
+    assert store["guilds"]["1"]["enabled_modules"]["games"] is False
+    assert asyncio.run(invoke(True)) == ["Completed: guild module set."]
+    assert store["guilds"]["1"]["enabled_modules"]["games"] is True

@@ -134,6 +134,50 @@ def test_every_owner_endpoint_refuses_others(user, status):
     assert not saved and "owner_audit" not in store
 
 
+
+def test_guild_info_fetches_uncached_owner_bot_join_date_and_member_count():
+    from datetime import datetime, timezone
+
+    joined = datetime(2025, 4, 3, 12, 30, tzinfo=timezone.utc)
+
+    class FakeGuild:
+        id = 123
+        name = "Metadata Test"
+        owner_id = 456
+        owner = None
+        icon = None
+        member_count = None
+        me = None
+        text_channels = []
+
+        async def fetch_member(self, user_id):
+            assert user_id == 789
+            return SimpleNamespace(joined_at=joined)
+
+    class FakeClient:
+        user = SimpleNamespace(id=789)
+
+        def get_guild(self, guild_id):
+            return FakeGuild()
+
+        def get_user(self, user_id):
+            return None
+
+        async def fetch_user(self, user_id):
+            assert user_id == 456
+            return SimpleNamespace(global_name="Actual Server Owner", name="owner")
+
+        async def fetch_guild(self, guild_id, with_counts=True):
+            assert guild_id == 123 and with_counts is True
+            return SimpleNamespace(approximate_member_count=47)
+
+    result = asyncio.run(owner.guild_info({"guilds": {}}, FakeClient(), "123"))
+    assert result["owner_id"] == "456"
+    assert result["owner_name"] == "Actual Server Owner"
+    assert result["members"] == 47
+    assert result["joined_at"] == joined.isoformat()
+    assert result["bot_present"] is True
+
 def test_owner_web_reads_and_writes():
     http, store, saved = web(OWNER)
     for kind in ("overview", "guilds", "sessions", "market", "audit"):

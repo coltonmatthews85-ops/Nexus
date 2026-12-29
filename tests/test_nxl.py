@@ -17,7 +17,8 @@ def test_percent_and_precedence():
 
 
 @pytest.mark.parametrize("bad", ["97#1 << !H", "04#5 << !T", "01%10 << !H", "01#1 ||| 02#1 << !H",
-                                 "01#1 << !O", "@MV1 x", "__import__('os')"])
+                                 "01#1 << !O", "01#1 << !T", "02#1@t << !H", "01#1@c << !H",
+                                 "@MV1 x", "__import__('os')"])
 def test_rejects(bad):
     with pytest.raises(nxl.NXLError):
         nxl.parse(bad)
@@ -139,3 +140,14 @@ def test_builder_invite_is_one_use_and_revocable():
     assert sessions.granted(config, user, "loot", {}, 4000) == []
     sessions.revoke(config, user, next(iter(config["builder_sessions"])), False)
     assert sessions.granted(config, user, "loot", {}, 2) == []
+
+
+def test_nxl_rejects_undispatched_triggers_and_limits_total_actions():
+    from bot.nxl import MAX_TOTAL_ACTIONS
+
+    with pytest.raises(nxl.NXLError, match="unsupported trigger"):
+        nxl.parse("01#1 << !E")
+    source = "\n".join("01#1|01#1|01#1|01#1|01#1|01#1|01#1|01#1 << !H" for _ in range(16))
+    assert MAX_TOTAL_ACTIONS == 120
+    with pytest.raises(nxl.NXLError, match="too many actions"):
+        nxl.parse(source)

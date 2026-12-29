@@ -8,8 +8,8 @@ import json
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
-from . import forge
-from .forge_script import VOWS, ScriptError, analyze, parse
+from . import forge, nxl
+from .forge_script import VOWS, ScriptError
 
 MAX_LIBRARY_BYTES = 900_000
 
@@ -74,10 +74,12 @@ def install(app, client, management, session, same_origin, can_build, is_admin):
                 config["forge_limit"] = value
                 await persist()
                 return view(config, True)
+            if action == "nxl_check":
+                return nxl.parse(str(body["script"]))
             script = str(body["script"])
             limit = forge.limit_of(config)
             if action == "check":
-                return analyze(parse(script))
+                return forge.inspect(script)
             if action == "test":
                 return forge.test_fight(script, int(body.get("turns", 6)), limit)
             if action != "save":

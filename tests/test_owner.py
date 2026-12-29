@@ -226,3 +226,22 @@ def test_app_serves_the_panel_and_protects_the_api():
     assert http.get("/owner").status_code == 200 and http.get("/owner.js").status_code == 200
     assert http.get("/api/owner/movesets").status_code == 401
     assert main.tree.get_command("owner") is not None
+
+
+
+def test_owner_can_set_module_state_explicitly_in_both_directions():
+    store = make_store()
+    args = {"guild": "1", "module": "games", "confirm": True}
+    owner.act(store, OWNER, "guild_module_set", {**args, "enabled": False})
+    assert store["guilds"]["1"]["enabled_modules"]["games"] is False
+    owner.act(store, OWNER, "guild_module_set", {**args, "enabled": True})
+    assert store["guilds"]["1"]["enabled_modules"]["games"] is True
+    assert "games" not in store["guilds"]["1"].get("owner_blocked_modules", [])
+    assert [r["action"] for r in store["owner_audit"][:2]] == ["guild_module_set", "guild_module_set"]
+
+
+def test_owner_cannot_set_module_state_as_another_user():
+    store = make_store()
+    with pytest.raises(PermissionError):
+        owner.act(store, ADMIN, "guild_module_set", {"guild": "1", "module": "games", "enabled": False, "confirm": True})
+    assert store["guilds"]["1"]["enabled_modules"]["games"] is True

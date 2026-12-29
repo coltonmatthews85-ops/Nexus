@@ -26,6 +26,8 @@
       "/guide",
       "/vault",
       "/forge",
+      "/builders",
+      "/movesets",
       "/community",
       "/roadmap",
       "/api/*",

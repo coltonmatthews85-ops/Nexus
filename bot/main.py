@@ -670,7 +670,7 @@ async def health():
     return {"status": "ok", "service": "nexus"}
 
 
-for _page in ("hub", "roadmap", "community", "guide", "vault", "forge"):
+for _page in ("hub", "roadmap", "community", "guide", "vault", "forge", "builders", "movesets"):
     app.add_api_route(f"/{_page}", lambda page=_page: FileResponse(WEBSITE / f"{page}.html"), include_in_schema=False)
 
 

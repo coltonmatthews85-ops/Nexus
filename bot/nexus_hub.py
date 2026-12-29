@@ -18,6 +18,8 @@ what actually gets published to Discord.
 """
 from __future__ import annotations
 
+import asyncio
+import copy
 import logging
 import os
 import time
@@ -26,7 +28,7 @@ from typing import Any, Optional
 import discord
 from discord import app_commands
 
-from . import move_history, nxl
+from . import builder_sessions, move_history, nxl
 
 log = logging.getLogger("nexus.hub")
 
@@ -1077,7 +1079,7 @@ class Hub:
         if module_key == "games":
             return [
                 self.commands[key]
-                for key in ("raid", "raid-finder")
+                for key in ("raid", "raid-finder", "builder")
                 if key in self.commands
             ]
         if module_key == "archives":
@@ -1337,6 +1339,94 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         await interaction.response.send_message(embed=_community_embed(interaction.guild), view=view, ephemeral=True)
 
     commands["community"] = community_command
+
+    # Temporary builder access is managed in Discord. Tokens are one-use,
+    # bound to one member and stored only as hashes by builder_sessions.
+    builder_group = app_commands.Group(name="builder", description="Temporary, server-scoped Raid Builder access.")
+    workspace_choices = [
+        app_commands.Choice(name="Move Sets", value="movesets"),
+        app_commands.Choice(name="Abilities", value="abilities"),
+        app_commands.Choice(name="Crates", value="crates"),
+        app_commands.Choice(name="Bosses", value="bosses"),
+        app_commands.Choice(name="Recipes", value="recipes"),
+        app_commands.Choice(name="Weapons", value="weapons"),
+        app_commands.Choice(name="Accessories & Titles", value="accessories_titles"),
+        app_commands.Choice(name="Affixes", value="affixes"),
+    ]
+
+    async def persist_builder_config(interaction: discord.Interaction, config: dict, previous_sessions: dict):
+        try:
+            future = hub.management.save_config(hub.management.config)
+            if future is not None:
+                await asyncio.wrap_future(future)
+            return True
+        except Exception:
+            config["builder_sessions"] = previous_sessions
+            log.exception("Could not persist builder access for guild %s", interaction.guild_id)
+            await _notify_error(interaction, "Builder access could not be saved. No access change was confirmed.")
+            return False
+
+    @builder_group.command(name="invite", description="Invite one member to a Raid Builder workspace temporarily.")
+    @app_commands.describe(member="The member receiving access", workspace="The workspace they may use", hours="Access duration (1–72 hours)")
+    @app_commands.choices(workspace=workspace_choices)
+    async def builder_invite(
+        interaction: discord.Interaction,
+        member: discord.Member,
+        workspace: app_commands.Choice[str],
+        hours: app_commands.Range[int, 1, builder_sessions.MAX_HOURS] = 24,
+    ):
+        guild = interaction.guild
+        actor = interaction.user
+        if guild is None or not isinstance(actor, discord.Member):
+            return await _notify_error(interaction, "Use this command inside a server.")
+        if not (actor.guild_permissions.administrator or actor.id == guild.owner_id):
+            return await _notify_error(interaction, "Only this server's owner or an Administrator can invite builders.")
+        if not hub.management.gcfg(guild.id).get("enabled_modules", {}).get("games", False):
+            return await _notify_error(interaction, "Games is disabled in this server.")
+        config = hub.management.gcfg(guild.id)
+        previous = copy.deepcopy(config.get("builder_sessions", {}))
+        try:
+            token = builder_sessions.invite(
+                config, str(member.id), [workspace.value], int(hours), str(actor.id), time.time()
+            )
+        except (TypeError, ValueError) as exc:
+            return await _notify_error(interaction, str(exc))
+        if not await persist_builder_config(interaction, config, previous):
+            return
+        message = (
+            f"You have a temporary NEXUS Raid Builder invitation for **{workspace.name}** in **{guild.name}**. "
+            f"It expires in {int(hours)} hour(s). Redeem it with /builder redeem and the token below. "
+            "The token works once and only for your Discord account."
+            f"\n\n{token}"
+        )
+        try:
+            await member.send(message)
+        except (discord.Forbidden, discord.HTTPException):
+            return await _reply(
+                interaction,
+                f"Invite saved for {member.mention}, but I couldn't DM them. Send them this one-use token privately:\n{token}",
+            )
+        await _reply(interaction, f"Temporary {workspace.name} access invite sent to {member.mention}. It expires in {int(hours)} hour(s).")
+
+    @builder_group.command(name="redeem", description="Redeem a one-use Raid Builder invitation sent to you.")
+    @app_commands.describe(token="The private one-use token from your invitation")
+    async def builder_redeem(interaction: discord.Interaction, token: str):
+        guild = interaction.guild
+        if guild is None or not isinstance(interaction.user, discord.Member):
+            return await _notify_error(interaction, "Use this command inside the server where you were invited.")
+        if not hub.management.gcfg(guild.id).get("enabled_modules", {}).get("games", False):
+            return await _notify_error(interaction, "Games is disabled in this server.")
+        config = hub.management.gcfg(guild.id)
+        previous = copy.deepcopy(config.get("builder_sessions", {}))
+        try:
+            builder_sessions.redeem(config, str(interaction.user.id), token.strip(), time.time())
+        except (TypeError, ValueError) as exc:
+            return await _notify_error(interaction, str(exc))
+        if not await persist_builder_config(interaction, config, previous):
+            return
+        await _reply(interaction, "Builder invitation redeemed. Your temporary workspace access is now active.")
+
+    commands["builder"] = builder_group
 
     @app_commands.command(name="setup", description="Open the Setup Console for moderation, roles, welcome, tickets and more.")
     async def setup_command(interaction: discord.Interaction):

@@ -9,7 +9,7 @@
   <script defer src="/motion.js"></script>
   <script defer src="/nexus-fx.js?v=6"></script>
   <script defer src="/guide-data.js?v=4"></script>
-  <script defer src="/nexus-nav.js?v=7"></script>
+  <script defer src="/nexus-nav.js?v=8"></script>
   <link rel="stylesheet" href="/preview-blue.css?v=1">
   <link rel="stylesheet" href="/motion.css?v=1">
   <link rel="stylesheet" href="/theme.css?v=5">
@@ -50,12 +50,19 @@
       <div class="row"><button type="button" id="test" class="quiet">Test on a dummy</button><button type="button" id="save" class="primary-button">Save technique</button></div>
       <pre id="result" aria-live="polite"></pre>
     </section>
+    <section class="panel fg">
+      <strong>NXL checker</strong>
+      <p class="muted">Check a rule here. To use it in raids, paste it into the Code tab and save. Fights run !M, !H, !D_PRE and !D.</p>
+      <textarea id="nxl" spellcheck="false" aria-label="NXL script" style="min-height:8rem" placeholder="01#150|02#50 || ~t.hp+>0 &lt;&lt; !H"></textarea>
+      <div class="row"><button type="button" id="nxl-check" class="quiet">Check NXL</button></div>
+      <pre id="nxl-result" aria-live="polite"></pre>
+    </section>
     <section class="panel row" id="admin" hidden>
       <label>Most damage or healing per action (0 = no limit)<input id="limit" type="number" min="0" style="width:12rem"></label>
       <button type="button" id="set-limit" class="quiet">Set limit</button>
     </section>
   </div>
 </main>
-<script src="/forge.js?v=1"></script>
+<script src="/forge.js?v=2"></script>
 </body>
 </html>

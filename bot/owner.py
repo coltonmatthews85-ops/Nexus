@@ -510,11 +510,15 @@ def install_commands(client, management) -> app_commands.Command:
             if not guild_id or not name:
                 return await interaction.response.send_message("Enter the server ID and exact Move Set name.", ephemeral=True)
             if selected == "moveset_rollback":
+                parts = extra.split()
+                if len(parts) != 2 or parts[1].upper() != "YES":
+                    return await interaction.response.send_message("Enter the version followed by YES in the final field (for example: 3 YES).", ephemeral=True)
                 try:
-                    args["version"] = int(extra)
+                    args["version"] = int(parts[0])
                 except ValueError:
-                    return await interaction.response.send_message("Enter the target version number in the final field.", ephemeral=True)
-            if selected in CONFIRM:
+                    return await interaction.response.send_message("The first value in the final field must be a version number.", ephemeral=True)
+                args["confirm"] = True
+            elif selected in CONFIRM:
                 if extra.upper() != "YES":
                     return await interaction.response.send_message("Nothing changed. Type YES in the final field to confirm this action.", ephemeral=True)
                 args["confirm"] = True
@@ -530,11 +534,13 @@ def install_commands(client, management) -> app_commands.Command:
             if not guild_id or module not in MODULES:
                 return await interaction.response.send_message("Enter a server ID and a valid module key.", ephemeral=True)
             if selected == "guild_module_set":
-                if extra.casefold() not in {"on", "off", "true", "false"}:
-                    return await interaction.response.send_message("For Set module state, enter ON or OFF in the final field.", ephemeral=True)
-                args["enabled"] = extra.casefold() in {"on", "true"}
-            if selected in CONFIRM:
-                if extra.upper() != "YES" and selected != "guild_module_set":
+                parts = extra.split()
+                if len(parts) != 2 or parts[0].casefold() not in {"on", "off", "true", "false"} or parts[1].upper() != "YES":
+                    return await interaction.response.send_message("Enter ON YES or OFF YES in the final field.", ephemeral=True)
+                args["enabled"] = parts[0].casefold() in {"on", "true"}
+                args["confirm"] = True
+            elif selected in CONFIRM:
+                if extra.upper() != "YES":
                     return await interaction.response.send_message("Nothing changed. Type YES in the final field to confirm this action.", ephemeral=True)
                 args["confirm"] = True
             args["reason"] = "Requested from Discord owner panel"
@@ -548,10 +554,10 @@ def install_commands(client, management) -> app_commands.Command:
         if selected == "session_revoke":
             if not guild_id or not extra:
                 return await interaction.response.send_message("Enter the server ID and session ID in the final field.", ephemeral=True)
-            args["id"] = extra
-            if extra.upper() != "YES" and False:
-                return
-            # Revocation is protected by the explicit owner-only panel and session ID.
+            parts = extra.split()
+            if len(parts) != 2 or parts[1].upper() != "YES":
+                return await interaction.response.send_message("Enter the session ID followed by YES in the final field.", ephemeral=True)
+            args["id"] = parts[0]
             args["confirm"] = True
             await interaction.response.defer(ephemeral=True, thinking=True)
             try:
@@ -568,7 +574,7 @@ def install_commands(client, management) -> app_commands.Command:
             self.guild_id = discord.ui.TextInput(label="Server ID", required=selected not in {"vault_moveset", "movesets"})
             self.user_id = discord.ui.TextInput(label="User ID (if needed)", required=selected in {"player_info", "vault_moveset"})
             self.name = discord.ui.TextInput(label="Move Set name", required=selected in {"moveset", "vault_moveset"} or selected.startswith("moveset_"))
-            self.search_text = discord.ui.TextInput(label="Search text (optional)", required=False)
+            self.search_text = discord.ui.TextInput(label="Search text or module key", required=False)
             extra_label = "Version / session ID / YES to confirm / ON or OFF"
             self.extra = discord.ui.TextInput(label=extra_label, required=selected in {"moveset_rollback", "session_revoke", "guild_module_set", "guild_disable", "guild_enable", "moveset_disable", "moveset_archive"})
             for item in (self.guild_id, self.user_id, self.name, self.search_text, self.extra):

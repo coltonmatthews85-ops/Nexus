@@ -941,6 +941,7 @@
     grid.append(fText('Short description', 'Optional sentence shown with the crate.', 'description', record.description || '', { placeholder: 'A rare reward cache', maxlength: 300 }));
     grid.append(fNumber('Shop price', 'How much it costs if you enable shop sales. Leave 0 if not sold.', 'shop_price', record.shop_price ?? 750, { min: 0 }));
     grid.append(fNumber('Shop stock', 'How many the shop keeps in stock when shop sales are enabled.', 'shop_stock', record.shop_stock ?? 5, { min: 0 }));
+    grid.append(fNumber('Pity guarantee', 'After this many openings in a row without the rarest item, the next one is guaranteed. 0 turns it off.', 'pity', record.pity ?? 0, { min: 0 }));
     const shopToggle = el('input', { type: 'checkbox', 'data-field': 'shop_enabled' });
     shopToggle.checked = !!record.shop_enabled;
     grid.append(checkbox(shopToggle, 'Can players buy this crate in the shop?', 'Leave off if the crate is only earned from raid bosses.'));
@@ -1036,6 +1037,7 @@
       crateRecord.description = String(readField(root, 'description') || '').trim();
       crateRecord.shop_enabled = !!readField(root, 'shop_enabled');
       crateRecord.shop_price = Math.max(0, num(readField(root, 'shop_price'), 0));
+      crateRecord.pity = Math.max(0, Math.floor(num(readField(root, 'pity'), 0)));
       crateRecord.shop_stock = Math.max(0, Math.floor(num(readField(root, 'shop_stock'), 0)));
       crateRecord.drops = drops;
       const crateId = editor.mode === 'edit' ? editor.key : uniqueKey(crates, slugify(name, 'crate'));

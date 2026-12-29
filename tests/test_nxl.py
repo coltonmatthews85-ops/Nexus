@@ -151,3 +151,18 @@ def test_nxl_rejects_undispatched_triggers_and_limits_total_actions():
     assert MAX_TOTAL_ACTIONS == 120
     with pytest.raises(nxl.NXLError, match="too many actions"):
         nxl.parse(source)
+
+
+def test_crate_opening_is_idempotent_for_the_same_operation():
+    import random
+    from bot import crates
+
+    crate = {"drops": [{"name": "Shard", "weight": 1, "quantity": 2}]}
+    record = {"crates": {"starter": 2}, "items": {}}
+    first = crates.open_one(crate, record, "starter", random.Random(5), operation="discord-interaction-1")
+    snapshot = {"crates": dict(record["crates"]), "items": dict(record["items"])}
+    retry = crates.open_one(crate, record, "starter", random.Random(999), operation="discord-interaction-1")
+    assert retry == first
+    assert record["crates"] == snapshot["crates"]
+    assert record["items"] == snapshot["items"]
+    assert len(record["crate_ops"]) == 1

@@ -96,13 +96,13 @@
     el("p", { textContent: `${data.rows.length} server(s) currently known to NEXUS. Servers without saved NEXUS data are still listed.` }),
     table(data.rows, ["name", "id", "owner_name", "owner_id", "members", "joined_at", "bot_present", "owner_disabled"], (row) => [
       button("Inspect", () => guild(row.id), true),
-      row.bot_present ? button("Create invite", async () => {
+      row.bot_present ? button("Join server", async () => {
         try {
           status.textContent = "Creating a one-use invite…";
           const r = await fetch(`/api/owner/invite/${encodeURIComponent(row.id)}`, { method: "POST" });
           const d = await r.json();
           if (!r.ok) throw new Error(d.detail || "Could not create invite.");
-          status.textContent = `Invite ready for #${d.channel}. It expires in 24 hours and can be used once.`;
+          status.textContent = `Server invite ready from #${d.channel}. Opening Discord so you can join.`;
           window.open(d.url, "_blank", "noopener");
         } catch (e) { status.textContent = e.message; }
       }) : null

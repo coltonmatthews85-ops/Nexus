@@ -47,6 +47,10 @@ from . import games as games_code
 from . import arena
 from . import vault
 from . import forge_api
+from . import movesets
+from . import crafting
+from . import market
+from . import builder_sessions
 from . import roadmap
 from . import community_hub
 from . import wrapped
@@ -701,6 +705,10 @@ async def _can_forge(session_data: dict, guild_id: str) -> bool:
 
 forge_api.install(app, client, management, _session, _same_origin, _can_forge,
                   lambda data, guild_id: _verify_guild_admin_access(data, guild_id))
+movesets.install(app, client, management, _session, _same_origin)
+crafting.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
+market.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
+builder_sessions.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
 arena.install(app, client, management, _session, _same_origin)
 app.add_api_route("/arena", lambda: FileResponse(WEBSITE / "arena.html"), include_in_schema=False)
 
@@ -912,6 +920,19 @@ def _games_access_error(auth_status: int, auth_data, default: str) -> str:
 
 
 async def _raid_permission(session_data: dict, guild_id: str, builder: str, default_message: str):
+    """Role-based access first, then a live temporary builder session."""
+    result = await _role_permission(session_data, guild_id, builder, default_message)
+    if result[0] or not str(guild_id).isdecimal():
+        return result
+    guild = client.get_guild(int(guild_id))
+    uid = str(session_data["user"]["id"])
+    if guild is None or guild.get_member(int(uid)) is None:
+        return result
+    workspaces = builder_sessions.granted(management.gcfg(guild.id), uid, builder, RAID_BUILDER_WORKSPACE, time.time())
+    return (True, "builder", workspaces, None, 200) if workspaces else result
+
+
+async def _role_permission(session_data: dict, guild_id: str, builder: str, default_message: str):
     """Resolve a user's Raid Workshop role for one server.
 
     Returns (allowed, role, workspaces, message, status_code).

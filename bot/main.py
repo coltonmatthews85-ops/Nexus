@@ -139,7 +139,7 @@ async def help_command(interaction: discord.Interaction, module: str | None = No
         "server management": ("Server Management", "Everyday moderation and community tools live in Discord panels: /nexus opens the Control Center, /mod opens the Moderation Console, /server opens lookups and AFK, /community handles suggestions, polls and announcements, and /setup launches AutoMod, Roles, Welcome, Tickets, Events and Logging panels. Deep configuration (module switches, appearance, welcome design, AutoMod tuning) stays on the web dashboard."),
         "echo": ("Echo", "Address Echo by its configured name in chat, then ask about commands, rules, tickets, staff, links, or other configured information. Owners customize its starters and responses on the website."),
         "archives": ("Archive", "/archive list opens the interactive Archive Library where you can read books and quotes in Discord. Use /archive conversation with first and last message links to save a book (Managers can add a cover on the dashboard), /archive search to find records, /archive unshelve to recall a book by name, and /quote or the Quote message app to save quotes."),
-        "games": ("Games", "/raid opens the Raid Console. Raid Managers can open a lobby, players press Join, managers press Start, and everyone attacks with the Attack button. You can also use /raid action:Open lobby|Join lobby|Start battle|Attack boss|Raid status|Inventory|Leaderboard. Builder roles still create raid content in the Raid Workshop on the website."),
+        "games": ("Games", "`/raid` opens a lobby in the configured Raid Channel. Players join from the raid post; Raid Managers start the battle, and players use the attack controls. For other actions, run `/raid` and choose an action such as Raid status, Inventory, or Leaderboard. Builder roles create raid content in the Raid Workshop on the NEXUS dashboard."),
     }
     if module:
         key = module.strip().casefold()
@@ -800,7 +800,7 @@ async def discord_callback(request: Request):
                 elif oauth_error in {"invalid_grant", "invalid_request"}:
                     detail = "Discord rejected the sign-in code. Check that the redirect URI exactly matches the Discord Developer Portal and start a fresh sign-in."
                 else:
-                    detail = "Discord rejected the OAuth token exchange. Check the NEXUS Render logs for the safe OAuth error code."
+                    detail = "Discord rejected the OAuth token exchange. Check the NEXUS server console logs for the safe OAuth error code."
                 return JSONResponse({"detail": detail}, status_code=502)
             access_token = token_data["access_token"]
             async with session.get(

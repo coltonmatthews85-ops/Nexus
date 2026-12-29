@@ -1271,24 +1271,27 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         channel="Channel for lock, unlock, or slowmode",
     )
     @app_commands.choices(action=[
+        # Member actions
         app_commands.Choice(name="Warn member", value="warn"),
         app_commands.Choice(name="Timeout member", value="timeout"),
+        app_commands.Choice(name="Remove timeout", value="unmute"),
         app_commands.Choice(name="Kick member", value="kick"),
         app_commands.Choice(name="Ban member", value="ban"),
         app_commands.Choice(name="Unban user", value="unban"),
-        app_commands.Choice(name="Remove timeout", value="unmute"),
         app_commands.Choice(name="Jail member", value="jail"),
         app_commands.Choice(name="Release from jail", value="unjail"),
-        app_commands.Choice(name="Add staff note", value="note"),
-        app_commands.Choice(name="View mod history", value="history"),
-        app_commands.Choice(name="View warnings", value="warnings"),
-        app_commands.Choice(name="Clear warnings", value="clear_warnings"),
         app_commands.Choice(name="Change nickname", value="nickname"),
-        app_commands.Choice(name="Purge messages", value="purge"),
-        app_commands.Choice(name="Set slowmode", value="slowmode"),
+        # Cases and staff records
+        app_commands.Choice(name="View warnings", value="warnings"),
+        app_commands.Choice(name="View mod history", value="history"),
+        app_commands.Choice(name="Add staff note", value="note"),
+        app_commands.Choice(name="Clear warnings", value="clear_warnings"),
+        app_commands.Choice(name="Report to staff", value="report"),
+        # Channel and message controls
         app_commands.Choice(name="Lock channel", value="lock"),
         app_commands.Choice(name="Unlock channel", value="unlock"),
-        app_commands.Choice(name="Report to staff", value="report"),
+        app_commands.Choice(name="Set slowmode", value="slowmode"),
+        app_commands.Choice(name="Purge messages", value="purge"),
     ])
     async def mod_command(
         interaction: discord.Interaction,

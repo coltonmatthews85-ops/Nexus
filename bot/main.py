@@ -920,7 +920,7 @@ RAID_BUILDER_FIELDS = {
     "crates": {"custom_crates"},
     "bosses": {"custom_bosses"},
     "accessories": {"custom_accessories"},
-    "abilities": {"custom_abilities"},
+    "abilities": {"custom_abilities", "custom_synergies"},
     "synergies": {"custom_synergies"},
     "items": {"custom_items"},
     "weapons": {"custom_items"},

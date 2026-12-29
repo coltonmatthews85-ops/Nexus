@@ -893,28 +893,41 @@ async def dashboard_guilds(request: Request, response: Response):
 # content in their assigned workspaces. Only Administrators can delete content,
 # edit boss rewards, or change server-wide Raid Setup.
 RAID_WORKSPACES = {
-    "combat": ("custom_techniques", "custom_abilities", "custom_synergies"),
-    "loot": ("custom_crates", "custom_items", "custom_accessories"),
-    "encounters": ("custom_bosses", "custom_enemies"),
-    "progression": ("custom_progression",),
+    "movesets": ("custom_techniques",),
+    "abilities": ("custom_abilities", "custom_synergies"),
+    "crates": ("custom_crates",),
+    "bosses": ("custom_bosses", "custom_enemies"),
+    "recipes": ("custom_recipes",),
+    "weapons": ("custom_items",),
+    "accessories_titles": ("custom_accessories", "custom_titles", "custom_progression"),
+    "affixes": ("custom_affixes",),
 }
 RAID_BUILDER_WORKSPACE = {
-    "techniques": "combat", "abilities": "combat", "synergies": "combat",
-    "crates": "loot", "items": "loot", "accessories": "loot",
-    "bosses": "encounters", "enemies": "encounters",
-    "progression": "progression",
+    "movesets": "movesets", "techniques": "movesets",
+    "abilities": "abilities", "synergies": "abilities",
+    "crates": "crates", "bosses": "bosses", "enemies": "bosses",
+    "recipes": "recipes", "items": "weapons", "weapons": "weapons",
+    "accessories": "accessories_titles", "titles": "accessories_titles",
+    "progression": "accessories_titles", "affixes": "affixes",
+    # Old combined workspace URLs remain valid during the transition.
+    "combat": "movesets", "loot": "crates", "encounters": "bosses",
 }
 RAID_ADMIN_BUILDERS = {"rewards", "manage", "setup"}
 RAID_BUILDER_KEYS = set(RAID_BUILDER_WORKSPACE) | set(RAID_WORKSPACES) | RAID_ADMIN_BUILDERS | {"simulator"}
 RAID_BUILDER_FIELDS = {
-    "techniques": {"custom_techniques"},
+    "movesets": {"custom_techniques"},
+    "techniques": {"custom_techniques"},  # legacy builder key
     "crates": {"custom_crates"},
     "bosses": {"custom_bosses"},
     "accessories": {"custom_accessories"},
     "abilities": {"custom_abilities"},
     "synergies": {"custom_synergies"},
     "items": {"custom_items"},
+    "weapons": {"custom_items"},
     "enemies": {"custom_enemies"},
+    "recipes": {"custom_recipes"},
+    "titles": {"custom_titles"},
+    "affixes": {"custom_affixes"},
     "progression": {"custom_progression"},
     "rewards": {"custom_bosses"},
     "manage": {
@@ -922,6 +935,7 @@ RAID_BUILDER_FIELDS = {
         "raid_manager_role_ids", "builder_access", "raid_channel_id", "raid_settings",
         "custom_techniques", "custom_crates", "custom_bosses", "custom_accessories",
         "custom_abilities", "custom_synergies", "custom_items", "custom_enemies", "custom_progression",
+        "custom_recipes", "custom_titles", "custom_affixes",
     },
 }
 for _workspace, _fields in RAID_WORKSPACES.items():
@@ -982,7 +996,7 @@ async def _role_permission(session_data: dict, guild_id: str, builder: str, defa
 
 def _raid_permissions_payload(role: str, workspaces) -> dict:
     is_admin = role == "admin"
-    ordered = [ws for ws in ("combat", "loot", "encounters", "progression") if ws in (workspaces or [])]
+    ordered = [ws for ws in ("movesets", "abilities", "crates", "bosses", "recipes", "weapons", "accessories_titles", "affixes") if ws in (workspaces or [])]
     if is_admin:
         ordered = list(RAID_WORKSPACES)
     return {

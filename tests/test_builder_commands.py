@@ -72,6 +72,10 @@ def test_builder_invite_is_persisted_and_redeemed_by_the_named_member():
     assert next(iter(config["builder_sessions"].values()))["active"] is True
     assert next(iter(config["builder_sessions"].values()))["token"] == ""
     redeem_interaction.response.send_message.assert_awaited_once()
+    response_text = redeem_interaction.response.send_message.await_args.kwargs["content"]
+    assert "Crates" in response_text
+    assert "[Open your Crates Builder]" in response_text
+    assert "https://nexus.nexus-bot.workers.dev/raids?guild_id=12345678901234567&workspace=loot&section=crates" in response_text
 
 
 def test_builder_invite_rejects_non_admin_and_does_not_create_a_session():

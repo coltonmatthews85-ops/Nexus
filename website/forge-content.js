@@ -11,6 +11,24 @@
     synergies: ["combat", "synergy", [text("name", "Name"), text("description", "Description"), ["techniques", "Techniques (comma separated)", "list"]]],
   };
   const REWARDS = [num("coin_reward", "Coins", 500), num("xp_reward", "XP", 350), text("crate_drop", "Crate ID dropped"), num("crate_drop_chance_pct", "Crate chance %"), num("crate_min", "Fewest crates", 1), num("crate_max", "Most crates", 2), text("unlock_technique", "Unlocks technique")];
+  const needs = [["needs", "Ingredients, one per line as Item: amount", "needs"], text("result", "Makes"), num("quantity", "How many", 1), num("coins", "Coin cost")];
+  Object.assign(TYPES, {
+    bosses: ["bosses", "boss", TYPES.bosses[2]], crates: ["crates", "crate", TYPES.crates[2]],
+    items: ["items", "weapon", basic], accessories: ["accessories", "accessory", basic], enemies: ["enemies", "enemy", basic],
+    abilities: ["abilities", "ability", TYPES.abilities[2]], synergies: ["synergies", "synergy", TYPES.synergies[2]],
+    recipes: ["recipes", "recipe", [text("name", "Name"), ...needs]], titles: ["titles", "title", basic], affixes: ["affixes", "affix", basic],
+  });
+  const SECTIONS = {
+    movesets: ["Moveset Builder", []], abilities: ["Ability Builder", ["abilities", "synergies"]], crates: ["Crate Builder", ["crates"]],
+    bosses: ["Boss Builder", ["bosses", "enemies"]], recipes: ["Recipe Builder", ["recipes"]], weapons: ["Weapon Builder", ["items"]],
+    accessories_titles: ["Accessories & Titles Builder", ["accessories", "titles"]], affixes: ["Affix Builder", ["affixes"]],
+  };
+  const query = new URLSearchParams(location.search);
+  const old = { combat: "movesets", loot: "crates", encounters: "bosses", progression: "accessories_titles", techniques: "movesets", items: "weapons" };
+  const asked = query.get("section") || query.get("workspace") || "movesets";
+  const section = SECTIONS[asked] ? asked : SECTIONS[old[asked]] ? old[asked] : "movesets";
+  window.forgeSection = section;
+  const labels = { items: "Weapons" };
   let data;
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const button = (label, click) => el("button", { type: "button", textContent: label, onclick: click });
@@ -56,7 +74,9 @@
     const draft = structuredClone(record || {}), fields = [...TYPES[kind()][2]];
     if (kind() === "bosses" && data.permissions?.can_edit_rewards !== false) fields.push(...REWARDS);
     const inputs = fields.map(([name, label, type, start]) => {
-      const input = el("input", { type: type === "number" ? "number" : "text", value: draft[name] ?? (type === "number" ? start : "") });
+      const input = type === "needs" ? el("textarea", { rows: 4, value: Object.entries(draft.needs || {}).map(([k, v]) => `${k}: ${v}`).join("\n") })
+        : el("input", { type: type === "number" ? "number" : "text", value: draft[name] ?? (type === "number" ? start : "") });
+      if (kind() === "recipes" && name === "name") { input.value = key; input.readOnly = Boolean(record); }
       if (type === "list") input.value = (draft[name] || []).join(", ");
       return [name, type, input, el("label", {}, label, input)];
     });
@@ -71,7 +91,7 @@
     };
     if (kind() === "crates") (draft.drops || []).forEach(addDrop);
     const submit = () => {
-      for (const [name, type, input] of inputs) draft[name] = type === "number" ? Number(input.value) : type === "list" ? input.value.split(",").map(s => s.trim()).filter(Boolean) : input.value.trim();
+      for (const [name, type, input] of inputs) draft[name] = type === "needs" ? Object.fromEntries(input.value.split("\n").map(l => l.split(":")).filter(p => p.length === 2 && p[0].trim()).map(([k, v]) => [k.trim(), Number(v)])) : type === "number" ? Number(input.value) : type === "list" ? input.value.split(",").map(s => s.trim()).filter(Boolean) : input.value.trim();
       if (!draft.name) return status("Give it a name.");
       if (kind() === "crates") draft.drops = [...drops.children].map(row => {
         const [item, weight, min, max] = [...row.querySelectorAll("input")].map(i => i.value);
@@ -83,7 +103,7 @@
           if (fresh.some((x, i) => i !== at && x.name === draft.name)) throw new Error("That name is already used.");
           if (at >= 0) fresh[at] = draft; else fresh.push(draft);
         } else {
-          let id = key || draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "entry";
+          let id = key || (kind() === "recipes" ? draft.name : "") || draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "entry";
           if (!key) while (fresh[id]) id += "-2";
           fresh[id] = draft;
         }
@@ -92,13 +112,25 @@
     $("content-edit").replaceChildren(el("div", { className: "row" }, ...inputs.map(i => i[3])), drops,
       el("div", { className: "row" }, ...(kind() === "crates" ? [button("+ Add drop", () => addDrop())] : []), button("Save", submit)));
   }
-  $("kind").replaceChildren(...Object.keys(TYPES).map(k => new Option(k[0].toUpperCase() + k.slice(1), k)));
+  const kinds = SECTIONS[section][1];
+  $("title").textContent = SECTIONS[section][0];
+  document.title = `${SECTIONS[section][0]} · NEXUS`;
+  $("content-panel").hidden = !kinds.length;
+  $("kind").replaceChildren(...kinds.map(k => new Option(labels[k] || k[0].toUpperCase() + k.slice(1), k)));
   $("kind").onchange = load;
+  async function nav() {
+    const guild = $("server").value;
+    $("builder-nav").replaceChildren();
+    $("raid-setup").href = `/raid-setup?guild_id=${guild}&workspace=setup`;
+    let open = [];
+    try { open = (await call(`/api/builder-access/${guild}`)).workspaces; } catch (e) { status(e.message); }
+    if (guild !== $("server").value) return;
+    $("builder-nav").replaceChildren(...open.filter(w => SECTIONS[w]).map(w => el("a", {
+      href: `/forge?guild_id=${guild}&section=${w}`, textContent: SECTIONS[w][0].replace(" Builder", ""),
+      className: w === section ? "on" : "" })));
+    if (kinds.length) load();
+  }
   $("content-add").onclick = () => data && edit("", null);
-  $("server").addEventListener("change", load);
-  new MutationObserver(() => {
-    $("raid-setup").href = "/raid-setup?guild_id=" + $("server").value + "&workspace=setup";
-    setTimeout(load);
-  }).observe($("server"), { childList: true });
-  $("server").addEventListener("change", () => { $("raid-setup").href = "/raid-setup?guild_id=" + $("server").value + "&workspace=setup"; });
+  $("server").addEventListener("change", nav);
+  new MutationObserver(() => setTimeout(nav)).observe($("server"), { childList: true });
 })();

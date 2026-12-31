@@ -40,24 +40,6 @@
       domain: { name: "Sealed Shrine", rounds: 3, rules: [rule([action("hit", { amount: 25 }), action("weaken", { tag: "pressure", amount: 30, turns: 2 })])] } },
     "Mirror Stance (counter)": { rules: [rule([action("hit", { amount: 20 })]), rule([action("block", { amount: 50 }), action("hit", { amount: 25 })], { on: "hurt", when: "chance", value: 60 })] },
   };
-  const CODE_TEMPLATE = `# Three seals, then release. Variables last for the whole fight.
-cost 10
-
-on use {
-  set seals = seals + 1
-  if seals < 3 {
-    hit 10
-    say "Seal formed"
-  } else {
-    hit 60 + 15 * stacks(boss, "scorch")
-    repeat 3 { apply boss "scorch" damage 6 max 9 for 3 }
-    set seals = 0
-  }
-}
-
-on hurt {
-  if hp_pct(self) < 30 and chance(50) { block 75  say "Substitution!" }
-}`;
   const REFERENCE = `Sections:  cost N   cooldown N   vow once|desperate|blood|slow|no_healing
   on use { }     when you attack
   on hurt { }    when the boss hits you (hit = counter, block N = % blocked)
@@ -95,6 +77,8 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
     rules: (b.rules || []).map(r => ({ ...r, actions: r.actions || [] })),
     domain: b.domain ? { ...b.domain, rules: (b.domain.rules || []).map(r => ({ ...r, actions: r.actions || [] })) } : null });
 
+  const scriptBox = $("script"), codeNote = $("code-note");
+  const advanced = $("advanced"), advancedHome = advanced.parentNode, advancedNext = advanced.nextSibling;
   let data = { techniques: {}, vows: {} }, blocks = blank(), mode = "blocks", revision = "", opened = "", timer, dirty = false;
 
   async function call(path, body) {
@@ -105,7 +89,9 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
   }
   const api = body => call("/api/forge/" + $("server").value, body);
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-  const script = () => mode === "blocks" ? compile(blocks) : $("script").value;
+  const script = () => mode === "blocks" ? compile(blocks) : scriptBox.value;
+  // Without Advanced Coding only the blocks are sent, and the server builds the script itself.
+  const content = () => data.allow_code ? { script: script() } : { blocks };
 
   function input(label, object, key, type = "number", after) {
     const box = el("input", { type, value: object[key] ?? "" });
@@ -145,9 +131,7 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
   }
 
   function draw() {
-    $("tab-blocks").classList.toggle("on", mode === "blocks");
-    $("tab-code").classList.toggle("on", mode === "code");
-    $("blocks").hidden = mode !== "blocks"; $("code").hidden = mode !== "code";
+    $("blocks").hidden = mode !== "blocks"; $("tab-blocks").hidden = mode !== "code";
     if (mode !== "blocks") return;
     const vows = el("div", { className: "row" }, el("strong", { textContent: "Vows:" }));
     for (const [key, vow] of Object.entries(data.vows)) {
@@ -181,7 +165,7 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
-        const info = await api({ action: "check", script: script() });
+        const info = await api({ action: "check", ...content() });
         $("rank").textContent = `Forge rank: ${info.rank} · +${Math.round((info.rank_bonus + info.vow_bonus) * 100)}% damage (rank ${Math.round(info.rank_bonus * 100)}%, vows ${Math.round(info.vow_bonus * 100)}%)`;
       } catch (e) { $("rank").textContent = e.message; }
     }, 400);
@@ -192,51 +176,60 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
     $("name").value = name; $("statement").value = saved?.statement || "";
     const visual = template || saved?.blocks;
     mode = visual || !saved?.script ? "blocks" : "code";
+    $("save").disabled = Boolean(saved?.locked);
+    if (mode === "code") advanced.open = true;
     blocks = normal(visual || blank());
-    $("script").value = saved?.script || compile(blocks);
-    $("code-note").textContent = saved && !saved.script ? "This is an older technique. Saving here replaces its old effects with what you build." : "";
+    scriptBox.value = saved?.script || compile(blocks);
+    codeNote.textContent = "";
+    $("note").textContent = saved?.locked ? "This Moveset was written in Advanced Coding. Your invitation doesn't include it, so you can't replace it here."
+      : saved && !saved.script && data.allow_code ? "This is an older Moveset. Saving here replaces its old effects with what you build." : "";
     $("result").textContent = ""; draw(); changed(); dirty = false;
   }
   function fill() {
-    $("open").replaceChildren(new Option("New technique", ""), ...Object.keys(data.techniques).sort().map(n => new Option(n, n)));
+    $("open").replaceChildren(new Option("New Moveset", ""), ...Object.keys(data.techniques).sort().map(n => new Option(n, n)));
     $("admin").hidden = !data.admin; $("limit").value = data.limit;
   }
+  function codeAccess() {
+    if (data.allow_code) { if (!advanced.isConnected) advancedHome.insertBefore(advanced, advancedNext); }
+    else advanced.remove();
+  }
   async function load() {
+    if (window.forgeSection !== "movesets") { advanced.remove(); $("status").textContent = ""; return; }
     $("app").hidden = false; $("status").textContent = "Loading…";
-    try { data = await api(); fill(); show("", null, blank()); $("status").textContent = ""; }
+    try { data = await api(); codeAccess(); advanced.open = false; fill(); show("", null, blank()); $("status").textContent = ""; }
     catch (e) { $("status").textContent = e.message; data = { techniques: {}, vows: {} }; }
   }
   const sure = () => !dirty || confirm("Discard your unsaved changes?");
 
   $("open").onchange = () => { if (!sure()) return $("open").value = opened; const n = $("open").value; show(n, data.techniques[n], n ? null : blank()); };
-  $("template").replaceChildren(new Option("Choose…", ""), ...Object.keys(TEMPLATES).map(n => new Option(n)), new Option("Seal Chain (code)"));
+  $("template").replaceChildren(new Option("Choose…", ""), ...Object.keys(TEMPLATES).map(n => new Option(n)));
   $("template").onchange = () => {
     const pick = $("template").value; $("template").value = "";
     if (!pick || !sure()) return;
-    if (pick.endsWith("(code)")) { mode = "code"; $("script").value = CODE_TEMPLATE; draw(); }
-    else { mode = "blocks"; blocks = normal({ ...blank(), ...TEMPLATES[pick] }); draw(); }
+    mode = "blocks"; blocks = normal({ ...blank(), ...TEMPLATES[pick] }); draw();
     changed();
   };
-  $("tab-code").onclick = () => { if (mode === "blocks") { $("script").value = compile(blocks); mode = "code"; $("code-note").textContent = "This is your blocks as code. Edit freely."; draw(); } };
   $("tab-blocks").onclick = () => {
-    if (mode === "code" && $("script").value !== compile(blocks) && !confirm("Blocks can't read hand-written code. Go back to your last blocks and drop the code changes?")) return;
+    if (mode === "code" && scriptBox.value !== compile(blocks) && !confirm("The simple editor can't read hand-written code. Go back to your last blocks and drop the code changes?")) return;
     mode = "blocks"; draw(); changed();
   };
-  $("script").oninput = changed;
+  // Opening Advanced Coding shows the current moves as code; typing there takes over from the simple editor.
+  advanced.ontoggle = () => { if (advanced.open && mode === "blocks") scriptBox.value = compile(blocks); };
+  scriptBox.oninput = () => { if (mode !== "code") { mode = "code"; draw(); } changed(); };
   $("name").oninput = $("statement").oninput = () => dirty = true;
   $("test").onclick = async () => {
     try {
-      const out = await api({ action: "test", script: script(), turns: 8 });
+      const out = await api({ action: "test", ...content(), turns: 8 });
       $("result").textContent = [...out.log, `Total: ${out.total} damage`].join("\n");
     } catch (e) { $("result").textContent = e.message; }
   };
   $("save").onclick = async () => {
     const name = $("name").value.trim().replace(/\s+/g, " ");
     try {
-      data = await api({ action: "save", name, script: script(), statement: $("statement").value,
+      data = await api({ action: "save", name, ...content(), statement: $("statement").value,
         blocks: mode === "blocks" ? blocks : null, revision: name === opened ? revision : "" });
-      fill(); opened = name; revision = data.techniques[name].revision; $("open").value = name; dirty = false;
-      $("result").textContent = `Saved “${name}”. Give it to players through a boss reward in the Raid Workshop.`;
+      codeAccess(); fill(); opened = name; revision = data.techniques[name].revision; $("open").value = name; dirty = false;
+      $("result").textContent = `Saved “${name}”. Give it to players through a boss reward in the Boss Builder.`;
     } catch (e) { $("result").textContent = e.message; }
   };
   $("set-limit").onclick = async () => {
@@ -262,5 +255,5 @@ apply self "..." damage N acts like a clone: it hits the boss at the end of each
       $("server").value = wanted;
     }
     load();
-  }).catch(e => { $("status").textContent = e.message + " "; $("status").append(el("a", { href: "/auth/discord/login?next=/forge", textContent: "Sign in" })); });
+  }).catch(e => { $("status").textContent = e.message + " "; $("status").append(el("a", { href: "/auth/discord/login?next=" + encodeURIComponent(location.pathname + location.search), textContent: "Sign in" })); });
 })();

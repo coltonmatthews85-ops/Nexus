@@ -102,7 +102,7 @@ def install(client: discord.Client, management):
             await interaction.response.send_message("You don't have permission to use this builder in this server. Ask a server administrator to update your Raid Builder access in the NEXUS dashboard.", ephemeral=True)
             return
         url = f"{base_url}/raids?guild_id={guild.id}&workspace={workspace}&section={section}"
-        await interaction.response.send_message(f"Open the **NEXUS Raid Workshop**: {url}\nThis builder is locked to the server where you ran the command.", ephemeral=True)
+        await interaction.response.send_message(f"Open the **NEXUS Moveset Forge**: {url}\nThis builder is locked to the server where you ran the command.", ephemeral=True)
 
     @raid_group.command(name="boss", description="Open the Encounter Builder.")
     async def boss(interaction: discord.Interaction):
@@ -301,7 +301,7 @@ def install(client: discord.Client, management):
             content=f"Raid lobby opened in {raid_channel.mention}. Players can press **Join** on the raid post."
         )
         announcement_id = str(raid_config.get("announcement_channel_id") or "")
-        target = guild.get_channel(int(announcement_id)) if announcement_id.isdigit() else interaction.channel
+        target = guild.get_channel(int(announcement_id)) if announcement_id.isdigit() else None
         if raid_config.get("announce_raid_openings", True) and target is not None and target.id != raid_channel.id:
             role = str(cfg.get("raid_ping_role") or "")
             required = safe_int((raid.get("boss_data") or {}).get("min_level", 1), 1, 1, 100)
@@ -870,7 +870,9 @@ def install(client: discord.Client, management):
                     interval = safe_int(settings.get("interval_minutes", 120), 120, 5, 10080)
                     if now - float(cfg.get("last_auto_raid_ts", 0) or 0) < interval * 60:
                         continue
-                    target_id = raid_config.get("raid_channel_id") or raid_config.get("announcement_channel_id")
+                    # Announcements OFF must not turn the announcement channel into a raid channel.
+                    target_id = raid_config.get("raid_channel_id") or (
+                        raid_config.get("announcement_channel_id") if raid_config.get("announce_raid_openings", True) else None)
                     channel = guild.get_channel(int(target_id)) if str(target_id or "").isdigit() else None
                     if not isinstance(channel, discord.TextChannel):
                         continue

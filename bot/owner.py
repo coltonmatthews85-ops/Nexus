@@ -23,7 +23,7 @@ from .move_history import current_status, is_owner, record, revision
 PAGE = 50
 MAX_AUDIT = 1000
 MODULES = ("server_management", "echo", "archives", "games", "community")
-CONFIRM = {"moveset_disable", "moveset_archive", "moveset_rollback", "guild_disable", "guild_module_set", "session_revoke"}
+CONFIRM = {"crate_grant", "crate_delete", "moveset_disable", "moveset_archive", "moveset_rollback", "guild_disable", "guild_module_set", "session_revoke"}
 
 
 def audit(store: dict, actor: str, action: str, target: str, detail: str = "") -> None:
@@ -243,6 +243,14 @@ async def query(store: dict, client, kind: str, args: dict):
     if kind == "guilds":
         ids = dict.fromkeys([*(str(g.id) for g in client.guilds), *_guilds(store)])
         return {"rows": [await guild_info(store, client, i) for i in ids]}
+    if kind == "crates":
+        config = _find_guild(store, args.get("guild", ""))
+        guild = client.get_guild(int(args["guild"]))
+        return {"crates": [{"id": key, "name": crate.get("name", key), "description": crate.get("description", ""),
+                            "drops": crate.get("drops") or []}
+                           for key, crate in (config.get("custom_crates") or {}).items() if isinstance(crate, dict)],
+                "players": [{"id": str(m.id), "name": m.display_name}
+                            for m in (guild.members if guild else []) if not m.bot]}
     if kind == "guild":
         return await guild_info(store, client, args["guild"])
     if kind == "player":
@@ -312,6 +320,49 @@ def act(store: dict, actor: str, action: str, args: dict) -> str:
         else:
             raise ValueError("Unknown action.")
         audit(store, actor, action, f"{gid}/{name}", reason)
+    elif action in ("crate_save", "crate_delete", "crate_grant"):
+        crate_id = str(args.get("crate", "")).strip()
+        if not crate_id or len(crate_id) > 80 or crate_id.startswith("__"):
+            raise ValueError("Enter a crate ID of up to 80 characters.")
+        library = config.get("custom_crates") or {}
+        if action == "crate_save":
+            drops = args.get("drops")
+            if not isinstance(drops, list) or not 1 <= len(drops) <= 100:
+                raise ValueError("A crate needs 1 to 100 drops.")
+            old = library.get(crate_id) or {}
+            previous = {str(d.get("name")): d for d in old.get("drops") or [] if isinstance(d, dict)}
+            clean = []
+            for drop in drops:
+                item, weight = str(drop.get("name", "")).strip()[:80], float(drop.get("weight", 0))
+                if not item or not 0 < weight <= 1_000_000:
+                    raise ValueError("Every drop needs an item name and a weight above 0.")
+                clean.append({**previous.get(item, {}), "name": item, "weight": weight})
+            config.setdefault("custom_crates", {})[crate_id] = {
+                **old, "name": str(args.get("name") or crate_id)[:80],
+                "description": str(args.get("description") or "")[:200], "drops": clean}
+            audit(store, actor, action, f"{gid}/{crate_id}", reason)
+        elif crate_id not in library:
+            raise ValueError("Crate not found.")
+        elif action == "crate_delete":
+            if any((row.get("crates") or {}).get(crate_id) for row in (config.get("raid_player_stats") or {}).values()
+                   if isinstance(row, dict)):
+                raise ValueError("Players still hold this crate, so it can't be deleted.")
+            del library[crate_id]
+            audit(store, actor, action, f"{gid}/{crate_id}", reason)
+        else:
+            user, operation = str(args.get("user", "")), str(args.get("operation", ""))
+            quantity = int(args.get("quantity", 0))
+            if not (user.isdecimal() and 15 <= len(user) <= 25):
+                raise ValueError("Choose a player.")
+            if not 1 <= quantity <= 100 or not 8 <= len(operation) <= 64:
+                raise ValueError("Grant 1 to 100 crates.")
+            done = config.get("owner_grant_ops") or []
+            if operation not in done:  # a repeated request grants nothing
+                row = config.setdefault("raid_player_stats", {}).setdefault(user, {})
+                held = row.setdefault("crates", {})
+                held[crate_id] = int(held.get(crate_id, 0)) + quantity
+                config["owner_grant_ops"] = [*done, operation][-500:]
+                audit(store, actor, action, f"{gid}/{user}", f"{quantity}x {crate_id} {reason}".strip())
     elif action in ("guild_disable", "guild_enable"):
         module = str(args["module"])
         if module not in MODULES:
@@ -355,6 +406,11 @@ def act(store: dict, actor: str, action: str, args: dict) -> str:
 
 
 async def apply(client, management, actor: str, action: str, args: dict) -> None:
+    if action == "crate_grant":
+        gid, user = str(args.get("guild", "")), str(args.get("user", ""))
+        server = client.get_guild(int(gid)) if gid.isdecimal() else None
+        if server is None or not user.isdecimal() or server.get_member(int(user)) is None:
+            raise ValueError("That player isn't in the selected server.")
     gid = act(management.config, actor, action, args)
     future = management.save_config(management.config)
     if future is not None:

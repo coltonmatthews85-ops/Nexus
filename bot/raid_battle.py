@@ -154,7 +154,7 @@ def round_event(raid: dict) -> str:
     return "💫 The boss stumbles and will miss its next attack."
 
 
-TUTORIAL = """📖 **Forge your own technique** (Raid Workshop → Techniques)
+TUTORIAL = """📖 **Forge your own Moveset** (Moveset Forge → Movesets)
 **1. Base:** name it and set damage.
 **2. Battle cry:** words shown every time it's used.
 **3. Rules:** pick WHEN and THEN. Stack up to five.

@@ -12,7 +12,7 @@
     header h1{font-size:1.1rem;margin:0;flex:1}a{color:var(--text)}
     .layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px;padding:20px}
     nav{display:flex;flex-direction:column;gap:4px;align-self:start}
-    button,input,select{font:inherit;color:inherit;background:var(--row);border:1px solid var(--line);border-radius:6px;padding:7px 12px}
+    button,input,select,textarea{font:inherit;color:inherit;background:var(--row);border:1px solid var(--line);border-radius:6px;padding:7px 12px}
     button{cursor:pointer}button:hover{border-color:var(--blue)}button[aria-current=page],button.main{background:var(--blue);border-color:var(--blue)}
     nav button{text-align:left}:focus-visible{outline:2px solid #9cc3e8;outline-offset:2px}
     form,.actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;align-items:center}
@@ -31,6 +31,6 @@
   <nav id="nav" aria-label="Owner sections"></nav>
   <main><p id="status" role="status">Loading…</p><div id="view"></div></main>
 </div>
-<script src="/owner.js?v=3"></script>
+<script src="/owner.js?v=4"></script>
 </body>
 </html>

@@ -51,7 +51,7 @@ from . import movesets
 from . import crafting
 from . import market
 from . import dev
-from . import builder_sessions
+from . import action_log, builder_sessions
 from . import roadmap
 from . import community_hub
 from . import wrapped
@@ -717,6 +717,7 @@ async def public_roadmap(guild_id: str):
     return {"guild_name": guild.name, "items": roadmap.public_items(config)}
 
 
+action_log.install(client, management)
 vault.install(app, client, management, _session, _same_origin, _verify_guild_access)
 
 
@@ -728,8 +729,30 @@ async def _can_forge(session_data: dict, guild_id: str) -> bool:
     return allowed
 
 
+async def _can_code(session_data: dict, guild_id: str) -> bool:
+    """Advanced Coding: admins and configured roles keep it; invited builders need allow_code."""
+    role = await _role_permission(session_data, guild_id, "techniques", "")
+    if role[0]:
+        return True
+    return builder_sessions.code_allowed(management.gcfg(int(guild_id)), str(session_data["user"]["id"]),
+                                         "techniques", RAID_BUILDER_WORKSPACE, time.time())
+
+
 forge_api.install(app, client, management, _session, _same_origin, _can_forge,
-                  lambda data, guild_id: _verify_guild_admin_access(data, guild_id))
+                  lambda data, guild_id: _verify_guild_admin_access(data, guild_id), _can_code)
+
+
+@app.get("/api/builder-access/{guild_id}", include_in_schema=False)
+async def builder_access_summary(guild_id: str, request: Request, response: Response):
+    """Which builder destinations this person may open. Every save is still checked on its own."""
+    session_data = await _session(request, response)
+    if not session_data:
+        return JSONResponse({"detail": "Sign in required."}, status_code=401)
+    if not (guild_id.isdecimal() and len(guild_id) <= 25) or client.get_guild(int(guild_id)) is None:
+        return JSONResponse({"detail": "NEXUS isn't in that server."}, status_code=404)
+    allowed = [workspace for workspace in RAID_WORKSPACES
+               if (await _raid_permission(session_data, guild_id, workspace, ""))[0]]
+    return {"workspaces": allowed, "allow_code": "movesets" in allowed and await _can_code(session_data, guild_id)}
 movesets.install(app, client, management, _session, _same_origin)
 crafting.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
 market.install(app, client, management, _session, _same_origin, _verify_guild_admin_access)
@@ -1009,6 +1032,17 @@ def _raid_permissions_payload(role: str, workspaces) -> dict:
     }
 
 
+def _library_for(library: dict, workspaces) -> dict:
+    keys = {field.removeprefix("custom_") for ws in workspaces for field in RAID_WORKSPACES.get(ws, ())}
+    return {key: value for key, value in library.items() if key in keys}
+
+
+def _changes_code(old_library, new_library) -> bool:
+    """True if a save would add, alter or remove any technique's kit (where scripts live)."""
+    return any(isinstance(entry, dict) and entry.get("kit") != (old_library.get(name) or {}).get("kit")
+               for name, entry in new_library.items())
+
+
 def _protect_builder_write(field: str, old_value, new_value):
     """Validate a non-administrator content write. Returns (error_message, cleaned_value).
 
@@ -1115,7 +1149,7 @@ async def dashboard_guild_config(request: Request, guild_id: str, response: Resp
                     "modules": {"games": bool((payload.get("modules") or {}).get("games", False))},
                     "channels": payload.get("channels", []),
                     "roles": payload.get("roles", []),
-                    "raid_library": payload.get("raid_library", {}),
+                    "raid_library": _library_for(payload.get("raid_library", {}), permissions["workspaces"]),
                     "games": {"identity": identity, "raid_config": {}},
                     "permissions": permissions,
                 }
@@ -1207,6 +1241,16 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
                     error, cleaned_value = _protect_builder_write(field, old_value, values[field])
                     if error:
                         return JSONResponse({"detail": error}, status_code=403)
+                    if field == "custom_techniques" and _changes_code(old_value, cleaned_value) \
+                            and not await _can_code(session_data, guild_id):
+                        return JSONResponse({"detail": "Your invitation doesn't include Advanced Coding."}, status_code=403)
+                    if field == "custom_recipes":
+                        try:
+                            for name, made in cleaned_value.items():
+                                if made != old_value.get(name):
+                                    crafting.recipe({**made, "name": name})
+                        except (KeyError, TypeError, ValueError, AttributeError):
+                            return JSONResponse({"detail": "A recipe needs ingredients, quantities and a result."}, status_code=400)
                     values[field] = cleaned_value
             elif builder == "rewards" and "custom_bosses" in values:
                 current_status, current_config = await _management_request("GET", f"/api/guilds/{guild_id}/config")
@@ -1228,6 +1272,10 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
         status, payload = await _management_request(
             "PUT", f"/api/guilds/{guild_id}/{section}", payload=values
         )
+        if status == 200:
+            await action_log.record(management, client.get_guild(int(guild_id)), "Website settings saved",
+                                    f"**Section:** {section}\n**Changed:** {', '.join(sorted(values))[:1500]}\n"
+                                    f"**By:** <@{session_data['user']['id']}>")
         return JSONResponse(payload, status_code=status)
     except Exception:
         log.exception("Dashboard config update failed")

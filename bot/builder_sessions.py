@@ -32,7 +32,7 @@ def _live(config: dict, now: float) -> dict:
     return sessions
 
 
-def invite(config, user, workspaces, hours, granted_by, now) -> str:
+def invite(config, user, workspaces, hours, granted_by, now, allow_code=False) -> str:
     chosen = [w for w in WORKSPACES if w in workspaces]
     hours = int(hours)
     if not (user.isdecimal() and 15 <= len(user) <= 25):
@@ -44,7 +44,8 @@ def invite(config, user, workspaces, hours, granted_by, now) -> str:
         raise ValueError("Too many open sessions. Revoke one first.")
     token = secrets.token_urlsafe(32)
     sessions[secrets.token_hex(8)] = {"user": user, "workspaces": chosen, "token": _hash(token), "active": False,
-                                      "expires": now + hours * 3600, "by": granted_by, "granted": now}
+                                      "expires": now + hours * 3600, "by": granted_by, "granted": now,
+                                      "allow_code": allow_code is True}
     return token
 
 
@@ -54,7 +55,8 @@ def redeem(config, user, token, now):
         if session["user"] == user and session["token"] == wanted and not session["active"]:
             session["active"], session["token"] = True, ""
             # Return only destination metadata; never expose the stored token hash.
-            return {"workspaces": list(session["workspaces"]), "expires": session["expires"]}
+            return {"workspaces": list(session["workspaces"]), "expires": session["expires"],
+                    "allow_code": session.get("allow_code") is True}
     raise ValueError("That invite has expired, was already used, or is for someone else.")
 
 
@@ -81,6 +83,13 @@ def granted(config, user, builder, workspace_of, now) -> list[str]:
     return [required] if required in LEGACY_WORKSPACES and required in mine else []
 
 
+def code_allowed(config, user, builder, workspace_of, now) -> bool:
+    """True if a live session that covers this builder was invited with Advanced Coding."""
+    coding = {"builder_sessions": {k: s for k, s in config.get("builder_sessions", {}).items()
+                                   if s.get("allow_code") is True}}
+    return bool(granted(coding, user, builder, workspace_of, now))
+
+
 def install(app, client, management, session, same_origin, is_admin):
     def fail(text, status=400):
         return JSONResponse({"detail": text}, status_code=status)
@@ -105,7 +114,8 @@ def install(app, client, management, session, same_origin, is_admin):
                 if action == "invite":
                     if not admin:
                         return fail("Only an Administrator can invite builders.", 403)
-                    token = invite(config, str(body["user"]), list(body["workspaces"]), body["hours"], uid, time.time())
+                    token = invite(config, str(body["user"]), list(body["workspaces"]), body["hours"], uid, time.time(),
+                                   body.get("allow_code") is True)
                 elif action == "redeem":
                     redeem(config, uid, str(body["token"]), time.time())
                 elif action == "revoke":
@@ -120,5 +130,5 @@ def install(app, client, management, session, same_origin, is_admin):
             if future is not None:
                 await asyncio.wrap_future(future)
         rows = [{"id": k, "user": s["user"], "workspaces": s["workspaces"], "active": s["active"],
-                 "expires": s["expires"]} for k, s in _live(config, time.time()).items() if admin or s["user"] == uid]
+                 "expires": s["expires"], "allow_code": s.get("allow_code") is True} for k, s in _live(config, time.time()).items() if admin or s["user"] == uid]
         return {"admin": admin, "token": token, "sessions": rows}

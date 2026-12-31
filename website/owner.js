@@ -1,5 +1,5 @@
 (() => {
-  const TABS = { overview: "Overview", movesets: "Move Sets", guilds: "Servers", player: "Players", sessions: "Builder sessions", market: "Black Market", audit: "Audit log" };
+  const TABS = { overview: "Overview", movesets: "Move Sets", guilds: "Servers", crates: "Crates", player: "Players", sessions: "Builder sessions", market: "Black Market", audit: "Audit log" };
   const view = document.getElementById("view"), status = document.getElementById("status"), nav = document.getElementById("nav");
   let ticket = 0;
 
@@ -130,7 +130,49 @@
     table(data.rows, ["guild_id", "user", "workspaces", "state", "expires", "by"], (row) => [button("Revoke", () => change("session_revoke", { guild: row.guild_id, id: row.id }, `Revoke builder access for ${row.user}?`, sessions))]),
   ]);
 
+  const picker = (label, options) => el("select", { ariaLabel: label }, new Option(label, ""), ...options.map((o) => new Option(o.name, o.id)));
+
+  async function crates(gid = "") {
+    const mine = ++ticket;
+    status.textContent = "Loading…";
+    try {
+      const servers = (await get("guilds")).rows.filter((g) => g.bot_present);
+      const data = gid ? await get("crates", { guild: gid }) : null;
+      if (mine !== ticket) return;
+      const server = picker("Choose a server", servers);
+      server.value = gid;
+      server.onchange = () => crates(server.value);
+      const nodes = [el("h2", { textContent: "Crates" }), el("div", { className: "actions" }, server)];
+      if (data) {
+        const id = el("input", { placeholder: "Crate ID", ariaLabel: "Crate ID" });
+        const name = el("input", { placeholder: "Name", ariaLabel: "Name" });
+        const about = el("input", { placeholder: "Description", ariaLabel: "Description" });
+        const drops = el("textarea", { rows: 5, placeholder: "One drop per line as Item: weight", ariaLabel: "Drops" });
+        const save = button("Save crate", () => change("crate_save", { guild: gid, crate: id.value.trim(), name: name.value, description: about.value,
+          drops: drops.value.split("\n").filter((l) => l.trim()).map((l) => { const at = l.lastIndexOf(":"); return { name: l.slice(0, at).trim(), weight: Number(l.slice(at + 1)) }; }) }, "", () => crates(gid)), true);
+        const which = picker("Crate", data.crates), who = picker("Player", data.players);
+        const count = el("input", { type: "number", min: 1, max: 100, value: 1, ariaLabel: "Quantity" });
+        let operation = crypto.randomUUID();
+        which.onchange = who.onchange = count.onchange = () => { operation = crypto.randomUUID(); };
+        const grant = button("Grant crate", () => {
+          if (!which.value || !who.value) { status.textContent = "Choose a crate and a player."; return; }
+          change("crate_grant", { guild: gid, crate: which.value, user: who.value, quantity: Number(count.value), operation },
+            `Grant ${count.value} × ${which.selectedOptions[0].text} to ${who.selectedOptions[0].text}?`, () => crates(gid));
+        }, true);
+        nodes.push(
+          table(data.crates.map((c) => ({ ...c, drops: c.drops.map((d) => `${d.name}: ${d.weight ?? d.chance ?? 1}`).join(", ") })), ["id", "name", "drops"], (row) => [
+            button("Edit", () => { id.value = row.id; name.value = row.name; about.value = row.description; drops.value = row.drops.split(", ").join("\n"); }),
+            button("Delete", () => change("crate_delete", { guild: gid, crate: row.id }, `Delete ${row.name}?`, () => crates(gid)))]),
+          el("h3", { textContent: "Create or edit a crate" }), el("div", { className: "actions" }, id, name, about, drops, save),
+          el("h3", { textContent: "Grant to a player" }), el("div", { className: "actions" }, which, who, count, grant));
+      }
+      view.replaceChildren(...nodes);
+      status.textContent = "";
+    } catch (e) { if (mine === ticket) status.textContent = e.message; }
+  }
+
   const screens = {
+    crates: () => crates(),
     overview: () => load("Overview", "overview", {}, (d) => [
       table(Object.entries(d).filter(([k]) => k !== "recent_actions").map(([item, value]) => ({ item, value })), ["item", "value"]),
       el("h3", { textContent: "Recent owner actions" }), table(d.recent_actions, ["at", "actor", "action", "target", "detail"]),

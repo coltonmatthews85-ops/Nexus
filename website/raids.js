@@ -1,4 +1,4 @@
-/* NEXUS Raid Workshop.
+/* NEXUS Moveset Forge.
    One connected place for building raid content: Combat (techniques, abilities,
    synergies), Loot (crates, items, accessories), Encounters (bosses, enemies),
    Progression & Rewards, plus a separate administrator-only Raid Setup area.
@@ -315,7 +315,7 @@
   function showFatal(message) {
     const node = $('rw-fatal');
     if (!node) return;
-    node.replaceChildren(el('h2', { text: 'Raid Workshop could not load' }), el('p', { text: message }));
+    node.replaceChildren(el('h2', { text: 'Moveset Forge could not load' }), el('p', { text: message }));
     node.classList.remove('rw-hidden');
     $('rw-workshop').classList.add('rw-hidden');
   }
@@ -1642,7 +1642,7 @@
       el('div', { class: 'rw-panel-head' }, el('div', {},
         el('h2', {}, tool.title),
         el('p', { class: 'rw-sub' }, tool.description))),
-      el('div', { class: 'rw-note' }, 'This tool is part of the Games module. The server selection is locked to the server currently open in this Raid Workshop.'),
+      el('div', { class: 'rw-note' }, 'This tool is part of the Games module. The server selection is locked to the server currently open in this Moveset Forge.'),
     );
     const query = new URLSearchParams({ guild_id: state.guildId });
     const link = el('a', { class: 'rw-btn primary', href: tool.path + '?' + query.toString(), text: tool.action });
@@ -1806,7 +1806,7 @@
       raid_channel_id: readField(announcements.body, 'raid_channel_id') || null,
     }), 'Announcement settings saved.');
 
-    const managers = makeCard('Raid Managers', 'Raid Managers can run /raid open, /raid start and /raid close in Discord and can create and edit content in every Raid Workshop workspace. They cannot change Raid Setup, edit boss rewards, or delete content.');
+    const managers = makeCard('Raid Managers', 'Raid Managers can run /raid open, /raid start and /raid close in Discord and can create and edit content in every Moveset Forge workspace. They cannot change Raid Setup, edit boss rewards, or delete content.');
     const managerSelect = multiOptionList(roleOptions, raid.raid_manager_role_ids || [], 'Choose roles…');
     managerSelect.dataset.field = 'raid_manager_role_ids';
     managers.body.append(field('Roles that are Raid Managers', managerSelect, 'Members with these roles become Raid Managers for this server.'));
@@ -2043,7 +2043,7 @@
       await selectGuild(state.guilds[0].id);
       openInitial(params.get('workspace') || '', params.get('section') || '');
     } catch (error) {
-      showFatal(error && error.message ? error.message : 'Could not load the Raid Workshop.');
+      showFatal(error && error.message ? error.message : 'Could not load the Moveset Forge.');
     }
   }
 

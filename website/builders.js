@@ -15,13 +15,13 @@
     $("list").replaceChildren(...data.sessions.map(s => {
       const card = document.createElement("section"), text = document.createElement("p"), end = document.createElement("button");
       card.className = "panel";
-      text.textContent = `${s.user} · ${s.workspaces.join(", ")} · ${s.active ? "active" : "invite not used"} · ends ${new Date(s.expires * 1000).toLocaleString()}`;
+      text.textContent = `${s.user} · ${s.workspaces.join(", ")} · ${s.active ? "active" : "invite not used"} · code ${s.allow_code ? "on" : "off"} · ends ${new Date(s.expires * 1000).toLocaleString()}`;
       end.textContent = "Revoke";
       end.onclick = () => confirm("End this access now?") && call(path(), { action: "revoke", id: s.id }).then(draw).catch(fail);
       card.append(text, end);
       if (s.active) for (const ws of s.workspaces) {
         const link = document.createElement("a");
-        link.href = `/forge?guild_id=${$("server").value}`;
+        link.href = `/forge?guild_id=${$("server").value}&section=${ws}`;
         link.textContent = `Open ${ws} builder `;
         card.append(link);
       }
@@ -32,7 +32,7 @@
   const load = () => { $("link").hidden = true; call(path()).then(draw).catch(fail); };
   $("server").onchange = load;
   $("send").onclick = () => call(path(), { action: "invite", user: $("user").value.trim(), hours: Number($("hours").value),
-    workspaces: [...document.querySelectorAll("input[name=ws]:checked")].map(i => i.value) }).then(data => {
+    workspaces: [...document.querySelectorAll("input[name=ws]:checked")].map(i => i.value), allow_code: $("allow-code").checked }).then(data => {
     draw(data);
     $("link").value = `${location.origin}/builders#guild=${$("server").value}&token=${data.token}`;
     $("link").hidden = false;

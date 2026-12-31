@@ -168,7 +168,7 @@ def install(client: discord.Client, management):
             "status": "open",
         }
         if post_data["boss_name"] not in boss_names(config):
-            await interaction.response.send_message("Pick a boss from the list. Staff add bosses in the Raid Workshop.", ephemeral=True)
+            await interaction.response.send_message("Pick a boss from the list. Staff add bosses in the Moveset Forge.", ephemeral=True)
             return
         try:
             post_data["starts_at"] = raid_schedule.parse_start(date, start_time, timezone)

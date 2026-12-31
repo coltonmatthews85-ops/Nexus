@@ -1,4 +1,5 @@
 import os
+import contextvars
 import logging
 import re
 import io
@@ -21,7 +22,7 @@ import aiohttp
 from aiohttp import web
 import discord
 from discord import app_commands
-from bot import features, move_history
+from bot import channel_privacy, features, move_history
 from PIL import Image, ImageDraw, ImageFile, ImageFont, ImageOps
 from discord.ext import commands, tasks
 import urllib.request
@@ -451,6 +452,13 @@ bot.tree.interaction_check = global_bot_access_check
 
 
 
+def staff_roles_for(guild) -> list:
+    """Roles NEXUS already treats as staff: named staff roles and Ticket Helper."""
+    saved = guild.get_role((gcfg(guild.id).get('ticket_config') or {}).get('staff_role_id') or 0)
+    named = [r for r in guild.roles if not r.is_default() and r.permissions.moderate_members and not r.managed]
+    return list(dict.fromkeys([*named, *([saved] if saved else [])]))
+
+
 def setup_error_hint(error: Exception) -> str:
     if isinstance(error, discord.Forbidden):
         return 'Discord denied this action. Check Manage Channels/Manage Roles and move the bot role above the roles it must manage.'
@@ -780,6 +788,10 @@ async def server_management_app_command_error(
         )
 
 
+# Set once a detailed entry is written, so the generic command entry isn't added on top.
+logged_this_task = contextvars.ContextVar('nexus_logged', default=False)
+
+
 async def send_mod_log(guild: discord.Guild, title: str, description: str, color: discord.Color=discord.Color.orange(), *fields, **kwargs):
     """Send one consistently formatted moderation/audit entry to the configured log channel."""
     if not guild:
@@ -791,6 +803,7 @@ async def send_mod_log(guild: discord.Guild, title: str, description: str, color
     log_ch = guild.get_channel(log_id) if log_id else discord.utils.get(guild.text_channels, name='mod-logs')
     if not isinstance(log_ch, discord.TextChannel):
         return
+    logged_this_task.set(True)
     embed = discord.Embed(title=str(title)[:256], description=str(description or '—')[:4000], color=color, timestamp=datetime.datetime.now(datetime.timezone.utc))
     for group in fields:
         if not group:
@@ -978,7 +991,8 @@ class TicketControlView(discord.ui.View):
             return
         info['claimed_by'] = interaction.user.id
         save_config(config)
-        await send_module_interaction(interaction, f'🙋 {interaction.user.mention} claimed this ticket.', ephemeral=False)
+        await send_module_interaction(interaction, '🙋 You claimed this ticket.', ephemeral=True)
+        await send_mod_log(interaction.guild, 'Ticket Claimed', f'**Ticket:** {interaction.channel.mention}\n**Staff:** {interaction.user.mention}', discord.Color.blurple())
 
     @discord.ui.button(label='Close Ticket', style=discord.ButtonStyle.danger, emoji='🔒', custom_id='ticket_close_btn')
     async def close_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1104,7 +1118,8 @@ class TicketControlView(discord.ui.View):
         info['reopened_by'] = interaction.user.id
         info['reopened_at'] = int(time.time())
         save_config(config)
-        await send_module_interaction(interaction, f'🔓 Ticket reopened by {interaction.user.mention}.', ephemeral=False)
+        await send_module_interaction(interaction, '🔓 Ticket reopened.', ephemeral=True)
+        await send_mod_log(interaction.guild, 'Ticket Reopened', f'**Ticket:** {interaction.channel.mention}\n**Staff:** {interaction.user.mention}', discord.Color.blurple())
 
 class TicketWizardEmbedModal(discord.ui.Modal, title='✏️ Customize Ticket Panel Text'):
     title_in = discord.ui.TextInput(label='Panel Title', max_length=100, default='🎫 Support & Assistance Tickets')
@@ -1268,7 +1283,7 @@ async def ticket_add(interaction: discord.Interaction, member: discord.Member):
     except discord.Forbidden:
         await send_module_interaction(interaction, "⚠️ I don't have **Manage Channels** permission to grant access to this ticket.", ephemeral=True)
         return
-    await send_module_interaction(interaction, f'✅ Granted {member.mention} access to this ticket — they can now view and send messages.', ephemeral=False)
+    await send_module_interaction(interaction, f'✅ Granted {member.mention} access to this ticket — they can now view and send messages.', ephemeral=True)
 
 @tickets_group.command(name='remove', description='Remove a member from the ticket you are viewing.')
 async def ticket_remove(interaction: discord.Interaction, member: discord.Member):
@@ -1284,7 +1299,7 @@ async def ticket_remove(interaction: discord.Interaction, member: discord.Member
         await interaction.channel.set_permissions(member, overwrite=None, reason=f'Ticket access removed by {interaction.user}')
     except discord.Forbidden:
         return await send_module_interaction(interaction, 'I need Manage Channels permission to update ticket access.', ephemeral=True)
-    await send_module_interaction(interaction, f'Removed {member.mention} from this ticket.')
+    await send_module_interaction(interaction, f'Removed {member.mention} from this ticket.', ephemeral=True)
     await send_mod_log(interaction.guild, 'Ticket Access Removed', f'**Ticket:** {interaction.channel.mention}\n**Member:** {member.mention}\n**Staff:** {interaction.user.mention}', discord.Color.orange())
 
 @tickets_group.command(name='rename', description='Rename the ticket channel you are viewing.')
@@ -1302,7 +1317,7 @@ async def ticket_rename(interaction: discord.Interaction, name: app_commands.Ran
         await interaction.channel.edit(name=clean, reason=f'Ticket renamed by {interaction.user}')
     except discord.Forbidden:
         return await send_module_interaction(interaction, 'I need Manage Channels permission to rename this ticket.', ephemeral=True)
-    await send_module_interaction(interaction, f'Ticket renamed to **{clean}**.')
+    await send_module_interaction(interaction, f'Ticket renamed to **{clean}**.', ephemeral=True)
     await send_mod_log(interaction.guild, 'Ticket Renamed', f'**New channel:** {interaction.channel.mention}\n**Staff:** {interaction.user.mention}', discord.Color.blurple())
 
 @tasks.loop(minutes=1)
@@ -1723,7 +1738,7 @@ async def roles_manage(interaction: discord.Interaction, action: app_commands.Ch
             result = f'Removed {role.mention} from {member.mention}.'
     except discord.Forbidden:
         return await send_module_interaction(interaction, 'I lack permission to manage that role.', ephemeral=True)
-    await send_module_interaction(interaction, 'Role update complete: ' + result)
+    await send_module_interaction(interaction, 'Role update complete: ' + result, ephemeral=True)
     await send_mod_log(interaction.guild, 'Member Role Updated', f'**Member:** {member.mention}\n**Role:** {role.mention}\n**Action:** {action.name}\n**By:** {interaction.user.mention}\n**Reason:** {reason or "Not provided"}', discord.Color.blurple())
 
 async def roles_members(interaction: discord.Interaction, role: discord.Role):
@@ -1784,7 +1799,7 @@ async def warn(interaction: discord.Interaction, member: discord.Member, reason:
             pass
         cfg['warnings'][uid] = []
     save_config(config)
-    await send_module_interaction(interaction, f"⚠️ {member.mention} {('received **Strike 5/5** and was **auto-muted for 5 minutes**' if auto_muted else f'warned (**Strike {strike_count}/5**)')}! | **Reason:** *{reason}*")
+    await send_module_interaction(interaction, f"⚠️ {member.mention} {('received **Strike 5/5** and was **auto-muted for 5 minutes**' if auto_muted else f'warned (**Strike {strike_count}/5**)')}! | **Reason:** *{reason}*", ephemeral=True)
     await send_mod_log(interaction.guild, '⚠️ Member Warned', f'**Target:** {member.mention}\n**Mod:** {interaction.user.mention}\n**Strike:** `{strike_count}/5`', discord.Color.gold(), [('Reason', reason, False)])
 
 @moderation_group.command(name='warnings', description='View a member’s current warning count and warning history.')
@@ -1805,7 +1820,7 @@ async def moderation_ban(interaction: discord.Interaction, member: discord.Membe
     if member.top_role >= interaction.guild.me.top_role:
         return await send_module_interaction(interaction, 'I cannot ban that member. Move the NEXUS role above their highest role.', ephemeral=True)
     await member.ban(reason=f'{interaction.user}: {reason}', delete_message_seconds=int(delete_days)*86400)
-    await send_module_interaction(interaction, f'🔨 Banned **{discord.utils.escape_markdown(member)}**. Reason: {discord.utils.escape_markdown(reason)}')
+    await send_module_interaction(interaction, f'🔨 Banned **{discord.utils.escape_markdown(member)}**. Reason: {discord.utils.escape_markdown(reason)}', ephemeral=True)
     await send_mod_log(interaction.guild, 'Member Banned', f'**Target:** {member} ({member.id})\n**Moderator:** {interaction.user.mention}', discord.Color.red(), [('Reason', reason, False)])
 
 @moderation_group.command(name='unban', description='Unban a user by their Discord account.')
@@ -1815,7 +1830,7 @@ async def moderation_unban(interaction: discord.Interaction, user: discord.User,
         await interaction.guild.unban(user, reason=f'{interaction.user}: {reason}')
     except discord.NotFound:
         return await send_module_interaction(interaction, 'That user is not currently banned.', ephemeral=True)
-    await send_module_interaction(interaction, f'🔓 Unbanned **{discord.utils.escape_markdown(str(user))}**.')
+    await send_module_interaction(interaction, f'🔓 Unbanned **{discord.utils.escape_markdown(str(user))}**.', ephemeral=True)
     await send_mod_log(interaction.guild, 'Member Unbanned', f'**Target:** {user} ({user.id})\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
 
 @moderation_group.command(name='kick', description='Remove a member from this server.')
@@ -1826,7 +1841,7 @@ async def moderation_kick(interaction: discord.Interaction, member: discord.Memb
     if member.top_role >= interaction.guild.me.top_role:
         return await send_module_interaction(interaction, 'I cannot kick that member. Move the NEXUS role above their highest role.', ephemeral=True)
     await member.kick(reason=f'{interaction.user}: {reason}')
-    await send_module_interaction(interaction, f'👢 Kicked **{discord.utils.escape_markdown(str(member))}**. Reason: {discord.utils.escape_markdown(reason)}')
+    await send_module_interaction(interaction, f'👢 Kicked **{discord.utils.escape_markdown(str(member))}**. Reason: {discord.utils.escape_markdown(reason)}', ephemeral=True)
     await send_mod_log(interaction.guild, 'Member Kicked', f'**Target:** {member} ({member.id})\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.orange())
 
 @moderation_group.command(name='mute', description='Timeout a member for a chosen duration.')
@@ -1840,7 +1855,7 @@ async def moderation_mute(interaction: discord.Interaction, member: discord.Memb
     if member.top_role >= interaction.guild.me.top_role:
         return await send_module_interaction(interaction, 'I cannot timeout that member. Move the NEXUS role above their highest role.', ephemeral=True)
     await member.timeout(delta, reason=f'{interaction.user}: {reason}')
-    await send_module_interaction(interaction, f'🔇 Timed out {member.mention} for **{duration}**. Reason: {discord.utils.escape_markdown(reason)}')
+    await send_module_interaction(interaction, f'🔇 Timed out {member.mention} for **{duration}**. Reason: {discord.utils.escape_markdown(reason)}', ephemeral=True)
     await send_mod_log(interaction.guild, 'Member Timed Out', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**Duration:** {duration}\n**Reason:** {reason}', discord.Color.orange())
 
 @moderation_group.command(name='unmute', description='Remove a member timeout.')
@@ -1848,7 +1863,7 @@ async def moderation_mute(interaction: discord.Interaction, member: discord.Memb
 async def moderation_unmute(interaction: discord.Interaction, member: discord.Member, reason: str='No reason provided'):
     if member.is_timed_out():
         await member.timeout(None, reason=f'{interaction.user}: {reason}')
-    await send_module_interaction(interaction, f'🔊 Removed timeout from {member.mention}.')
+    await send_module_interaction(interaction, f'🔊 Removed timeout from {member.mention}.', ephemeral=True)
     await send_mod_log(interaction.guild, 'Timeout Removed', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
 
 @moderation_group.command(name='purge', description='Bulk-delete recent messages in this channel.')
@@ -1886,7 +1901,7 @@ async def moderation_slowmode(interaction: discord.Interaction, seconds: app_com
     if not isinstance(target, discord.TextChannel):
         return await send_module_interaction(interaction, 'Choose a regular text channel.', ephemeral=True)
     await target.edit(slowmode_delay=int(seconds), reason=f'Slowmode changed by {interaction.user}')
-    await send_module_interaction(interaction, f'🐢 Slowmode for {target.mention} set to **{seconds} seconds**.')
+    await send_module_interaction(interaction, f'🐢 Slowmode for {target.mention} set to **{seconds} seconds**.', ephemeral=True)
     await send_mod_log(interaction.guild, 'Slowmode Updated', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Delay:** {seconds}s')
 
 @moderation_group.command(name='note', description='Add a private staff note to a member record.')
@@ -1923,7 +1938,7 @@ async def moderation_nickname(interaction: discord.Interaction, member: discord.
     old_name = member.nick or member.name
     await member.edit(nick=nickname, reason=f'Nickname updated by {interaction.user}')
     new_name = nickname or member.name
-    await send_module_interaction(interaction, f'✏️ Updated {member.mention} nickname: **{discord.utils.escape_markdown(old_name)}** → **{discord.utils.escape_markdown(new_name)}**')
+    await send_module_interaction(interaction, f'✏️ Updated {member.mention} nickname: **{discord.utils.escape_markdown(old_name)}** → **{discord.utils.escape_markdown(new_name)}**', ephemeral=True)
     await send_mod_log(interaction.guild, 'Nickname Updated', f'**Member:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**New nickname:** {new_name}', discord.Color.blurple())
 
 @moderation_group.command(name='lock', description='Prevent @everyone from sending messages in a channel.')
@@ -1933,7 +1948,7 @@ async def moderation_lock(interaction: discord.Interaction, channel: discord.Tex
     overwrite = target.overwrites_for(interaction.guild.default_role)
     overwrite.send_messages = False
     await target.set_permissions(interaction.guild.default_role, overwrite=overwrite, reason=f'{interaction.user}: {reason}')
-    await send_module_interaction(interaction, f'🔒 Locked {target.mention} for @everyone. Staff permissions are unchanged.')
+    await send_module_interaction(interaction, f'🔒 Locked {target.mention} for @everyone. Staff permissions are unchanged.', ephemeral=True)
     await send_mod_log(interaction.guild, 'Channel Locked', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.orange())
 
 @moderation_group.command(name='unlock', description='Allow @everyone to send messages in a channel.')
@@ -1943,7 +1958,7 @@ async def moderation_unlock(interaction: discord.Interaction, channel: discord.T
     overwrite = target.overwrites_for(interaction.guild.default_role)
     overwrite.send_messages = None
     await target.set_permissions(interaction.guild.default_role, overwrite=overwrite, reason=f'{interaction.user}: {reason}')
-    await send_module_interaction(interaction, f'🔓 Removed the @everyone send-message lock from {target.mention}. Other role and member overrides remain.')
+    await send_module_interaction(interaction, f'🔓 Removed the @everyone send-message lock from {target.mention}. Other role and member overrides remain.', ephemeral=True)
     await send_mod_log(interaction.guild, 'Channel Unlocked', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
 
 @moderation_group.command(name='clear_warnings', description='Clear a member warning history.')
@@ -2931,7 +2946,7 @@ async def jail(interaction: discord.Interaction, member: discord.Member, reason:
         track_created_role(guild.id, jailed_role.id)
     jail_channel = (guild.get_channel(j_cfg['jail_channel_id']) if j_cfg.get('jail_channel_id') else None) or discord.utils.get(guild.text_channels, name='jail-cell')
     if not jail_channel:
-        jail_channel = await guild.create_text_channel('jail-cell')
+        jail_channel = await guild.create_text_channel('jail-cell', overwrites=channel_privacy.overwrites_for(guild, 'jail-cell', staff_roles_for(guild)), reason='NEXUS jail channel')
         track_created_channel(guild.id, jail_channel.id)
     j_cfg['role_id'], j_cfg['jail_channel_id'] = (jailed_role.id, jail_channel.id)
     uid = str(member.id)
@@ -4033,6 +4048,7 @@ class UnifiedSetupWizard(discord.ui.View):
                 return guild.get_channel(self.ch_binds[skey])
             ex = discord.utils.get(guild.text_channels, name=default_name)
             if ex:
+                await channel_privacy.lock_existing(ex, default_name)
                 return ex
             nc = await guild.create_text_channel(default_name, category=cat, overwrites=ow or {}, reason='NEXUS /setup')
             track_created_channel(guild.id, nc.id)
@@ -4232,9 +4248,15 @@ async def logging_setup(interaction: discord.Interaction, channel: discord.TextC
     await interaction.response.defer(ephemeral=True)
     if channel is None:
         channel = discord.utils.get(interaction.guild.text_channels, name='mod-logs')
-    if channel is None:
-        channel = await interaction.guild.create_text_channel('mod-logs', reason='NEXUS logging setup')
-        track_created_channel(interaction.guild.id, channel.id)
+    try:
+        if channel is None:
+            channel = await interaction.guild.create_text_channel(
+                'mod-logs', overwrites=channel_privacy.overwrites_for(interaction.guild, 'mod-logs', staff_roles_for(interaction.guild)), reason='NEXUS logging setup')
+            track_created_channel(interaction.guild.id, channel.id)
+        else:
+            await channel_privacy.lock_existing(channel, 'mod-logs')
+    except (discord.Forbidden, discord.HTTPException) as exc:
+        return await send_module_interaction(interaction, followup=True, content=f'I could not make a private log channel: {setup_error_hint(exc)}', ephemeral=True)
     gcfg(interaction.guild.id)['log_channel'] = channel.id
     save_config(config)
     await send_module_interaction(interaction, followup=True, content=f'📋 Moderation logs will be sent to {channel.mention}.', ephemeral=True)
@@ -4344,7 +4366,7 @@ async def community_poll(interaction: discord.Interaction, question: str, option
         timestamp=datetime.datetime.now(datetime.timezone.utc)
     )
     embed.set_footer(text=f'Poll by {interaction.user.display_name} • React with one choice to vote')
-    await interaction.response.defer()
+    await interaction.response.defer(ephemeral=True)
     try:
         message = await send_module_message(interaction.channel, embed=embed)
         for emoji in number_emojis[:len(choices)]:
@@ -4360,7 +4382,7 @@ async def community_poll(interaction: discord.Interaction, question: str, option
             ephemeral=True
         )
         return
-    await send_module_interaction(interaction, followup=True, content=f'📊 Poll created in {interaction.channel.mention}.')
+    await send_module_interaction(interaction, followup=True, content=f'📊 Poll created in {interaction.channel.mention}.', ephemeral=True)
 
 
 @community_group.command(name='announce', description='Publish a formatted announcement in a chosen channel.')
@@ -5349,8 +5371,10 @@ async def api_create_guild_resource(request: web.Request):
                 track_created_role(guild.id, resource.id)
         elif resource_type == 'category':
             existing = discord.utils.get(guild.categories, name=name)
+            private = str(field).startswith('tk-') or channel_privacy.is_private(name)
+            rules = channel_privacy.overwrites_for(guild, 'staff', staff_roles_for(guild)) if private else {}
             resource = existing or await guild.create_category(
-                name=name, reason=f'NEXUS dashboard: create {field}'
+                name=name, overwrites=rules, reason=f'NEXUS dashboard: create {field}'
             )
             if not existing:
                 track_created_channel(guild.id, resource.id)
@@ -5363,8 +5387,11 @@ async def api_create_guild_resource(request: web.Request):
                 track_created_channel(guild.id, resource.id)
         else:
             existing = discord.utils.get(guild.text_channels, name=name)
+            if existing:
+                await channel_privacy.lock_existing(existing, name)
             resource = existing or await guild.create_text_channel(
-                name=name, reason=f'NEXUS dashboard: create {field}'
+                name=name, overwrites=channel_privacy.overwrites_for(guild, name, staff_roles_for(guild)),
+                reason=f'NEXUS dashboard: create {field}'
             )
             if not existing:
                 track_created_channel(guild.id, resource.id)
@@ -5693,6 +5720,10 @@ async def api_update_games(request: web.Request):
     announce = payload.get('announce_raid_openings', raid.get('announce_raid_openings', True))
     if not isinstance(announce, bool):
         raise web.HTTPBadRequest(text='Raid announcements must be true or false')
+    if announce and channel_id and ('announcement_channel_id' in payload or 'announce_raid_openings' in payload):
+        allowed_here = guild.get_channel(int(channel_id)).permissions_for(guild.me)
+        if not (allowed_here.view_channel and allowed_here.send_messages):
+            raise web.HTTPBadRequest(text='NEXUS needs View Channel and Send Messages in the announcement channel.')
     manager_roles = payload.get('raid_manager_role_ids', raid.get('raid_manager_role_ids', []))
     if not isinstance(manager_roles, list) or len(manager_roles) > 20:
         raise web.HTTPBadRequest(text='Choose up to 20 Raid Manager roles.')

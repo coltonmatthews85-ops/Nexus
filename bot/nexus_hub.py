@@ -721,7 +721,7 @@ def _raid_console_embed(management: Any, guild: discord.Guild) -> discord.Embed:
             title="⚔ Raid Console",
             description=(
                 "**No raid is open right now.**\n"
-                "Raid Managers can open a lobby here, or build bosses and loot in the Raid Workshop on the website."
+                "Raid Managers can open a lobby here, or build bosses and loot in the Moveset Forge on the website."
             ),
             color=discord.Color.from_rgb(123, 92, 255),
         )
@@ -864,7 +864,7 @@ class RaidConsoleView(discord.ui.View):
         add_button("Refresh", "🔄", discord.ButtonStyle.secondary, 1, True, do_refresh)
         if from_hub:
             add_button("Back to hub", "↩", discord.ButtonStyle.secondary, 2, True, lambda c: hub.back_to_hub(c))
-        workshop = discord.ui.Button(label="Raid Workshop", url=_site(f"/raids?guild_id={interaction.guild.id}"), style=discord.ButtonStyle.link, emoji="🛠", row=3 if from_hub else 2)
+        workshop = discord.ui.Button(label="Moveset Forge", url=_site(f"/raids?guild_id={interaction.guild.id}"), style=discord.ButtonStyle.link, emoji="🛠", row=3 if from_hub else 2)
         self.add_item(workshop)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -942,7 +942,7 @@ class NexusHubView(discord.ui.View):
         self.add_item(_link_button("Dashboard", _site("/server-management"), row=1, emoji="🌐"))
         self.add_item(_link_button("How do I…?", _site("/guide"), row=1, emoji="❓"))
         if _enabled(hub.management, interaction.guild).get("games"):
-            self.add_item(_link_button("Raid Workshop", _site("/raids"), row=1, emoji="🛠"))
+            self.add_item(_link_button("Moveset Forge", _site("/raids"), row=1, emoji="🛠"))
         if _enabled(hub.management, interaction.guild).get("archives"):
             self.add_item(_link_button("Archives", _site("/archives"), row=1, emoji="📚"))
 
@@ -1302,7 +1302,11 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
 
     # Temporary builder access is managed in Discord. Tokens are one-use,
     # bound to one member and stored only as hashes by builder_sessions.
-    builder_group = app_commands.Group(name="builder", description="Temporary, server-scoped Raid Builder access.")
+    builder_group = app_commands.Group(name="builder", description="Moveset Forge builders and temporary access.")
+    BUILDER_LABELS = {
+        "movesets": "Moveset", "abilities": "Ability", "crates": "Crate", "bosses": "Boss", "recipes": "Recipe",
+        "weapons": "Weapon", "accessories_titles": "Accessories & Titles", "affixes": "Affix",
+    }
     workspace_choices = [
         app_commands.Choice(name="Move Sets", value="movesets"),
         app_commands.Choice(name="Abilities", value="abilities"),
@@ -1326,14 +1330,15 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
             await _notify_error(interaction, "Builder access could not be saved. No access change was confirmed.")
             return False
 
-    @builder_group.command(name="invite", description="Invite one member to a Raid Builder workspace temporarily.")
-    @app_commands.describe(member="The member receiving access", workspace="The workspace they may use", hours="Access duration (1–72 hours)")
+    @builder_group.command(name="invite", description="Invite one member to a builder workspace temporarily.")
+    @app_commands.describe(member="The member receiving access", workspace="The workspace they may use", hours="Access duration (1–72 hours)", allow_code="Let them use Advanced Coding (off by default)")
     @app_commands.choices(workspace=workspace_choices)
     async def builder_invite(
         interaction: discord.Interaction,
         member: discord.Member,
         workspace: app_commands.Choice[str],
         hours: app_commands.Range[int, 1, builder_sessions.MAX_HOURS] = 24,
+        allow_code: bool = False,
     ):
         guild = interaction.guild
         actor = interaction.user
@@ -1347,7 +1352,7 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         previous = copy.deepcopy(config.get("builder_sessions", {}))
         try:
             token = builder_sessions.invite(
-                config, str(member.id), [workspace.value], int(hours), str(actor.id), time.time()
+                config, str(member.id), [workspace.value], int(hours), str(actor.id), time.time(), allow_code
             )
         except (TypeError, ValueError) as exc:
             return await _notify_error(interaction, str(exc))
@@ -1397,28 +1402,29 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
             return await _notify_error(interaction, str(exc))
         if not await persist_builder_config(interaction, config, previous):
             return
-        # Route the member straight to the exact workspace included in the invite.
-        # The category/section pairs match the existing Raid Workshop deep-link contract.
-        destinations = {
-            "movesets": ("combat", "movesets", "Move Sets"),
-            "abilities": ("combat", "abilities", "Abilities"),
-            "crates": ("loot", "crates", "Crates"),
-            "bosses": ("encounters", "bosses", "Bosses"),
-            "recipes": ("progression", "recipes", "Recipes"),
-            "weapons": ("loot", "weapons", "Weapons"),
-            "accessories_titles": ("progression", "accessories_titles", "Accessories & Titles"),
-            "affixes": ("progression", "affixes", "Affixes"),
-        }
-        workspace = next((item for item in grant["workspaces"] if item in destinations), None)
+        workspace = next((w for w in grant["workspaces"] if w in BUILDER_LABELS), None)
         if workspace is None:
             return await _notify_error(interaction, "Your invitation was redeemed, but its workspace destination is not recognized. Ask a server administrator to issue a new invitation.")
-        category, section, label = destinations[workspace]
-        workshop_url = _site(f"/raids?guild_id={guild.id}&workspace={category}&section={section}")
+        label = BUILDER_LABELS[workspace]
+        url = _site(f"/forge?guild_id={guild.id}&section={workspace}")
         await _reply(
             interaction,
             f"Builder invitation redeemed. Your temporary access is active for **{label}** in **{guild.name}**.\n"
-            f"[Open your {label} Builder]({workshop_url})",
+            f"[Open your {label} Builder]({url})",
         )
+
+    @builder_group.command(name="open", description="Open one of your builders.")
+    @app_commands.describe(workspace="The builder to open")
+    @app_commands.choices(workspace=workspace_choices)
+    async def builder_open(interaction: discord.Interaction, workspace: app_commands.Choice[str]):
+        guild = interaction.guild
+        if guild is None:
+            return await _notify_error(interaction, "Use this command inside a server.")
+        if not hub.management.gcfg(guild.id).get("enabled_modules", {}).get("games", False):
+            return await _notify_error(interaction, "Games is disabled in this server.")
+        # The website checks access again on every load and save, so this only links.
+        url = _site(f"/forge?guild_id={guild.id}&section={workspace.value}")
+        await _reply(interaction, f"[Open the {workspace.name} Builder]({url}). Sign in with Discord; you'll need a raid role or an invitation.")
 
     commands["builder"] = builder_group
 
@@ -1458,7 +1464,7 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         app_commands.Choice(name="Inventory", value="inventory"),
         app_commands.Choice(name="Open a crate", value="open_crate"),
         app_commands.Choice(name="Leaderboard", value="leaderboard"),
-        app_commands.Choice(name="Open Raid Workshop", value="workshop"),
+        app_commands.Choice(name="Open Moveset Forge", value="workshop"),
         app_commands.Choice(name="NXL language dictionary", value="nxl_help"),
     ])
     @app_commands.autocomplete(technique=raid_technique_autocomplete)
@@ -1498,10 +1504,10 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
             embed.add_field(name="Not implemented yet", value="\n".join(dictionary["not_yet_supported"])[:1024], inline=False)
             return await interaction.response.send_message(embed=embed, ephemeral=True)
         if choice == "workshop":
-            view = InfoView(hub, [("Open Raid Workshop", _site(f"/raids?guild_id={interaction.guild.id}"))], from_hub=False)
+            view = InfoView(hub, [("Open Moveset Forge", _site(f"/raids?guild_id={interaction.guild.id}"))], from_hub=False)
             embed = discord.Embed(
-                title="🛠 Raid Workshop",
-                description="Build bosses, loot, techniques and rewards in the connected Raid Workshop on the website.",
+                title="🛠 Moveset Forge",
+                description="build bosses, loot, Movesets and rewards in the connected Moveset Forge on the website.",
                 color=discord.Color.from_rgb(123, 92, 255),
             )
             return await interaction.response.send_message(embed=embed, view=view, ephemeral=True)

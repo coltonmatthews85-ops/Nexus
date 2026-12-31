@@ -1,0 +1,761 @@
+From e3d23c09861135f909e1934f520f1161bb08cb9e Mon Sep 17 00:00:00 2001
+From: Claude <c@local>
+Date: Thu, 31 Dec 2026 02:35:18 +0000
+Subject: [PATCH] Log bot actions, make confirmations private, clean up website
+ theme
+
+---
+ bot/action_log.py              | 56 +++++++++++++++++++++++++++++++
+ bot/forge_api.py               |  6 +++-
+ bot/main.py                    |  7 +++-
+ bot/server_management.py       | 44 +++++++++++++++----------
+ tests/test_action_log.py       | 45 +++++++++++++++++++++++++
+ website/archives.html          |  2 +-
+ website/arena.html             |  2 +-
+ website/build-simulator.html   |  2 +-
+ website/builders.html          |  2 +-
+ website/community.html         |  2 +-
+ website/dev.html               |  2 +-
+ website/echo.html              |  2 +-
+ website/forge.html             |  2 +-
+ website/games.html             |  2 +-
+ website/guide.html             |  2 +-
+ website/hub.html               |  2 +-
+ website/index.html             |  5 ++-
+ website/movesets.html          |  2 +-
+ website/raid-competitions.html |  2 +-
+ website/raid-finder.html       |  2 +-
+ website/raid-report.html       |  2 +-
+ website/raids.html             |  2 +-
+ website/roadmap.html           |  2 +-
+ website/server-management.html |  2 +-
+ website/theme.css              | 60 ++++++++++++++++------------------
+ website/vault.html             |  2 +-
+ 26 files changed, 187 insertions(+), 74 deletions(-)
+ create mode 100644 bot/action_log.py
+ create mode 100644 tests/test_action_log.py
+
+diff --git a/bot/action_log.py b/bot/action_log.py
+new file mode 100644
+index 0000000..6ecd59d
+--- /dev/null
++++ b/bot/action_log.py
+@@ -0,0 +1,56 @@
++"""One record of what NEXUS does, written to each server's log channel."""
++from __future__ import annotations
++
++import logging
++
++import discord
++
++log = logging.getLogger("nexus.action_log")
++SECRET_OPTIONS = {"token"}
++UNLOGGED_COMMANDS = {"owner"}  # the bot owner's private panel keeps its own audit log
++
++
++def describe_command(interaction, command) -> str:
++    options = []
++    for name, value in interaction.namespace:
++        shown = "(hidden)" if name in SECRET_OPTIONS else str(getattr(value, "mention", getattr(value, "name", value)))
++        options.append(f"**{name}:** {discord.utils.escape_mentions(shown)[:200]}")
++    where = getattr(interaction.channel, "mention", "unknown channel")
++    return "\n".join([f"**Command:** /{command.qualified_name}", f"**By:** {interaction.user.mention}",
++                      f"**In:** {where}", *options])
++
++
++def describe_change(entry) -> str:
++    target = entry.target
++    shown = getattr(target, "mention", None) or getattr(target, "name", None) or str(getattr(target, "id", "unknown"))
++    lines = [f"**Action:** {entry.action.name.replace('_', ' ')}", f"**Target:** {shown}"]
++    if entry.reason:
++        lines.append(f"**Reason:** {entry.reason[:500]}")
++    return "\n".join(lines)
++
++
++async def record(management, guild, title: str, description: str) -> None:
++    """Never lets a logging failure break the action being logged."""
++    if guild is None:
++        return
++    try:
++        await management.send_mod_log(guild, title, description, discord.Color.from_str("#376794"))
++    except (discord.HTTPException, RuntimeError):
++        log.warning("Could not write to the log channel in guild %s", guild.id, exc_info=True)
++
++
++def install(client, management) -> None:
++    async def on_app_command_completion(interaction, command):
++        # Commands that already wrote a detailed entry don't get a second one.
++        if command.qualified_name.split()[0] in UNLOGGED_COMMANDS or management.logged_this_task.get():
++            return
++        await record(management, interaction.guild, "Command used", describe_command(interaction, command))
++
++    async def on_audit_log_entry_create(entry):
++        # Channels, roles, bans, permissions and so on that NEXUS itself changed (needs View Audit Log).
++        if client.user is None or entry.user_id != client.user.id or entry.action.name.startswith("webhook"):
++            return
++        await record(management, entry.guild, "NEXUS changed the server", describe_change(entry))
++
++    client.add_listener(on_app_command_completion, "on_app_command_completion")
++    client.add_listener(on_audit_log_entry_create, "on_audit_log_entry_create")
+diff --git a/bot/forge_api.py b/bot/forge_api.py
+index f1a20cf..d79c0c9 100644
+--- a/bot/forge_api.py
++++ b/bot/forge_api.py
+@@ -5,10 +5,11 @@ import asyncio
+ import hashlib
+ import json
+ 
++import discord
+ from fastapi import Request, Response
+ from fastapi.responses import JSONResponse
+ 
+-from . import forge, forge_blocks, move_history, nxl
++from . import action_log, forge, forge_blocks, move_history, nxl
+ from .forge_script import VOWS, ScriptError
+ 
+ MAX_LIBRARY_BYTES = 900_000
+@@ -127,6 +128,9 @@ def install(app, client, management, session, same_origin, can_build, is_admin,
+             library[name] = record
+             move_history.record(config, data["user"]["id"])
+             await persist()
++            if hasattr(management, "send_mod_log"):
++                await action_log.record(management, client.get_guild(int(guild_id)), "Moveset saved",
++                                        f"**Moveset:** {discord.utils.escape_markdown(name)}\n**By:** <@{data['user']['id']}>")
+             return view(config, await is_admin(data, guild_id), code)
+         except ScriptError as problem:
+             return fail(str(problem))
+diff --git a/bot/main.py b/bot/main.py
+index 0b3cb24..d62fadc 100644
+--- a/bot/main.py
++++ b/bot/main.py
+@@ -51,7 +51,7 @@ from . import movesets
+ from . import crafting
+ from . import market
+ from . import dev
+-from . import builder_sessions
++from . import action_log, builder_sessions
+ from . import roadmap
+ from . import community_hub
+ from . import wrapped
+@@ -717,6 +717,7 @@ async def public_roadmap(guild_id: str):
+     return {"guild_name": guild.name, "items": roadmap.public_items(config)}
+ 
+ 
++action_log.install(client, management)
+ vault.install(app, client, management, _session, _same_origin, _verify_guild_access)
+ 
+ 
+@@ -1271,6 +1272,10 @@ async def dashboard_update_guild_config(request: Request, guild_id: str, respons
+         status, payload = await _management_request(
+             "PUT", f"/api/guilds/{guild_id}/{section}", payload=values
+         )
++        if status == 200:
++            await action_log.record(management, client.get_guild(int(guild_id)), "Website settings saved",
++                                    f"**Section:** {section}\n**Changed:** {', '.join(sorted(values))[:1500]}\n"
++                                    f"**By:** <@{session_data['user']['id']}>")
+         return JSONResponse(payload, status_code=status)
+     except Exception:
+         log.exception("Dashboard config update failed")
+diff --git a/bot/server_management.py b/bot/server_management.py
+index 25b61da..c53c543 100644
+--- a/bot/server_management.py
++++ b/bot/server_management.py
+@@ -1,4 +1,5 @@
+ import os
++import contextvars
+ import logging
+ import re
+ import io
+@@ -787,6 +788,10 @@ async def server_management_app_command_error(
+         )
+ 
+ 
++# Set once a detailed entry is written, so the generic command entry isn't added on top.
++logged_this_task = contextvars.ContextVar('nexus_logged', default=False)
++
++
+ async def send_mod_log(guild: discord.Guild, title: str, description: str, color: discord.Color=discord.Color.orange(), *fields, **kwargs):
+     """Send one consistently formatted moderation/audit entry to the configured log channel."""
+     if not guild:
+@@ -798,6 +803,7 @@ async def send_mod_log(guild: discord.Guild, title: str, description: str, color
+     log_ch = guild.get_channel(log_id) if log_id else discord.utils.get(guild.text_channels, name='mod-logs')
+     if not isinstance(log_ch, discord.TextChannel):
+         return
++    logged_this_task.set(True)
+     embed = discord.Embed(title=str(title)[:256], description=str(description or '—')[:4000], color=color, timestamp=datetime.datetime.now(datetime.timezone.utc))
+     for group in fields:
+         if not group:
+@@ -985,7 +991,8 @@ class TicketControlView(discord.ui.View):
+             return
+         info['claimed_by'] = interaction.user.id
+         save_config(config)
+-        await send_module_interaction(interaction, f'🙋 {interaction.user.mention} claimed this ticket.', ephemeral=False)
++        await send_module_interaction(interaction, '🙋 You claimed this ticket.', ephemeral=True)
++        await send_mod_log(interaction.guild, 'Ticket Claimed', f'**Ticket:** {interaction.channel.mention}\n**Staff:** {interaction.user.mention}', discord.Color.blurple())
+ 
+     @discord.ui.button(label='Close Ticket', style=discord.ButtonStyle.danger, emoji='🔒', custom_id='ticket_close_btn')
+     async def close_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+@@ -1111,7 +1118,8 @@ class TicketControlView(discord.ui.View):
+         info['reopened_by'] = interaction.user.id
+         info['reopened_at'] = int(time.time())
+         save_config(config)
+-        await send_module_interaction(interaction, f'🔓 Ticket reopened by {interaction.user.mention}.', ephemeral=False)
++        await send_module_interaction(interaction, '🔓 Ticket reopened.', ephemeral=True)
++        await send_mod_log(interaction.guild, 'Ticket Reopened', f'**Ticket:** {interaction.channel.mention}\n**Staff:** {interaction.user.mention}', discord.Color.blurple())
+ 
+ class TicketWizardEmbedModal(discord.ui.Modal, title='✏️ Customize Ticket Panel Text'):
+     title_in = discord.ui.TextInput(label='Panel Title', max_length=100, default='🎫 Support & Assistance Tickets')
+@@ -1275,7 +1283,7 @@ async def ticket_add(interaction: discord.Interaction, member: discord.Member):
+     except discord.Forbidden:
+         await send_module_interaction(interaction, "⚠️ I don't have **Manage Channels** permission to grant access to this ticket.", ephemeral=True)
+         return
+-    await send_module_interaction(interaction, f'✅ Granted {member.mention} access to this ticket — they can now view and send messages.', ephemeral=False)
++    await send_module_interaction(interaction, f'✅ Granted {member.mention} access to this ticket — they can now view and send messages.', ephemeral=True)
+ 
+ @tickets_group.command(name='remove', description='Remove a member from the ticket you are viewing.')
+ async def ticket_remove(interaction: discord.Interaction, member: discord.Member):
+@@ -1291,7 +1299,7 @@ async def ticket_remove(interaction: discord.Interaction, member: discord.Member
+         await interaction.channel.set_permissions(member, overwrite=None, reason=f'Ticket access removed by {interaction.user}')
+     except discord.Forbidden:
+         return await send_module_interaction(interaction, 'I need Manage Channels permission to update ticket access.', ephemeral=True)
+-    await send_module_interaction(interaction, f'Removed {member.mention} from this ticket.')
++    await send_module_interaction(interaction, f'Removed {member.mention} from this ticket.', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Ticket Access Removed', f'**Ticket:** {interaction.channel.mention}\n**Member:** {member.mention}\n**Staff:** {interaction.user.mention}', discord.Color.orange())
+ 
+ @tickets_group.command(name='rename', description='Rename the ticket channel you are viewing.')
+@@ -1309,7 +1317,7 @@ async def ticket_rename(interaction: discord.Interaction, name: app_commands.Ran
+         await interaction.channel.edit(name=clean, reason=f'Ticket renamed by {interaction.user}')
+     except discord.Forbidden:
+         return await send_module_interaction(interaction, 'I need Manage Channels permission to rename this ticket.', ephemeral=True)
+-    await send_module_interaction(interaction, f'Ticket renamed to **{clean}**.')
++    await send_module_interaction(interaction, f'Ticket renamed to **{clean}**.', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Ticket Renamed', f'**New channel:** {interaction.channel.mention}\n**Staff:** {interaction.user.mention}', discord.Color.blurple())
+ 
+ @tasks.loop(minutes=1)
+@@ -1730,7 +1738,7 @@ async def roles_manage(interaction: discord.Interaction, action: app_commands.Ch
+             result = f'Removed {role.mention} from {member.mention}.'
+     except discord.Forbidden:
+         return await send_module_interaction(interaction, 'I lack permission to manage that role.', ephemeral=True)
+-    await send_module_interaction(interaction, 'Role update complete: ' + result)
++    await send_module_interaction(interaction, 'Role update complete: ' + result, ephemeral=True)
+     await send_mod_log(interaction.guild, 'Member Role Updated', f'**Member:** {member.mention}\n**Role:** {role.mention}\n**Action:** {action.name}\n**By:** {interaction.user.mention}\n**Reason:** {reason or "Not provided"}', discord.Color.blurple())
+ 
+ async def roles_members(interaction: discord.Interaction, role: discord.Role):
+@@ -1791,7 +1799,7 @@ async def warn(interaction: discord.Interaction, member: discord.Member, reason:
+             pass
+         cfg['warnings'][uid] = []
+     save_config(config)
+-    await send_module_interaction(interaction, f"⚠️ {member.mention} {('received **Strike 5/5** and was **auto-muted for 5 minutes**' if auto_muted else f'warned (**Strike {strike_count}/5**)')}! | **Reason:** *{reason}*")
++    await send_module_interaction(interaction, f"⚠️ {member.mention} {('received **Strike 5/5** and was **auto-muted for 5 minutes**' if auto_muted else f'warned (**Strike {strike_count}/5**)')}! | **Reason:** *{reason}*", ephemeral=True)
+     await send_mod_log(interaction.guild, '⚠️ Member Warned', f'**Target:** {member.mention}\n**Mod:** {interaction.user.mention}\n**Strike:** `{strike_count}/5`', discord.Color.gold(), [('Reason', reason, False)])
+ 
+ @moderation_group.command(name='warnings', description='View a member’s current warning count and warning history.')
+@@ -1812,7 +1820,7 @@ async def moderation_ban(interaction: discord.Interaction, member: discord.Membe
+     if member.top_role >= interaction.guild.me.top_role:
+         return await send_module_interaction(interaction, 'I cannot ban that member. Move the NEXUS role above their highest role.', ephemeral=True)
+     await member.ban(reason=f'{interaction.user}: {reason}', delete_message_seconds=int(delete_days)*86400)
+-    await send_module_interaction(interaction, f'🔨 Banned **{discord.utils.escape_markdown(member)}**. Reason: {discord.utils.escape_markdown(reason)}')
++    await send_module_interaction(interaction, f'🔨 Banned **{discord.utils.escape_markdown(member)}**. Reason: {discord.utils.escape_markdown(reason)}', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Member Banned', f'**Target:** {member} ({member.id})\n**Moderator:** {interaction.user.mention}', discord.Color.red(), [('Reason', reason, False)])
+ 
+ @moderation_group.command(name='unban', description='Unban a user by their Discord account.')
+@@ -1822,7 +1830,7 @@ async def moderation_unban(interaction: discord.Interaction, user: discord.User,
+         await interaction.guild.unban(user, reason=f'{interaction.user}: {reason}')
+     except discord.NotFound:
+         return await send_module_interaction(interaction, 'That user is not currently banned.', ephemeral=True)
+-    await send_module_interaction(interaction, f'🔓 Unbanned **{discord.utils.escape_markdown(str(user))}**.')
++    await send_module_interaction(interaction, f'🔓 Unbanned **{discord.utils.escape_markdown(str(user))}**.', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Member Unbanned', f'**Target:** {user} ({user.id})\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
+ 
+ @moderation_group.command(name='kick', description='Remove a member from this server.')
+@@ -1833,7 +1841,7 @@ async def moderation_kick(interaction: discord.Interaction, member: discord.Memb
+     if member.top_role >= interaction.guild.me.top_role:
+         return await send_module_interaction(interaction, 'I cannot kick that member. Move the NEXUS role above their highest role.', ephemeral=True)
+     await member.kick(reason=f'{interaction.user}: {reason}')
+-    await send_module_interaction(interaction, f'👢 Kicked **{discord.utils.escape_markdown(str(member))}**. Reason: {discord.utils.escape_markdown(reason)}')
++    await send_module_interaction(interaction, f'👢 Kicked **{discord.utils.escape_markdown(str(member))}**. Reason: {discord.utils.escape_markdown(reason)}', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Member Kicked', f'**Target:** {member} ({member.id})\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.orange())
+ 
+ @moderation_group.command(name='mute', description='Timeout a member for a chosen duration.')
+@@ -1847,7 +1855,7 @@ async def moderation_mute(interaction: discord.Interaction, member: discord.Memb
+     if member.top_role >= interaction.guild.me.top_role:
+         return await send_module_interaction(interaction, 'I cannot timeout that member. Move the NEXUS role above their highest role.', ephemeral=True)
+     await member.timeout(delta, reason=f'{interaction.user}: {reason}')
+-    await send_module_interaction(interaction, f'🔇 Timed out {member.mention} for **{duration}**. Reason: {discord.utils.escape_markdown(reason)}')
++    await send_module_interaction(interaction, f'🔇 Timed out {member.mention} for **{duration}**. Reason: {discord.utils.escape_markdown(reason)}', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Member Timed Out', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**Duration:** {duration}\n**Reason:** {reason}', discord.Color.orange())
+ 
+ @moderation_group.command(name='unmute', description='Remove a member timeout.')
+@@ -1855,7 +1863,7 @@ async def moderation_mute(interaction: discord.Interaction, member: discord.Memb
+ async def moderation_unmute(interaction: discord.Interaction, member: discord.Member, reason: str='No reason provided'):
+     if member.is_timed_out():
+         await member.timeout(None, reason=f'{interaction.user}: {reason}')
+-    await send_module_interaction(interaction, f'🔊 Removed timeout from {member.mention}.')
++    await send_module_interaction(interaction, f'🔊 Removed timeout from {member.mention}.', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Timeout Removed', f'**Target:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
+ 
+ @moderation_group.command(name='purge', description='Bulk-delete recent messages in this channel.')
+@@ -1893,7 +1901,7 @@ async def moderation_slowmode(interaction: discord.Interaction, seconds: app_com
+     if not isinstance(target, discord.TextChannel):
+         return await send_module_interaction(interaction, 'Choose a regular text channel.', ephemeral=True)
+     await target.edit(slowmode_delay=int(seconds), reason=f'Slowmode changed by {interaction.user}')
+-    await send_module_interaction(interaction, f'🐢 Slowmode for {target.mention} set to **{seconds} seconds**.')
++    await send_module_interaction(interaction, f'🐢 Slowmode for {target.mention} set to **{seconds} seconds**.', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Slowmode Updated', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Delay:** {seconds}s')
+ 
+ @moderation_group.command(name='note', description='Add a private staff note to a member record.')
+@@ -1930,7 +1938,7 @@ async def moderation_nickname(interaction: discord.Interaction, member: discord.
+     old_name = member.nick or member.name
+     await member.edit(nick=nickname, reason=f'Nickname updated by {interaction.user}')
+     new_name = nickname or member.name
+-    await send_module_interaction(interaction, f'✏️ Updated {member.mention} nickname: **{discord.utils.escape_markdown(old_name)}** → **{discord.utils.escape_markdown(new_name)}**')
++    await send_module_interaction(interaction, f'✏️ Updated {member.mention} nickname: **{discord.utils.escape_markdown(old_name)}** → **{discord.utils.escape_markdown(new_name)}**', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Nickname Updated', f'**Member:** {member.mention}\n**Moderator:** {interaction.user.mention}\n**New nickname:** {new_name}', discord.Color.blurple())
+ 
+ @moderation_group.command(name='lock', description='Prevent @everyone from sending messages in a channel.')
+@@ -1940,7 +1948,7 @@ async def moderation_lock(interaction: discord.Interaction, channel: discord.Tex
+     overwrite = target.overwrites_for(interaction.guild.default_role)
+     overwrite.send_messages = False
+     await target.set_permissions(interaction.guild.default_role, overwrite=overwrite, reason=f'{interaction.user}: {reason}')
+-    await send_module_interaction(interaction, f'🔒 Locked {target.mention} for @everyone. Staff permissions are unchanged.')
++    await send_module_interaction(interaction, f'🔒 Locked {target.mention} for @everyone. Staff permissions are unchanged.', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Channel Locked', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.orange())
+ 
+ @moderation_group.command(name='unlock', description='Allow @everyone to send messages in a channel.')
+@@ -1950,7 +1958,7 @@ async def moderation_unlock(interaction: discord.Interaction, channel: discord.T
+     overwrite = target.overwrites_for(interaction.guild.default_role)
+     overwrite.send_messages = None
+     await target.set_permissions(interaction.guild.default_role, overwrite=overwrite, reason=f'{interaction.user}: {reason}')
+-    await send_module_interaction(interaction, f'🔓 Removed the @everyone send-message lock from {target.mention}. Other role and member overrides remain.')
++    await send_module_interaction(interaction, f'🔓 Removed the @everyone send-message lock from {target.mention}. Other role and member overrides remain.', ephemeral=True)
+     await send_mod_log(interaction.guild, 'Channel Unlocked', f'**Channel:** {target.mention}\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}', discord.Color.green())
+ 
+ @moderation_group.command(name='clear_warnings', description='Clear a member warning history.')
+@@ -4358,7 +4366,7 @@ async def community_poll(interaction: discord.Interaction, question: str, option
+         timestamp=datetime.datetime.now(datetime.timezone.utc)
+     )
+     embed.set_footer(text=f'Poll by {interaction.user.display_name} • React with one choice to vote')
+-    await interaction.response.defer()
++    await interaction.response.defer(ephemeral=True)
+     try:
+         message = await send_module_message(interaction.channel, embed=embed)
+         for emoji in number_emojis[:len(choices)]:
+@@ -4374,7 +4382,7 @@ async def community_poll(interaction: discord.Interaction, question: str, option
+             ephemeral=True
+         )
+         return
+-    await send_module_interaction(interaction, followup=True, content=f'📊 Poll created in {interaction.channel.mention}.')
++    await send_module_interaction(interaction, followup=True, content=f'📊 Poll created in {interaction.channel.mention}.', ephemeral=True)
+ 
+ 
+ @community_group.command(name='announce', description='Publish a formatted announcement in a chosen channel.')
+diff --git a/tests/test_action_log.py b/tests/test_action_log.py
+new file mode 100644
+index 0000000..213c590
+--- /dev/null
++++ b/tests/test_action_log.py
+@@ -0,0 +1,45 @@
++import asyncio
++import contextvars
++from types import SimpleNamespace
++from unittest.mock import AsyncMock
++
++from bot import action_log
++
++
++def _setup(already_logged=False):
++    listeners = {}
++    client = SimpleNamespace(user=SimpleNamespace(id=1), add_listener=lambda fn, name: listeners.__setitem__(name, fn))
++    flag = contextvars.ContextVar("flag", default=already_logged)
++    management = SimpleNamespace(send_mod_log=AsyncMock(), logged_this_task=flag)
++    action_log.install(client, management)
++    return listeners, management
++
++
++def _interaction():
++    return SimpleNamespace(namespace=[("token", "s3cret"), ("name", "@everyone")], guild=SimpleNamespace(id=5),
++                           user=SimpleNamespace(mention="<@9>"), channel=SimpleNamespace(mention="<#2>"))
++
++
++def test_commands_are_logged_without_secrets_or_pings():
++    listeners, management = _setup()
++    asyncio.run(listeners["on_app_command_completion"](_interaction(), SimpleNamespace(qualified_name="builder redeem")))
++    text = management.send_mod_log.await_args.args[2]
++    assert "/builder redeem" in text and "s3cret" not in text and "@everyone" not in text
++
++
++def test_no_duplicate_and_owner_commands_stay_private():
++    for already, name in ((True, "moderation ban"), (False, "owner")):
++        listeners, management = _setup(already)
++        asyncio.run(listeners["on_app_command_completion"](_interaction(), SimpleNamespace(qualified_name=name)))
++        management.send_mod_log.assert_not_awaited()
++
++
++def test_only_the_bots_own_server_changes_are_recorded():
++    listeners, management = _setup()
++    entry = SimpleNamespace(user_id=2, guild=SimpleNamespace(id=5), reason=None, target=SimpleNamespace(name="x"),
++                            action=SimpleNamespace(name="channel_create"))
++    asyncio.run(listeners["on_audit_log_entry_create"](entry))
++    management.send_mod_log.assert_not_awaited()
++    entry.user_id = 1
++    asyncio.run(listeners["on_audit_log_entry_create"](entry))
++    assert "channel create" in management.send_mod_log.await_args.args[2]
+diff --git a/website/archives.html b/website/archives.html
+index 58ffa96..befa971 100644
+--- a/website/archives.html
++++ b/website/archives.html
+@@ -15,7 +15,7 @@
+ <script defer src="/primary-server.js?v=1"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+ <link rel="stylesheet" href="/motion.css?v=1">
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/arena.html b/website/arena.html
+index e5c1a7d..2979bfa 100644
+--- a/website/arena.html
++++ b/website/arena.html
+@@ -23,7 +23,7 @@ main{max-width:900px;margin:auto;padding:16px}
+ #bar button:disabled{opacity:.4;cursor:default}
+ @media(prefers-reduced-motion:reduce){.hit,#pop.go{animation:none}.meter i{transition:none}}
+ </style>
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/build-simulator.html b/website/build-simulator.html
+index 58b0631..f7eda53 100644
+--- a/website/build-simulator.html
++++ b/website/build-simulator.html
+@@ -9,7 +9,7 @@
+ .sim-shell{width:min(1120px,calc(100% - 36px));margin:42px auto 90px}.sim-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:22px}.sim-head h1{font-size:clamp(32px,5vw,50px);letter-spacing:-.045em;margin:8px 0}.sim-muted{color:var(--nv-muted,#aab7ca);line-height:1.6}.sim-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:16px}.sim-panel{border:1px solid var(--nv-line,rgba(160,180,210,.2));border-radius:18px;padding:20px;background:var(--nv-glass,rgba(14,25,43,.78));min-width:0}.sim-panel h2{font-size:19px;margin:0 0 16px}.sim-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sim-field{display:grid;gap:6px}.sim-field label{font-size:12px;color:var(--nv-muted,#aab7ca)}.sim-field select,.sim-field input{width:100%;min-height:44px;padding:10px 12px;border-radius:11px;border:1px solid var(--nv-line,rgba(160,180,210,.2));background:rgba(8,16,30,.8);color:inherit;font:inherit}.sim-wide{grid-column:1/-1}.sim-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.sim-btn{min-height:44px;padding:10px 15px;border:1px solid var(--nv-line,rgba(160,180,210,.25));border-radius:11px;background:rgba(55,103,148,.2);color:inherit;font:600 13px inherit;cursor:pointer}.sim-result{display:grid;gap:12px}.sim-stat{padding:14px;border-radius:13px;background:rgba(55,103,148,.12);border:1px solid var(--nv-line,rgba(160,180,210,.15))}.sim-stat strong{display:block;font-size:26px;letter-spacing:-.03em}.sim-stat small{color:var(--nv-muted,#aab7ca)}.sim-log{display:grid;gap:8px;color:var(--nv-muted,#aab7ca);font-size:13px}.sim-log div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--nv-line,rgba(160,180,210,.12));padding-bottom:7px}.sim-state{padding:15px;border:1px solid var(--nv-line,rgba(160,180,210,.2));border-radius:13px;color:var(--nv-muted,#aab7ca);margin-bottom:14px}.sim-foot{font-size:12px;color:var(--nv-faint,#8795aa);margin-top:18px}
+ @media(max-width:760px){.sim-layout{grid-template-columns:1fr}.sim-fields{grid-template-columns:1fr}.sim-wide{grid-column:auto}}
+ @media(prefers-reduced-motion:no-preference){.sim-panel{animation:sim-in .32s ease both}@keyframes sim-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}}
+-</style><link rel="stylesheet" href="/theme.css?v=5">
++</style><link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body><header class="topbar"><a class="brand" href="/"><img src="/logo.svg" alt=""><span>NEXUS</span></a><div class="top-actions"><a href="/games">Games</a><a href="/raids">Moveset Forge</a></div></header>
+diff --git a/website/builders.html b/website/builders.html
+index b964669..d941d58 100644
+--- a/website/builders.html
++++ b/website/builders.html
+@@ -7,7 +7,7 @@
+   <link rel="stylesheet" href="/nexus-ui.css?v=4">
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+   <link rel="stylesheet" href="/motion.css?v=1">
+-  <link rel="stylesheet" href="/theme.css?v=5">
++  <link rel="stylesheet" href="/theme.css?v=6">
+   <script defer src="/nexus-nav.js?v=9"></script>
+ </head>
+ <body>
+diff --git a/website/community.html b/website/community.html
+index 738e733..bd28af3 100644
+--- a/website/community.html
++++ b/website/community.html
+@@ -13,7 +13,7 @@
+ <script defer src="/primary-server.js?v=1"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+   <link rel="stylesheet" href="/motion.css?v=1">
+-  <link rel="stylesheet" href="/theme.css?v=5">
++  <link rel="stylesheet" href="/theme.css?v=6">
+   <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/dev.html b/website/dev.html
+index 9b67056..731dd95 100644
+--- a/website/dev.html
++++ b/website/dev.html
+@@ -7,7 +7,7 @@
+   <link rel="stylesheet" href="/nexus-ui.css?v=4">
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+   <link rel="stylesheet" href="/motion.css?v=1">
+-  <link rel="stylesheet" href="/theme.css?v=5">
++  <link rel="stylesheet" href="/theme.css?v=6">
+   <script defer src="/nexus-nav.js?v=9"></script>
+ </head>
+ <body>
+diff --git a/website/echo.html b/website/echo.html
+index 841cfd0..fab0f22 100644
+--- a/website/echo.html
++++ b/website/echo.html
+@@ -16,7 +16,7 @@
+ <script defer src="/primary-server.js?v=1"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+ <link rel="stylesheet" href="/motion.css?v=1">
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/forge.html b/website/forge.html
+index 195e863..cc767cd 100644
+--- a/website/forge.html
++++ b/website/forge.html
+@@ -12,7 +12,7 @@
+   <script defer src="/nexus-nav.js?v=9"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+   <link rel="stylesheet" href="/motion.css?v=1">
+-  <link rel="stylesheet" href="/theme.css?v=5">
++  <link rel="stylesheet" href="/theme.css?v=6">
+   <script defer src="/sparks.js?v=1"></script>
+   <style>
+     .fg{display:grid;gap:14px}.fg .row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+diff --git a/website/games.html b/website/games.html
+index 9bd4a0e..df7687f 100644
+--- a/website/games.html
++++ b/website/games.html
+@@ -16,7 +16,7 @@
+ <script defer src="/primary-server.js?v=1"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+ <link rel="stylesheet" href="/motion.css?v=1">
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/guide.html b/website/guide.html
+index f3c1fac..a0f29ed 100644
+--- a/website/guide.html
++++ b/website/guide.html
+@@ -8,7 +8,7 @@
+ <script defer src="/nexus-fx.js?v=6"></script>
+ <script src="/guide-data.js?v=4"></script>
+ <script defer src="/sparks.js?v=1"></script>
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <style>
+ main{max-width:760px;margin:auto;padding:24px}
+ #q{width:100%;font-size:18px}
+diff --git a/website/hub.html b/website/hub.html
+index 5053521..aba7f29 100644
+--- a/website/hub.html
++++ b/website/hub.html
+@@ -10,7 +10,7 @@
+ main{max-width:900px;margin:auto;padding:24px}
+ article{border:1px solid #376794;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+ </style>
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/index.html b/website/index.html
+index cff3412..ecd16e5 100644
+--- a/website/index.html
++++ b/website/index.html
+@@ -236,11 +236,10 @@ html.js .rv.in{opacity:1;transform:none}
+ <script>document.documentElement.classList.add("js")</script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+ <link rel="stylesheet" href="/motion.css?v=1">
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+-<div class="nx-preview-banner"><strong>NEXUS NEXT · TEST BUILD</strong><span>Preview only — live NEXUS has not been replaced.</span></div>
+ <header class="topbar site-topbar" data-nx-simple>
+   <a class="brand" href="/" aria-label="NEXUS home"><img src="/logo.svg" alt="">NEXUS</a>
+   <nav class="land-links" aria-label="Primary">
+@@ -319,7 +318,7 @@ html.js .rv.in{opacity:1;transform:none}
+         <circle class="orb-disc" cx="320" cy="534" r="34" fill="url(#discGrad)"/>
+         <text class="orb-glyph" x="320" y="543">◇</text>
+         <text class="orb-label" x="320" y="592">Games</text>
+-        <text class="orb-sub" x="320" y="610">RAIDS · WORKSHOP</text>
++        <text class="orb-sub" x="320" y="610">RAIDS · FORGE</text>
+       </g>
+       <g class="orb-node" data-mod="community" tabindex="0" role="button" aria-label="Community">
+         <circle class="orb-ping" cx="471" cy="471" r="36" style="animation-delay:3.2s"/>
+diff --git a/website/movesets.html b/website/movesets.html
+index 9fa342a..ea06622 100644
+--- a/website/movesets.html
++++ b/website/movesets.html
+@@ -7,7 +7,7 @@
+   <link rel="stylesheet" href="/nexus-ui.css?v=4">
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+   <link rel="stylesheet" href="/motion.css?v=1">
+-  <link rel="stylesheet" href="/theme.css?v=5">
++  <link rel="stylesheet" href="/theme.css?v=6">
+   <script defer src="/nexus-nav.js?v=9"></script>
+ </head>
+ <body>
+diff --git a/website/raid-competitions.html b/website/raid-competitions.html
+index a954589..4ccd488 100644
+--- a/website/raid-competitions.html
++++ b/website/raid-competitions.html
+@@ -11,7 +11,7 @@
+ <style>
+ .comp-shell{width:min(1120px,calc(100% - 32px));margin:42px auto 80px}.comp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:24px}.comp-head h1{font-size:clamp(2rem,5vw,3.4rem);margin:8px 0}.comp-muted{color:var(--muted,#9ba8ba)}.comp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.comp-panel{background:rgba(14,23,37,.82);border:1px solid rgba(120,150,185,.2);border-radius:18px;padding:22px;min-width:0}.comp-panel h2{margin:0 0 8px}.comp-wide{grid-column:1/-1}.comp-table{width:100%;border-collapse:collapse;margin-top:16px}.comp-table th,.comp-table td{text-align:left;padding:11px 8px;border-bottom:1px solid rgba(140,160,190,.15)}.comp-table th{color:var(--muted,#9ba8ba);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em}.comp-empty{padding:20px 0;color:var(--muted,#9ba8ba)}.comp-list{display:grid;gap:10px;margin-top:16px}.comp-record{display:flex;justify-content:space-between;gap:16px;padding:13px;border:1px solid rgba(140,160,190,.15);border-radius:12px}.comp-record small{display:block;color:var(--muted,#9ba8ba);margin-top:4px}.comp-status{margin:14px 0;color:var(--muted,#9ba8ba)}.comp-note{font-size:.86rem;color:var(--muted,#9ba8ba);margin-top:16px;line-height:1.5}@media(max-width:720px){.comp-grid{grid-template-columns:1fr}.comp-wide{grid-column:auto}.comp-head{align-items:flex-start;flex-direction:column}.comp-table{font-size:.9rem}}
+ </style>
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/raid-finder.html b/website/raid-finder.html
+index 3433163..bcc61f3 100644
+--- a/website/raid-finder.html
++++ b/website/raid-finder.html
+@@ -30,7 +30,7 @@
+ .rf-note{font-size:12px;color:var(--nv-faint,#8795aa);margin-top:20px}
+ @media(prefers-reduced-motion:no-preference){.rf-card{animation:rf-in .35s ease both}@keyframes rf-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
+ </style>
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/raid-report.html b/website/raid-report.html
+index ce5f443..7d336d0 100644
+--- a/website/raid-report.html
++++ b/website/raid-report.html
+@@ -43,7 +43,7 @@
+ .report-actions a,.report-actions button{min-height:44px;padding:11px 16px;border-radius:12px;border:1px solid rgba(190,175,255,.25);background:rgba(139,110,250,.12);color:inherit;text-decoration:none;font:inherit;font-weight:700;cursor:pointer}
+ @media(max-width:650px){.report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.report-wrap{margin-top:34px}}
+ </style>
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/raids.html b/website/raids.html
+index 216e7a6..55d3d58 100644
+--- a/website/raids.html
++++ b/website/raids.html
+@@ -17,7 +17,7 @@
+ <script defer src="/raids.js?v=24"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+ <link rel="stylesheet" href="/motion.css?v=1">
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/roadmap.html b/website/roadmap.html
+index 32ebc09..aa0efc4 100644
+--- a/website/roadmap.html
++++ b/website/roadmap.html
+@@ -11,7 +11,7 @@ main{max-width:1100px;margin:auto;padding:24px}
+ .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}
+ .col article{border:1px solid #376794;border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+ </style>
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/server-management.html b/website/server-management.html
+index 929f103..a4e0c77 100644
+--- a/website/server-management.html
++++ b/website/server-management.html
+@@ -15,7 +15,7 @@
+ <script defer src="/primary-server.js?v=1"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+ <link rel="stylesheet" href="/motion.css?v=1">
+-<link rel="stylesheet" href="/theme.css?v=5">
++<link rel="stylesheet" href="/theme.css?v=6">
+ <script defer src="/sparks.js?v=1"></script>
+ </head>
+ <body>
+diff --git a/website/theme.css b/website/theme.css
+index 30e239d..a5c2409 100644
+--- a/website/theme.css
++++ b/website/theme.css
+@@ -1,50 +1,46 @@
+ /* NEXUS theme: loaded last on every page. Change the colours here. */
+ :root{
+-  --t-bg:#110e24;--t-surface:#1c1839;--t-raised:#27214d;--t-line:#453b7a;
+-  --t-text:#f4f1ff;--t-muted:#bbb3df;--t-accent:#9d8cff;--t-mint:#57dcc4;--t-rose:#ff8fbc;
+-  --nv-void:#0b0919;--nv-bg:var(--t-bg);--nv-surface:var(--t-surface);--nv-surface-2:var(--t-raised);--nv-surface-3:#342c63;
+-  --nv-line:var(--t-line);--nv-line-2:#6658b0;--nv-text:var(--t-text);--nv-muted:var(--t-muted);--nv-faint:#968dc0;
+-  --nv-iris:var(--t-accent);--nv-violet:#7c68ee;--nv-indigo:#4b3f9e;--nv-ice:#c3b9ff;--nv-mint:var(--t-mint);
+-  --nv-grad:linear-gradient(135deg,#6d55e8,#a4489f);--nv-grad-hover:linear-gradient(135deg,#7d66f5,#bb55af);
++  --t-bg:#0d131d;--t-surface:#141d2b;--t-raised:#1c2839;--t-line:#2b3b52;
++  --t-text:#eef3f9;--t-muted:#a9b8cc;--t-accent:#376794;--t-link:#8fb8e0;
++  --nv-void:#0a0f17;--nv-bg:var(--t-bg);--nv-surface:var(--t-surface);--nv-surface-2:var(--t-raised);--nv-surface-3:#24344a;
++  --nv-line:var(--t-line);--nv-line-2:var(--t-accent);--nv-text:var(--t-text);--nv-muted:var(--t-muted);--nv-faint:#8799b0;
++  --nv-iris:var(--t-link);--nv-violet:var(--t-accent);--nv-indigo:#2c5276;--nv-ice:#b8d3ee;--nv-mint:var(--t-link);
++  --nv-grad:linear-gradient(var(--t-accent),var(--t-accent));--nv-grad-hover:linear-gradient(#427aad,#427aad);
++  --nv-glass:linear-gradient(var(--t-surface),var(--t-surface));--nv-glow:none;
+   --bg:var(--t-bg);--panel:var(--t-surface);--panel2:var(--t-raised);--text:var(--t-text);--muted:var(--t-muted);
+-  --line:var(--t-line);--accent:var(--t-accent);--cyan:var(--t-mint);--violet:#7c68ee;--blue:#4b3f9e;
++  --line:var(--t-line);--accent:var(--t-link);--cyan:var(--t-link);--violet:var(--t-accent);--blue:var(--t-accent);
+   color-scheme:dark;
+ }
+ html{background:var(--t-bg)}
+-/* dropdowns, fields, checkboxes: one look everywhere */
++/* No background decoration behind the content. */
++body::before,body::after,#nx-glow{display:none!important}
++body:not(:has(.hero)) #nx-stars{display:none}
++.panel::before,article.card::before,main h1::after{display:none!important}
++.panel,article.card,details{border:1px solid var(--t-line);border-radius:10px;box-shadow:none!important;background:var(--t-surface)}
++/* Solid headings instead of gradient text. */
++h1,h1 span,h1 em,h2 em,.stats b,.rw-stat strong{background:none!important;color:var(--t-text)!important;
++  -webkit-text-fill-color:currentColor!important;text-shadow:none!important}
++h1{letter-spacing:-.02em}
++h1 em{padding:0;margin:0}
++/* Dropdowns, fields, buttons: one look everywhere. */
+ select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]){
+   background-color:var(--t-surface)!important;color:var(--t-text)!important;border:1px solid var(--t-line)!important;
+-  border-radius:10px!important;padding:10px 12px;min-height:42px;font:inherit}
++  border-radius:8px!important;padding:9px 12px;min-height:40px;font:inherit}
+ select{appearance:none;padding-right:38px!important;cursor:pointer;
+-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239d8cff' stroke-width='2'/%3E%3C/svg%3E")!important;
++  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238fb8e0' stroke-width='2'/%3E%3C/svg%3E")!important;
+   background-repeat:no-repeat!important;background-position:right 13px center!important}
+ select[multiple]{background-image:none!important}
+ option{background:var(--t-surface);color:var(--t-text)}
+ input[type=checkbox],input[type=radio]{accent-color:var(--t-accent);width:18px;height:18px;cursor:pointer}
+-.nxp-panel{background:var(--t-surface)!important;border:1px solid var(--t-line)!important;border-radius:12px!important}
++.nxp-panel{background:var(--t-surface)!important;border:1px solid var(--t-line)!important;border-radius:8px!important}
+ .nxp-option:hover,.nxp-option[aria-selected=true]{background:var(--t-raised)!important}
+-button,.btn{border-radius:10px}
+-:focus-visible{outline:3px solid var(--t-mint)!important;outline-offset:2px}
+-.panel,article.card{border-radius:14px}
++button,.btn,.primary-button{border-radius:8px!important;box-shadow:none!important}
++:focus-visible{outline:3px solid var(--t-link)!important;outline-offset:2px}
+ #bar button{background:var(--t-raised);border-color:var(--t-line)}
+ #boss{background:var(--t-raised);border-color:var(--t-accent)}
+ .feature-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+-.feature-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--t-line);border-radius:12px;padding:12px;cursor:pointer}
++.feature-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--t-line);border-radius:8px;padding:12px;cursor:pointer}
+ .feature-row strong,.feature-row small{display:block}.feature-row small{color:var(--t-muted)}
+-
+-/* The Nexus look: everything is a node on a connected grid. */
+-body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:.35;
+-  background:linear-gradient(var(--t-line) 1px,transparent 1px) 0 0/64px 64px,linear-gradient(90deg,var(--t-line) 1px,transparent 1px) 0 0/64px 64px;
+-  -webkit-mask-image:radial-gradient(ellipse at 50% 0,#000 0,transparent 70%);mask-image:radial-gradient(ellipse at 50% 0,#000 0,transparent 70%)}
+-.panel,article.card,details{position:relative;border:1px solid var(--t-line);border-radius:18px}
+-.panel::before,article.card::before{content:"";position:absolute;top:-5px;left:22px;width:9px;height:9px;border-radius:50%;
+-  background:var(--t-mint);box-shadow:30px 0 0 -2px var(--t-accent),52px 0 0 -3px var(--t-rose)}
+-h1{letter-spacing:-.03em}
+-main h1::after{content:"";display:block;width:180px;height:11px;margin-top:8px;
+-  background:radial-gradient(circle,var(--t-mint) 4px,transparent 5px) 0 0/11px 11px no-repeat,
+-             radial-gradient(circle,var(--t-accent) 4px,transparent 5px) 50% 0/11px 11px no-repeat,
+-             radial-gradient(circle,var(--t-rose) 4px,transparent 5px) 100% 0/11px 11px no-repeat,
+-             linear-gradient(var(--t-line),var(--t-line)) center/100% 2px no-repeat}
+-.panel,article.card{transition:border-color .2s,transform .2s}
+-.panel:hover,article.card:hover{border-color:var(--t-accent)}
+-@media(prefers-reduced-motion:reduce){.panel,article.card{transition:none}}
++.topbar,.topbar.nx-scrolled{background:var(--t-bg)!important;box-shadow:none!important;border-bottom:1px solid var(--t-line)!important}
++.multi-select,.rw-check,.rw-id,.rw-count,input[type=file]{background:var(--t-surface)!important;border-color:var(--t-line)!important}
++.profile:has(#username:empty){display:none}
+diff --git a/website/vault.html b/website/vault.html
+index 5e180b0..6fda6f1 100644
+--- a/website/vault.html
++++ b/website/vault.html
+@@ -12,7 +12,7 @@
+   <script defer src="/nexus-nav.js?v=9"></script>
+   <link rel="stylesheet" href="/preview-blue.css?v=1">
+   <link rel="stylesheet" href="/motion.css?v=1">
+-  <link rel="stylesheet" href="/theme.css?v=5">
++  <link rel="stylesheet" href="/theme.css?v=6">
+   <script defer src="/sparks.js?v=1"></script>
+   <style>#dash .setup-check-item strong{flex:1}</style>
+ </head>
+-- 
+2.43.0
+

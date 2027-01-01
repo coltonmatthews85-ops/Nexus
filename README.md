@@ -16,13 +16,14 @@ Keep one bot application and one Wispbyte service. Do not deploy to Render as pa
 - `tests/` — automated tests.
 - `scripts/` — development and maintenance scripts.
 - `docs/` — setup guides and feature planning.
-- `archive/source-drops/` — preserved incoming snapshots; never deploy these directly.
+- `archive/` — historical source drops for reference only; never deploy these directly.
+- `CONTRIBUTING.md` — developer onboarding and contribution workflow.
 - `ai-guide/` — contributor guidance.
 
 ## Modules
 - **SERVER MANAGEMENT:** moderation, AutoMod, tickets, welcome cards, logging, roles, voice tools, events, and security.
 - **Echo:** configurable conversational help.
-- **Games:** raid gameplay, builders, crates, rewards, inventory, progression, and the Technique Forge for block-based or scripted custom techniques.
+- **Games:** raid gameplay, builders, crates, rewards, inventory, progression, and the Moveset Forge for block-based or scripted custom movesets.
 - **Archive:** conversation books, quotes, search, and browsing.
 - **Community:** suggestions, polls, announcements, and suggestion review.
 
@@ -51,7 +52,7 @@ Install dependencies from `requirements.txt`. The app binds to `0.0.0.0` and use
 ## Cloudflare
 The Worker configuration is `website/wrangler.jsonc`. It serves static assets and forwards `/api/*`, `/auth/*`, and `/health` to the Wispbyte backend origin configured in `website/worker.js`.
 
-The Technique Forge is available at `/forge`; it uses the existing Discord sign-in, per-server Raid Builder permissions, and the FastAPI `/api/forge/{guild_id}` endpoints.
+The Moveset Forge is available at `/forge`; it uses the existing Discord sign-in, per-server Raid Builder permissions, and the FastAPI `/api/forge/{guild_id}` endpoints.
 
 The production Discord OAuth callback is:
 

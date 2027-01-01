@@ -22,7 +22,7 @@ import aiohttp
 from aiohttp import web
 import discord
 from discord import app_commands
-from bot import channel_privacy, features, move_history
+from bot import channel_privacy, features, move_history, reaction_roles
 from PIL import Image, ImageDraw, ImageFile, ImageFont, ImageOps
 from discord.ext import commands, tasks
 import urllib.request
@@ -1489,10 +1489,22 @@ class TicketPanelView(discord.ui.View):
             self.add_item(TicketPanelPageButton(-1, self.page, self.page_count()))
             self.add_item(TicketPanelPageButton(1, self.page, self.page_count()))
 
-class DynamicRoleButton(discord.ui.DynamicItem[discord.ui.Button], template='maho_role:(?P<role_id>\\d+)(?::(?P<req_id>\\d+))?'):
+def menu_role_ids(message) -> set[int]:
+    ids = set()
+    for row in getattr(message, 'components', []) or []:
+        for child in getattr(row, 'children', []):
+            match = re.match(r'maho_role(?:_one)?:(\d+)', getattr(child, 'custom_id', '') or '')
+            if match:
+                ids.add(int(match[1]))
+    return ids
 
-    def __init__(self, role_id: int, label: str='Toggle Role', emoji: str | None=None, style: discord.ButtonStyle=discord.ButtonStyle.secondary, req_role_id: int | None=None):
-        cid = f'maho_role:{role_id}:{req_role_id}' if req_role_id else f'maho_role:{role_id}'
+
+class DynamicRoleButton(discord.ui.DynamicItem[discord.ui.Button], template='maho_role(?P<one>_one)?:(?P<role_id>\\d+)(?::(?P<req_id>\\d+))?'):
+
+    def __init__(self, role_id: int, label: str='Toggle Role', emoji: str | None=None, style: discord.ButtonStyle=discord.ButtonStyle.secondary, req_role_id: int | None=None, only_one: bool=False):
+        kind = 'maho_role_one' if only_one else 'maho_role'
+        cid = f'{kind}:{role_id}:{req_role_id}' if req_role_id else f'{kind}:{role_id}'
+        self.only_one = only_one
         super().__init__(discord.ui.Button(label=label, style=style, emoji=emoji, custom_id=cid))
         self.role_id = role_id
         self.req_role_id = req_role_id
@@ -1500,7 +1512,8 @@ class DynamicRoleButton(discord.ui.DynamicItem[discord.ui.Button], template='mah
     @classmethod
     async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str]):
         req_raw = match.groupdict().get('req_id')
-        return cls(role_id=int(match['role_id']), label=item.label or 'Toggle Role', emoji=item.emoji, style=item.style, req_role_id=int(req_raw) if req_raw else None)
+        return cls(role_id=int(match['role_id']), label=item.label or 'Toggle Role', emoji=item.emoji, style=item.style, req_role_id=int(req_raw) if req_raw else None,
+                   only_one=bool(match['one']))
 
     async def callback(self, interaction: discord.Interaction):
         if not isinstance(interaction.user, discord.Member):
@@ -1516,7 +1529,14 @@ class DynamicRoleButton(discord.ui.DynamicItem[discord.ui.Button], template='mah
             if role in interaction.user.roles:
                 await interaction.user.remove_roles(role, reason='Self-Role toggle')
                 await send_module_interaction(interaction, f'➖ Removed {role.mention}.', ephemeral=True)
+            elif reaction_roles.is_risky(role):
+                await send_module_interaction(interaction, 'That role now has staff permissions, so it can no longer be self-assigned.', ephemeral=True)
             else:
+                if self.only_one:
+                    others = menu_role_ids(interaction.message) - {role.id}
+                    held = [r for r in interaction.user.roles if r.id in others]
+                    if held:
+                        await interaction.user.remove_roles(*held, reason='Self-Role: one choice menu')
                 await interaction.user.add_roles(role, reason='Self-Role toggle')
                 await send_module_interaction(interaction, f'➕ Added {role.mention}.', ephemeral=True)
         except discord.Forbidden:
@@ -2592,9 +2612,8 @@ class RoleButtonWizardView(discord.ui.View):
         await interaction.edit_original_response(content=f'✅ **Role Panel Posted in {self.target_channel.mention}!**', embed=self.build_embed(), view=self)
 
 @app_commands.checks.has_permissions(manage_roles=True)
-async def role_button(interaction: discord.Interaction, channel: discord.TextChannel):
-    wizard = RoleButtonWizardView(author_id=interaction.user.id, target_channel=channel)
-    await send_module_interaction(interaction, embed=wizard.build_embed(), view=wizard, ephemeral=True)
+async def role_button(interaction: discord.Interaction, channel: discord.TextChannel | None = None):
+    await reaction_roles.open_builder(interaction, channel, DynamicRoleButton, send_module_message)
 
 class MassRoleConfirmView(discord.ui.View):
     def __init__(self, guild: discord.Guild, role: discord.Role, owner_id: int):

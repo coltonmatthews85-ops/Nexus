@@ -618,6 +618,7 @@ def _community_embed(guild: discord.Guild) -> discord.Embed:
 # ===========================================================================
 
 SETUP_SECTIONS = [
+    ("reaction_roles", "🎭 Reaction roles", "Build self-assignable role menus"),
     ("automod", "🛡 AutoMod", "Filters, limits, punishments, exemptions"),
     ("roles", "🏷 Roles & self-role panels", "Give roles, build role menus"),
     ("welcome", "✨ Welcome card", "Greeting, image, test preview"),
@@ -642,6 +643,9 @@ class SetupSectionSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction):
         section = self.values[0]
         hub = self.panel.hub
+        if section == "reaction_roles":
+            await hub.management.role_button(interaction)
+            return
         if section in {"automod", "roles", "welcome", "tickets", "events", "logging"}:
             await hub.invoke(section, interaction)
             return
@@ -1076,7 +1080,7 @@ class Hub:
     # -- publishing ---------------------------------------------------------
     def templates_for(self, module_key: str) -> list:
         if module_key == "server_management":
-            return [self.commands[k] for k in ("mod", "server", "community", "setup") if k in self.commands] + [
+            return [self.commands[k] for k in ("mod", "server", "community", "setup", "reaction-roles") if k in self.commands] + [
                 command for command in map(self.index.get, ("calendar", "custom", "form", "lockdown")) if command is not None]
         if module_key == "community":
             return [command for command in map(self.index.get, ("roadmap", "intro", "wrapped", "level")) if command is not None]
@@ -1436,6 +1440,14 @@ def _make_commands(hub: Hub) -> dict[str, app_commands.Command]:
         await interaction.response.send_message(embed=_setup_embed(interaction.guild), view=view, ephemeral=True)
 
     commands["setup"] = setup_command
+
+    @app_commands.command(name="reaction-roles", description="Make a menu where members pick their own roles.")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_roles=True)
+    async def reaction_roles_command(interaction: discord.Interaction):
+        await hub.management.role_button(interaction)
+
+    commands["reaction-roles"] = reaction_roles_command
 
     async def raid_technique_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
         if interaction.guild is None:

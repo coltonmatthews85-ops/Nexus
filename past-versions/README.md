@@ -1,6 +1,6 @@
-# NEXUS archive
+# NEXUS past versions
 
-This directory contains historical source drops and reference material retained for recovery and comparison.
+This directory contains superseded source snapshots and planning notes retained for historical reference and recovery.
 
 ## Rules
 
@@ -13,3 +13,4 @@ This directory contains historical source drops and reference material retained 
 ## Contents
 
 - `source-drops/` — historical incoming packages and snapshots.
+- `planning/` — superseded planning documents; not current implementation requirements.

@@ -85,3 +85,8 @@ Start with [`AGENTS.md`](AGENTS.md), then follow [`ai-guide/README.md`](ai-guide
 
 ## Documentation and history
 Setup guides and planning notes are indexed in [`docs/README.md`](docs/README.md). Historical packages are preserved in [`archive/README.md`](archive/README.md). The canonical deployable source is always the root `bot/`, `website/`, and `tests/` directories.
+
+
+## Contributing
+
+New developers should start with [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests use the [repository template](.github/PULL_REQUEST_TEMPLATE.md). AI coding assistants should follow [AGENTS.md](AGENTS.md) and the [AI guide](ai-guide/README.md).

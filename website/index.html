@@ -341,43 +341,7 @@ html.js .rv.in{opacity:1;transform:none}
 
 <div class="marq" aria-hidden="true"><div class="track"><span>Server Management</span><span>Echo</span><span>Games</span><span>Moveset Forge</span><span>Archive</span><span>Community</span><span>AutoMod</span><span>Tickets</span><span>Welcome Cards</span><span>Boss Raids</span><span>Verification</span><span>Logging</span></div></div>
 
-<section class="land-section" id="try"><div class="land-wrap" style="max-width:620px;text-align:center">
-  <div class="eyebrow">✦ Try it right here · practice fight, nothing is saved</div>
-  <h2>Think you can beat it?</h2>
-  <div id="demo-boss" style="font-size:72px" aria-hidden="true">👹</div>
-  <p id="demo-hp" role="status"></p>
-  <p id="demo-log" role="status">Pick a move. The boss hits back.</p>
-  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-    <button class="btn primary" data-move="hit" type="button">✨ Pulse</button>
-    <button class="btn" data-move="big" type="button">🌟 Surge</button>
-    <button class="btn" data-move="heal" type="button">💚 Mend</button>
-    <a class="btn" href="/guide">How raids work</a>
-  </div>
-</div></section>
-<script>
-(() => {
-  let boss, you, mends, wait;
-  const $ = id => document.getElementById(id), roll = (a, b) => a + Math.floor(Math.random() * (b - a));
-  const show = () => { $("demo-hp").textContent = `Boss ${boss} HP · You ${you} HP · Mends ${mends}` + (wait ? " · Surge recharging" : ""); };
-  const reset = () => { boss = 160; you = 100; mends = 2; wait = 0; $("demo-boss").textContent = "👹"; show(); };
-  document.querySelectorAll("#try [data-move]").forEach(b => b.addEventListener("click", () => {
-    if (boss <= 0 || you <= 0) { reset(); $("demo-log").textContent = "New fight!"; return; }
-    const move = b.dataset.move;
-    if (move === "big" && wait) { $("demo-log").textContent = "Surge is still recharging."; return; }
-    if (move === "heal" && !mends) { $("demo-log").textContent = "No Mends left."; return; }
-    let dealt = 0;
-    if (move === "heal") { mends--; you = Math.min(100, you + 40); } else dealt = move === "big" ? roll(36, 56) : roll(18, 30);
-    wait = move === "big" ? 2 : Math.max(0, wait - 1);
-    boss = Math.max(0, boss - dealt);
-    const taken = boss ? roll(12, 26) : 0; you = Math.max(0, you - taken);
-    $("demo-boss").animate?.([{ transform: "translateX(-12px)" }, { transform: "translateX(10px)" }, { transform: "none" }], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300 });
-    $("demo-log").textContent = !boss ? "You won! Press any move to go again." : !you ? "Knocked out. Press any move to retry." : `You dealt ${dealt}. The boss dealt ${taken}.`;
-    if (!boss) { $("demo-boss").textContent = "🏆"; const r = $("demo-boss").getBoundingClientRect(); window.nxBurst?.(r.x + r.width / 2, r.y + r.height / 2, 60); }
-    show();
-  }));
-  reset();
-})();
-</script>
+
 
 <section class="land-section" id="modules"><div class="land-wrap">
   <div class="land-head rv">

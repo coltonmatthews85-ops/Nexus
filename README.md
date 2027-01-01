@@ -15,10 +15,10 @@ Keep one bot application and one Wispbyte service. Do not deploy to Render as pa
 - `website/` — canonical Cloudflare website, Worker, and static assets.
 - `tests/` — automated tests.
 - `scripts/` — development and maintenance scripts.
-- `docs/` — setup guides and feature planning.
-- `archive/` — historical source drops for reference only; never deploy these directly.
+- `docs/` — current setup guides.
+- `past-versions/` — historical source drops and superseded planning notes; never deploy these directly.
 - `CONTRIBUTING.md` — developer onboarding and contribution workflow.
-- `ai-guide/` — contributor guidance.
+- `ai-guide/` — shared contributor and AI coding guidance.
 
 ## Modules
 - **SERVER MANAGEMENT:** moderation, AutoMod, tickets, welcome cards, logging, roles, voice tools, events, and security.
@@ -75,19 +75,17 @@ Deep configuration stays on the NEXUS website.
 - Develop new features on a branch and validate them before merging.
 - Preserve per-server data and enforce authorization on every backend read/write.
 - Keep one bot application and the existing Wispbyte service.
-- Do not replace production files with archived snapshots wholesale.
+- Do not replace production files with historical snapshots wholesale.
 - Do not claim deployment until the relevant workflow and live endpoint are verified.
 
 ## Security
 Keep Discord tokens, OAuth secrets, Firebase credentials, and the session encryption key private. Rotate a token immediately if exposed. NEXUS uses Discord OAuth for identity and server-list access and is not affiliated with Discord.
 
 ## AI coding instructions
-Start with [`AGENTS.md`](AGENTS.md), then follow [`ai-guide/README.md`](ai-guide/README.md) before changing code.
+Start with [`AGENTS.md`](AGENTS.md), then follow [`ai-guide/README.md`](ai-guide/README.md) before changing code. These are tool-neutral project instructions for any coding assistant.
 
 ## Documentation and history
-Setup guides and planning notes are indexed in [`docs/README.md`](docs/README.md). Historical packages are preserved in [`archive/README.md`](archive/README.md). The canonical deployable source is always the root `bot/`, `website/`, and `tests/` directories.
-
+Current setup guides are indexed in [`docs/README.md`](docs/README.md). Superseded packages and planning notes are preserved in [`past-versions/README.md`](past-versions/README.md). The canonical deployable source is always the root `bot/`, `website/`, and `tests/` directories.
 
 ## Contributing
-
-New developers should start with [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests use the [repository template](.github/PULL_REQUEST_TEMPLATE.md). AI coding assistants should follow [AGENTS.md](AGENTS.md) and the [AI guide](ai-guide/README.md).
+New developers should start with [`CONTRIBUTING.md`](CONTRIBUTING.md). Pull requests use the [repository template](.github/PULL_REQUEST_TEMPLATE.md). All contributors and coding assistants must follow [`AGENTS.md`](AGENTS.md) and the [AI guide](ai-guide/README.md).

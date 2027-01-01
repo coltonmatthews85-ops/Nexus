@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS Guide</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<script src="/guide-data.js?v=5"></script>
+<style>
+:root{--bg:#0d131d;--card:#141d2b;--line:#2b3b52;--text:#eef3f9;--muted:#a9b8cc;--blue:#376794;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line)}
+header a{color:var(--text);text-decoration:none}header a:first-of-type{flex:1;font-weight:700}
+.wrap{max-width:980px;margin:auto;padding:32px 24px}
+h1{font-size:2rem;margin:0 0 16px}h2{font-size:1.1rem;margin:0 0 10px}
+input,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+#q{width:100%;padding:14px 16px}
+.cols{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;margin-top:24px}
+#chips{display:flex;flex-direction:column;gap:4px;align-self:start;position:sticky;top:16px}
+button{padding:8px 12px;cursor:pointer}#chips button{text-align:left}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue)}
+:focus-visible{outline:2px solid #8fb8e0;outline-offset:2px}
+section{margin-bottom:28px}
+details{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+summary{cursor:pointer;padding:14px 16px;font-weight:600}
+details[open] summary{border-bottom:1px solid var(--line)}
+.body{padding:4px 16px 16px}li{margin:4px 0}
+.cmd{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 12px}
+@media(max-width:700px){.cols{grid-template-columns:1fr}#chips{position:static;flex-direction:row;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header><img src="/logo.svg" alt="" width="28"><a href="/">NEXUS</a><a href="/server-management">Dashboard</a></header>
+<main class="wrap">
+<h1>What do you want to do?</h1>
+<input id="q" type="search" aria-label="Search the guide" placeholder="Search, for example spam or raids">
+<div class="cols">
+  <nav id="chips" aria-label="Topics"></nav>
+  <div><p id="none" role="status"></p><div id="list"></div></div>
+</div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), el = (p, t, x = "") => { const n = document.createElement(t); n.textContent = x; p.append(n); return n; };
+  let group = "";
+  function render() {
+    const words = $("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = NEXUS_GUIDE.filter(g => (!group || g[2] === group) && words.every(w => g.join(" ").toLowerCase().includes(w)));
+    $("list").replaceChildren(); $("none").textContent = found.length ? "" : "Nothing matched. Try a simpler word.";
+    for (const b of $("chips").children) b.setAttribute("aria-pressed", String(b.dataset.group === group));
+    for (const name of new Set(found.map(g => g[2]))) {
+      const section = el($("list"), "section"); el(section, "h2", name);
+      for (const [id, question, , command, steps] of found.filter(g => g[2] === name)) {
+        const card = el(section, "details"); card.id = id; card.open = location.hash === "#" + id || found.length === 1;
+        el(card, "summary", question);
+        const body = el(card, "div"); body.className = "body";
+        const list = el(body, "ol"); steps.forEach(s => el(list, "li", s));
+        if (command) {
+          const row = el(body, "div"); row.className = "cmd"; el(row, "code", command);
+          const copy = el(row, "button", "Copy");
+          copy.onclick = () => navigator.clipboard.writeText(command).then(() => copy.textContent = "Copied", () => copy.textContent = "Select the command to copy it");
+        }
+      }
+    }
+  }
+  for (const name of ["", ...new Set(NEXUS_GUIDE.map(g => g[2]))]) {
+    const chip = el($("chips"), "button", name || "Everything"); chip.dataset.group = name;
+    chip.onclick = () => { group = name; render(); };
+  }
+  $("q").oninput = render;
+  const jump = () => { render(); if (location.hash) $(location.hash.slice(1))?.scrollIntoView(); };
+  addEventListener("hashchange", () => { $("q").value = ""; group = ""; jump(); });
+  jump();
+})();
+</script>
+</body>
+</html>

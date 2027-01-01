@@ -10,15 +10,16 @@ This file describes the current repository layout. If code and documentation dis
 | `website/` | Current website: HTML, CSS, JavaScript, static assets, and Cloudflare Worker files. |
 | `tests/` | Automated tests for the current application. |
 | `scripts/` | Development and maintenance scripts. |
-| `docs/` | Setup instructions and project planning notes. |
-| `ai-guide/` | Instructions and maps for AI coding assistants. |
+| `docs/` | Current setup and operations documentation. |
+| `ai-guide/` | Shared instructions for contributors and AI coding assistants. |
 | `.github/workflows/` | Validation and deployment workflows. |
+| `past-versions/` | Historical source drops and superseded planning notes. Never deploy from here. |
 
-## Historical and incoming material
+## Historical material
 
-- `archive/` contains preserved historical material. It is not a deployment source.
-- `NEXUS-forge/` and root-level `nexus-*` / patch items are legacy or incoming snapshots. Do not treat them as canonical or copy them over live files.
-- When a historical file appears useful, compare it with the current source and ask the owner before restoring anything.
+- `past-versions/source-drops/` contains preserved incoming packages and snapshots.
+- `past-versions/planning/` contains superseded planning notes, including the old feature-recovery tracker and preview plan.
+- Historical files are for reference and recovery only. If a change appears useful, compare it with current source, extract only the necessary change, add tests, and submit a pull request.
 
 ## Hosting model
 
@@ -36,6 +37,4 @@ This file describes the current repository layout. If code and documentation dis
 5. Open a pull request; do not push directly to `main`.
 6. Get owner approval before deployment, data migrations, credential changes, or architecture changes.
 
-## Known documentation rule
-
-Older notes may describe previous hosting or file layouts. Treat those notes as historical until verified against current workflows and production configuration. Do not rely on an outdated note to change deployment behavior.
+Older notes may describe previous hosting or file layouts. Treat them as historical until verified against current workflows and production configuration.
